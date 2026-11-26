@@ -81,6 +81,7 @@ import { playRatingAlertBurst, stopPersistentRatingAlarm } from '../utils/sound'
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import { DateRangeCalendar } from './DateRangeCalendar';
+import { LiveTelemetryWave, RadarScannerIcon } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { QuickPresetsMenu, type QuickPresetItem } from './QuickPresetsMenu';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -1057,9 +1058,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       {/* Header & Live Radar Telemetry */}
       <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
-            <BellRing className="h-5 w-5" />
-          </div>
+          <RadarScannerIcon active={status.activeCount > 0 || status.isPolling} size={42} />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-display text-base font-bold text-white">
@@ -1084,10 +1083,9 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
             data-testid="radar-frequency-pill"
             className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-1.5 text-xs"
           >
-            <Activity
-              className={`h-3.5 w-3.5 ${
-                status.isPolling ? 'animate-spin text-brand-300' : 'text-brand-300'
-              }`}
+            <LiveTelemetryWave
+              active={Boolean(status.isPolling || status.activeCount > 0)}
+              tone={status.isPolling ? 'brand' : 'emerald'}
             />
             {status.intervalSec ? (
               <div className="flex items-center gap-2">
@@ -1446,7 +1444,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                           style={{ width: `${progressPct}%` }}
                           className={`h-full rounded-full transition-all duration-300 ${
                             hitNow
-                              ? 'bg-gradient-to-r from-emerald-400 to-brand-300'
+                              ? 'aurora-bar'
                               : 'bg-gradient-to-r from-brand-500 to-accent-400'
                           }`}
                         />

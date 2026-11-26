@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
+  Command,
   Maximize2,
   Minimize2,
   Minus,
   Play,
   RefreshCw,
+  Search,
   Square,
   Volume2,
   VolumeX,
@@ -15,6 +17,7 @@ import {
 } from 'lucide-react';
 import { formatScrapeDateWindowLabel } from '../../shared/dateRange';
 import { THEME_CATALOG, type ScrapeSnapshot, type ThemeId } from '../../shared/types';
+import { LiveTelemetryWave } from './MotionPrimitives';
 
 interface TitleBarProps {
   snapshot: ScrapeSnapshot;
@@ -28,6 +31,7 @@ interface TitleBarProps {
   onRunScrape: () => void;
   onStopAutoScrape: () => void;
   onStartAutoScrape: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = React.memo(({
@@ -42,6 +46,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onRunScrape,
   onStopAutoScrape,
   onStartAutoScrape,
+  onOpenCommandPalette,
 }) => {
   const themeMeta = THEME_CATALOG.find((t) => t.id === theme) ?? THEME_CATALOG[0];
   const isOffline = !isBrowserOnline || snapshot.connection.health === 'offline';
@@ -111,10 +116,17 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       {/* Animated top neon hairline */}
       <div className="aurora-bar absolute inset-x-0 top-0 h-[2px]" />
 
+      {/* Bottom indeterminate sweep line during live scraping */}
+      {isAnyScraping && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-brand-400/10">
+          <div className="scrape-sweep-bar h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-brand-300 to-transparent" />
+        </div>
+      )}
+
       <div className="app-drag flex h-full items-center justify-between px-4">
         {/* Left: Brand Logo */}
         <div className="flex items-center gap-3">
-          <div className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 via-brand-400 to-accent-500 shadow-glow">
+          <div className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 via-brand-400 to-accent-500 shadow-glow transition-transform duration-200 hover:scale-105">
             <Zap className="h-4 w-4 text-slate-950" strokeWidth={2.6} />
             {isAnyScraping && (
               <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
@@ -137,7 +149,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           {/* Live Scraper Status Telemetry Pill */}
           <div
             data-testid="titlebar-status-pill"
-            className={`hidden items-center gap-2 rounded-full border px-3 py-1 text-xs sm:flex ${
+            className={`hidden items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors sm:flex ${
               isOffline
                 ? 'border-rose-500/45 bg-rose-500/10'
                 : !isAnyScraping && !autoScrapeActive
@@ -145,22 +157,19 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 : 'border-slate-800/90 bg-slate-900/70'
             }`}
           >
-            <span className="relative flex h-2 w-2">
-              {isAnyScraping ? (
-                <>
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-80" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-brand-400" />
-                </>
-              ) : isOffline ? (
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]" />
-              ) : !autoScrapeActive ? (
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
-              ) : activeSources > 0 ? (
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10b981]" />
-              ) : (
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
-              )}
-            </span>
+            {isAnyScraping ? (
+              <LiveTelemetryWave active tone="brand" />
+            ) : !isOffline && autoScrapeActive && activeSources > 0 ? (
+              <LiveTelemetryWave active tone="emerald" />
+            ) : (
+              <span className="relative flex h-2 w-2">
+                {isOffline ? (
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]" />
+                ) : (
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
+                )}
+              </span>
+            )}
             <span className="text-slate-300">
               {snapshot.stats.isDateRangeScraping ? (
                 <span className="text-brand-300 font-medium">
@@ -209,6 +218,24 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
 
         {/* Right: Quick Controls + Window Controls */}
         <div className="app-no-drag flex items-center gap-2">
+          {/* Quick Command Palette Trigger (Ctrl+K) */}
+          {onOpenCommandPalette && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onOpenCommandPalette}
+              data-testid="titlebar-command-palette-btn"
+              title="Apri ricerca rapida partite, sezioni e comandi (Ctrl+K)"
+              className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1 text-xs text-slate-400 transition hover:border-brand-400/45 hover:text-slate-200 lg:flex"
+            >
+              <Search className="h-3.5 w-3.5 text-brand-300" />
+              <span className="text-[11px] font-medium">Comandi &amp; Ricerca</span>
+              <span className="inline-flex items-center gap-0.5 rounded border border-slate-700/80 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-300">
+                <Command className="h-2.5 w-2.5" />K
+              </span>
+            </motion.button>
+          )}
           {/* Countdown + Scrape Now button */}
           <motion.button
             whileHover={{ scale: 1.03 }}

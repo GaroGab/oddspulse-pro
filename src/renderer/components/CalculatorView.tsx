@@ -31,6 +31,7 @@ import type {
 import { formatEuro, formatOdds, formatPct } from '../utils/format';
 import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
+import { PayoffEquilibriumBar, RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -111,6 +112,10 @@ interface BalanceBiasCardProps {
   subtitle: string;
   underlayHint: string;
   overlayHint: string;
+  leftLabel?: string;
+  leftProfit?: number;
+  rightLabel?: string;
+  rightProfit?: number;
   testIdPrefix?: string;
 }
 
@@ -120,6 +125,10 @@ const BalanceBiasCard: React.FC<BalanceBiasCardProps> = ({
   subtitle,
   underlayHint,
   overlayHint,
+  leftLabel,
+  leftProfit,
+  rightLabel,
+  rightProfit,
   testIdPrefix = 'balance',
 }) => (
   <div className="glass-panel rounded-2xl p-3.5">
@@ -137,7 +146,7 @@ const BalanceBiasCard: React.FC<BalanceBiasCardProps> = ({
             type="button"
             data-testid={`${testIdPrefix}-preset-${preset.label.toLowerCase()}`}
             onClick={() => onChange(preset.val)}
-            className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition ${
+            className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition active:scale-95 ${
               Math.abs(balanceBias - preset.val) < 0.05
                 ? 'border-brand-400/50 bg-brand-400/20 text-brand-200'
                 : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
@@ -170,6 +179,18 @@ const BalanceBiasCard: React.FC<BalanceBiasCardProps> = ({
       </span>
       <span>{overlayHint}</span>
     </div>
+    {leftLabel !== undefined &&
+      rightLabel !== undefined &&
+      leftProfit !== undefined &&
+      rightProfit !== undefined && (
+        <PayoffEquilibriumBar
+          className="mt-2.5"
+          leftLabel={leftLabel}
+          leftProfit={leftProfit}
+          rightLabel={rightLabel}
+          rightProfit={rightProfit}
+        />
+      )}
   </div>
 );
 
@@ -1149,6 +1170,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               subtitle="Sposta il profitto verso Bookmaker o Exchange modificando la bancata."
               underlayHint="Underlay (Banca meno)"
               overlayHint="Overlay (Banca di più)"
+              leftLabel="Bookmaker"
+              leftProfit={calc.bookieWinProfit}
+              rightLabel="Exchange"
+              rightProfit={calc.exchangeWinProfit}
               testIdPrefix="pb-balance"
             />
 
@@ -1211,6 +1236,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                     <AnimatedNumber
                       value={calc.layStake}
                       durationMs={200}
+                      flashOnChange
                       formatter={(v) => formatEuro(v)}
                       className="font-mono text-3xl font-extrabold text-white"
                     />
@@ -1220,18 +1246,53 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCopyLay}
-                  className="flex items-center gap-1.5 rounded-xl border border-brand-400/45 bg-brand-400/20 px-3.5 py-2 text-xs font-bold text-brand-100 transition hover:bg-brand-400/30 active:scale-95"
-                >
-                  {copiedLay ? (
-                    <Check className="h-4 w-4 text-emerald-300" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
-                  {copiedLay ? 'Copiato!' : 'Copia Bancata'}
-                </button>
+                <div className="flex items-center gap-3">
+                  <RadialRatingGauge
+                    value={calc.rating}
+                    mode={mode}
+                    size={56}
+                    strokeWidth={5}
+                    label="RATING"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCopyLay}
+                    className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+                      copiedLay
+                        ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                        : 'border-brand-400/45 bg-brand-400/20 text-brand-100 hover:bg-brand-400/30'
+                    }`}
+                  >
+                    {copiedLay ? (
+                      <Check className="h-4 w-4 animate-pop-check text-emerald-300" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    {copiedLay ? 'Copiato!' : 'Copia Bancata'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick 2-Step Execution Summary */}
+              <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-slate-800/85 bg-slate-950/65 p-2.5 text-[11px] sm:grid-cols-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-500/20 font-mono text-[10px] font-extrabold text-blue-200">
+                    1
+                  </span>
+                  <span className="truncate text-slate-300">
+                    Punta <strong className="font-mono text-white">{formatEuro(stake)}</strong>{' '}
+                    <span className="font-mono text-blue-300">@{formatOdds(backOdds)}</span> sul Bookmaker
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 sm:border-l sm:border-slate-800 sm:pl-2.5">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500/20 font-mono text-[10px] font-extrabold text-rose-200">
+                    2
+                  </span>
+                  <span className="truncate text-slate-300">
+                    Banca <strong className="font-mono text-white">{formatEuro(calc.layStake)}</strong>{' '}
+                    <span className="font-mono text-rose-300">@{formatOdds(layOdds)}</span> sull&apos;Exchange
+                  </span>
+                </div>
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-3 sm:grid-cols-4">
@@ -1951,6 +2012,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               subtitle="Sposta il profitto verso Punta 1 o Coperture modificando gli importi di copertura."
               underlayHint="Underlay (Copri meno)"
               overlayHint="Overlay (Copri di più)"
+              leftLabel="Punta 1"
+              leftProfit={ppCalc.profits[0] ?? 0}
+              rightLabel="Coperture"
+              rightProfit={ppCalc.profits[1] ?? 0}
               testIdPrefix="pp-balance"
             />
 
@@ -2007,6 +2072,13 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                       </span>
                     )}
                 </div>
+                <RadialRatingGauge
+                  value={ppCalc.rating}
+                  mode={mode}
+                  size={48}
+                  strokeWidth={4.5}
+                  label="RATING"
+                />
               </div>
 
               {/* Individual Legs List */}

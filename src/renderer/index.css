@@ -237,16 +237,204 @@
 }
 
 /* Zero-cost radial gradient ambient glows (replaces heavy GPU blur(130px) filters) */
+@keyframes orbDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(38px, 26px, 0) scale(1.08);
+  }
+}
+
+@keyframes orbDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-34px, -28px, 0) scale(1.07);
+  }
+}
+
+@keyframes orbDriftC {
+  0%, 100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(-48%, -22px, 0) scale(1.1);
+    opacity: 1;
+  }
+}
+
 .ambient-orb-brand {
-  background: radial-gradient(circle, rgb(var(--brand-400) / 0.16) 0%, rgb(var(--brand-400) / 0.04) 42%, transparent 72%);
+  background: radial-gradient(circle, rgb(var(--brand-400) / 0.17) 0%, rgb(var(--brand-400) / 0.045) 42%, transparent 72%);
+  animation: orbDriftA 18s ease-in-out infinite;
+  will-change: transform;
 }
 
 .ambient-orb-accent {
-  background: radial-gradient(circle, rgb(var(--accent-500) / 0.16) 0%, rgb(var(--accent-500) / 0.04) 42%, transparent 72%);
+  background: radial-gradient(circle, rgb(var(--accent-500) / 0.17) 0%, rgb(var(--accent-500) / 0.045) 42%, transparent 72%);
+  animation: orbDriftB 22s ease-in-out infinite;
+  will-change: transform;
 }
 
 .ambient-orb-center {
-  background: radial-gradient(circle, rgb(var(--brand-300) / 0.07) 0%, transparent 68%);
+  background: radial-gradient(circle, rgb(var(--brand-300) / 0.08) 0%, transparent 68%);
+  animation: orbDriftC 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Interactive cursor-tracking spotlight card */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 220ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+}
+
+.spotlight-card::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 260ms ease;
+  background: radial-gradient(
+    280px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgb(var(--brand-400) / 0.13),
+    transparent 70%
+  );
+  z-index: 0;
+}
+
+.spotlight-card:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgb(var(--brand-400) / 0.45);
+  box-shadow:
+    0 14px 36px -10px rgb(var(--brand-400) / 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+/* Live equalizer wave bars for active scraping / radar telemetry */
+@keyframes telemetryWave {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.telemetry-bar {
+  transform-origin: bottom center;
+  animation: telemetryWave 1.05s ease-in-out infinite;
+}
+
+/* Indeterminate sleek progress sweep during active scraping */
+@keyframes progressSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.scrape-sweep-bar {
+  animation: progressSweep 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+/* Conic radar sweep beam */
+.radar-conic-beam {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgb(var(--brand-400) / 0.03) 220deg,
+    rgb(var(--brand-300) / 0.45) 345deg,
+    rgb(var(--brand-200) / 0.72) 360deg
+  );
+  animation: radarSpin 2.8s linear infinite;
+}
+
+@keyframes radarSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Toast countdown bar */
+@keyframes toastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-timer-bar {
+  transform-origin: left center;
+  animation: toastProgress 4.2s linear forwards;
+}
+
+/* Sequential multiodds timeline pulse */
+@keyframes stepPulseFlow {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 0% 200%;
+  }
+}
+
+.timeline-flow-rail {
+  background: linear-gradient(
+    180deg,
+    rgb(var(--brand-400) / 0.75) 0%,
+    rgb(var(--accent-400) / 0.85) 50%,
+    rgb(var(--brand-400) / 0.25) 100%
+  );
+  background-size: 100% 200%;
+  animation: stepPulseFlow 2.6s linear infinite;
+}
+
+/* Active Scraping card subtle diagonal shimmer */
+.scraping-card-sheen {
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgb(var(--brand-400) / 0.09) 50%,
+    transparent 75%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 2.1s linear infinite;
+}
+
+/* Global animation pause switch when animationsEnabled === false */
+[data-animations='off'] .ambient-orb-brand,
+[data-animations='off'] .ambient-orb-accent,
+[data-animations='off'] .ambient-orb-center,
+[data-animations='off'] .aurora-bar,
+[data-animations='off'] .surebet-badge,
+[data-animations='off'] .telemetry-bar,
+[data-animations='off'] .radar-conic-beam,
+[data-animations='off'] .timeline-flow-rail,
+[data-animations='off'] .scraping-card-sheen {
+  animation: none !important;
+}
+
+[data-animations='off'] .spotlight-card:hover {
+  transform: none;
 }
 
 /* Virtualize offscreen table row layout during window/sidebar resizes */

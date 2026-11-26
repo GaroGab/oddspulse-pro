@@ -7,7 +7,6 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
-  ChevronUp,
   Clock,
   Coins,
   Copy,
@@ -73,6 +72,7 @@ import {
   ManualMultioddsBuilder,
   type ManualMultioddsState,
 } from './ManualMultioddsBuilder';
+import { RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { QuickPresetsMenu, type QuickPresetItem } from './QuickPresetsMenu';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
@@ -989,7 +989,11 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                     </div>
 
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400">
-                      {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform duration-200 ${
+                          isExpanded ? 'rotate-180 text-brand-300' : ''
+                        }`}
+                      />
                     </div>
                   </div>
                 </div>
@@ -1001,7 +1005,8 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                       initial={{ opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
-                      className="border-t border-slate-800/80 bg-black/35 p-4"
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden border-t border-slate-800/80 bg-black/35 p-4"
                     >
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-bold text-brand-200">
@@ -2026,15 +2031,17 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                 {topPlan ? (
                   <div className="space-y-4">
                     <div className="rounded-2xl border border-accent-400/30 bg-gradient-to-br from-accent-500/10 via-slate-900/80 to-brand-500/10 p-4">
-                      <div className="flex flex-wrap items-baseline justify-between gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-baseline gap-3">
                           <AnimatedNumber
                             value={topPlan.rating}
+                            flashOnChange
                             formatter={(v) => formatPct(v)}
                             className="font-display text-4xl font-extrabold text-white"
                           />
                           <AnimatedNumber
                             value={topPlan.guaranteedProfit}
+                            flashOnChange
                             formatter={(v) => formatEuro(v, true)}
                             className={`font-mono text-base font-bold ${
                               topPlan.guaranteedProfit >= -0.005
@@ -2043,9 +2050,17 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                             }`}
                           />
                         </div>
-                        <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                          {plans.length} comb. trovate
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
+                            {plans.length} comb. trovate
+                          </span>
+                          <RadialRatingGauge
+                            value={topPlan.rating}
+                            mode={mode}
+                            size={50}
+                            strokeWidth={4.5}
+                          />
+                        </div>
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-300">

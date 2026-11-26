@@ -59,6 +59,7 @@ import {
 } from '../utils/format';
 import { AnimatedNumber } from './AnimatedNumber';
 import { AutoScrapePausedState } from './AutoScrapePausedState';
+import { RadialRatingGauge, SpotlightCard } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { BookmakerIcon } from './BookmakerIcon';
 import { ConnectionAlert } from './ConnectionAlert';
@@ -368,6 +369,15 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     }
   };
 
+  const renderSortIcon = (key: SortKey) => {
+    if (sortBy !== key) return <ArrowUpDown className="h-3 w-3 opacity-45" />;
+    return sortDir === 'desc' ? (
+      <ArrowDown className="h-3 w-3 text-brand-300" />
+    ) : (
+      <ArrowUp className="h-3 w-3 text-brand-300" />
+    );
+  };
+
   const bestRow = enriched[0];
   const avgTopLiq = useMemo(() => {
     const top = enriched.slice(0, 20);
@@ -559,106 +569,185 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.02 }}
-          onClick={() => bestRow && onSelectRow(bestRow.row)}
-          className="glass-card glass-card-hover cursor-pointer rounded-2xl p-3.5"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">
-              Miglior Rating ({mode.toUpperCase()})
-            </span>
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-400/15 text-brand-300">
-              <Sparkles className="h-4 w-4" />
+          <SpotlightCard
+            interactive={Boolean(bestRow)}
+            onClick={() => bestRow && onSelectRow(bestRow.row)}
+            className="h-full rounded-2xl p-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-300" />
+                  <span className="truncate text-[11px] font-medium text-slate-400">
+                    Miglior Rating ({mode.toUpperCase()})
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <AnimatedNumber
+                    value={bestRow?.rating ?? 0}
+                    flashOnChange
+                    formatter={(v) => formatPct(v)}
+                    className="font-display text-2xl font-bold text-white"
+                  />
+                </div>
+                {bestRow ? (
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                    <span className="truncate font-medium text-brand-300">
+                      {bestRow.row.eventName}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                      @{formatOdds(bestRow.row.backOdds)}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-0.5 text-[11px] text-slate-500">In attesa di quote live</div>
+                )}
+              </div>
+              <RadialRatingGauge
+                value={bestRow?.rating ?? 0}
+                mode={mode}
+                size={52}
+                strokeWidth={4.5}
+              />
             </div>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <AnimatedNumber
-              value={bestRow?.rating ?? 0}
-              formatter={(v) => formatPct(v)}
-              className="font-display text-2xl font-bold text-white"
-            />
-            {bestRow && (
-              <span className="truncate text-[11px] text-brand-300">{bestRow.row.eventName}</span>
-            )}
-          </div>
+          </SpotlightCard>
         </motion.div>
 
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.06 }}
-          className="glass-card rounded-2xl p-3.5"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Match Punta/Banca</span>
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-500/15 text-accent-300">
-              <TrendingUp className="h-4 w-4" />
+          <SpotlightCard className="h-full rounded-2xl p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Match Punta/Banca</span>
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-500/15 text-accent-300">
+                <TrendingUp className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <AnimatedNumber
-              value={enriched.length}
-              formatter={(v) => Math.round(v).toLocaleString('it-IT')}
-              className="font-display text-2xl font-bold text-white"
-            />
-            <span className="text-[11px] text-slate-500">
-              su {snapshot.rows.length.toLocaleString('it-IT')} live
-            </span>
-          </div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <AnimatedNumber
+                value={enriched.length}
+                flashOnChange
+                formatter={(v) => Math.round(v).toLocaleString('it-IT')}
+                className="font-display text-2xl font-bold text-white"
+              />
+              <span className="text-[11px] text-slate-500">
+                su {snapshot.rows.length.toLocaleString('it-IT')} live
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/90">
+              <div
+                style={{
+                  width: `${
+                    snapshot.rows.length > 0
+                      ? Math.max(4, Math.min(100, (enriched.length / snapshot.rows.length) * 100))
+                      : 0
+                  }%`,
+                  transition: 'width 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className="h-full rounded-full bg-gradient-to-r from-accent-400 to-brand-300"
+              />
+            </div>
+          </SpotlightCard>
         </motion.div>
 
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          onClick={() =>
-            setOnlySurebets((v) => {
-              const next = !v;
-              if (next) setNoSurebets(false);
-              return next;
-            })
-          }
-          className={`glass-card glass-card-hover cursor-pointer rounded-2xl p-3.5 ${
-            onlySurebets ? 'border-brand-400/60 bg-brand-500/10' : ''
-          }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Surebet (&ge; 100%)</span>
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300">
-              <Flame className="h-4 w-4" />
+          <SpotlightCard
+            interactive
+            onClick={() =>
+              setOnlySurebets((v) => {
+                const next = !v;
+                if (next) setNoSurebets(false);
+                return next;
+              })
+            }
+            className={`h-full rounded-2xl p-3.5 ${
+              onlySurebets ? 'border-brand-400/60 bg-brand-500/10 shadow-glow' : ''
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Surebet (&ge; 100%)</span>
+              <div
+                className={`relative flex h-7 w-7 items-center justify-center rounded-lg ${
+                  snapshot.stats.surebetsCount > 0
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-slate-800/80 text-slate-400'
+                }`}
+              >
+                {snapshot.stats.surebetsCount > 0 && (
+                  <span className="absolute inset-0 animate-ping rounded-lg bg-emerald-400/20" />
+                )}
+                <Flame className="relative h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <AnimatedNumber
-              value={snapshot.stats.surebetsCount}
-              formatter={(v) => String(Math.round(v))}
-              className="font-display text-2xl font-bold text-emerald-300"
-            />
-            <span className="text-[11px] text-slate-400">
-              {onlySurebets ? 'Filtro Surebet attivo' : 'Clicca per filtrare'}
-            </span>
-          </div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <AnimatedNumber
+                value={snapshot.stats.surebetsCount}
+                flashOnChange
+                formatter={(v) => String(Math.round(v))}
+                className="font-display text-2xl font-bold text-emerald-300"
+              />
+              <span className="text-[11px] text-slate-400">
+                {onlySurebets ? 'Filtro Surebet attivo' : 'Clicca per filtrare'}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/90">
+              <div
+                style={{
+                  width: `${
+                    snapshot.stats.surebetsCount > 0
+                      ? Math.min(100, Math.max(18, snapshot.stats.surebetsCount * 14))
+                      : 0
+                  }%`,
+                  transition: 'width 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-brand-300"
+              />
+            </div>
+          </SpotlightCard>
         </motion.div>
 
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.14 }}
-          className="glass-card rounded-2xl p-3.5"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Liquidità Media Top 20</span>
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
-              <Radar className="h-4 w-4" />
+          <SpotlightCard className="h-full rounded-2xl p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Liquidità Media Top 20</span>
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
+                <Radar className="h-4 w-4" />
+              </div>
             </div>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <AnimatedNumber
-              value={avgTopLiq}
-              formatter={(v) => formatEuro(v)}
-              className="font-display text-2xl font-bold text-white"
-            />
-            <span className="text-[11px] text-slate-400">Exchange</span>
-          </div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <AnimatedNumber
+                value={avgTopLiq}
+                flashOnChange
+                formatter={(v) => formatEuro(v)}
+                className="font-display text-2xl font-bold text-white"
+              />
+              <span className="text-[11px] text-slate-400">Exchange</span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/90">
+              <div
+                style={{
+                  width: `${
+                    avgTopLiq > 0
+                      ? Math.max(10, Math.min(100, (avgTopLiq / Math.max(100, stake * 4)) * 100))
+                      : 0
+                  }%`,
+                  transition: 'width 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"
+              />
+            </div>
+          </SpotlightCard>
         </motion.div>
           </div>
         </div>
@@ -704,8 +793,24 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 onChange={onChangeStake}
                 placeholder="50"
                 aria-label="Puntata euro"
-                className="w-16 bg-transparent font-mono text-xs font-bold text-brand-200 focus:outline-none"
+                className="w-14 bg-transparent font-mono text-xs font-bold text-brand-200 focus:outline-none"
               />
+              <div className="hidden items-center gap-1 border-l border-slate-800 pl-1.5 2xl:flex">
+                {[25, 50, 100].map((presetStake) => (
+                  <button
+                    key={presetStake}
+                    type="button"
+                    onClick={() => onChangeStake(presetStake)}
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
+                      Math.abs(stake - presetStake) < 0.01
+                        ? 'bg-brand-400/20 text-brand-200'
+                        : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
+                    }`}
+                  >
+                    €{presetStake}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Sport Pills */}
@@ -746,15 +851,25 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cerca squadra, lega, esito..."
-                className="w-44 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-brand-400/60 focus:outline-none xl:w-52 2xl:w-56"
+                className="w-44 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 transition focus:border-brand-400/60 focus:outline-none xl:w-52 2xl:w-56"
               />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Cancella testo ricerca"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
             </div>
             <button
               type="button"
               data-testid="toggle-kpi-cards"
               onClick={onToggleKpis}
               title={showKpis ? 'Nascondi schede riepilogo KPI' : 'Mostra schede riepilogo KPI'}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
                 showKpis
                   ? 'border-brand-400/40 bg-brand-500/10 text-brand-200'
                   : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
@@ -767,7 +882,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               type="button"
               data-testid="om-toggle-filters"
               onClick={() => setShowFilters((v) => !v)}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
                 showFilters
                   ? 'border-brand-400/40 bg-brand-500/10 text-brand-200'
                   : activeFilterChips.length > 0
@@ -777,10 +892,15 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             >
               <Filter
                 className={`h-3.5 w-3.5 ${
-                  !showFilters && activeFilterChips.length > 0 ? 'text-brand-300' : ''
+                  activeFilterChips.length > 0 ? 'text-brand-300' : ''
                 }`}
               />
               <span>Filtri</span>
+              {activeFilterChips.length > 0 && (
+                <span className="rounded-full bg-brand-400/25 px-1.5 py-px font-mono text-[10px] font-bold text-brand-200">
+                  {activeFilterChips.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -1302,49 +1422,86 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
               <thead className="sticky top-0 z-20 border-b border-slate-800 bg-[var(--bg-modal-solid)]">
                 <tr className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="cursor-pointer whitespace-nowrap px-2.5 py-3 hover:text-brand-300" onClick={() => toggleSort('startTime')}>
+                  <th
+                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 transition hover:text-brand-300 ${
+                      sortBy === 'startTime' ? 'text-brand-300' : ''
+                    }`}
+                    onClick={() => toggleSort('startTime')}
+                  >
                     <span className="inline-flex items-center gap-1">
-                      Data/Ora <ArrowUpDown className="h-3 w-3" />
+                      Data/Ora {renderSortIcon('startTime')}
                     </span>
                   </th>
                   <th className="whitespace-nowrap px-2.5 py-3">Evento & Campionato</th>
                   <th className="whitespace-nowrap px-2.5 py-3">Mercato / Esito</th>
-                  <th className="cursor-pointer whitespace-nowrap px-2.5 py-3 text-right hover:text-brand-300" onClick={() => toggleSort('rating')}>
+                  <th
+                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                      sortBy === 'rating' ? 'text-brand-300' : ''
+                    }`}
+                    onClick={() => toggleSort('rating')}
+                  >
                     <span className="inline-flex items-center gap-1">
-                      Rating <ArrowUpDown className="h-3 w-3" />
+                      Rating {renderSortIcon('rating')}
                     </span>
                   </th>
-                  <th className="min-w-[132px] cursor-pointer whitespace-nowrap px-2.5 py-3 text-right hover:text-brand-300" onClick={() => toggleSort('backOdds')}>
+                  <th
+                    className={`min-w-[132px] cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                      sortBy === 'backOdds' ? 'text-brand-300' : ''
+                    }`}
+                    onClick={() => toggleSort('backOdds')}
+                  >
                     <span className="inline-flex items-center gap-1">
-                      Punta (Book) <ArrowUpDown className="h-3 w-3" />
+                      Punta (Book) {renderSortIcon('backOdds')}
                     </span>
                   </th>
-                  <th className="min-w-[172px] cursor-pointer whitespace-nowrap px-2.5 py-3 text-right hover:text-brand-300" onClick={() => toggleSort('layOdds')}>
+                  <th
+                    className={`min-w-[172px] cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                      sortBy === 'layOdds' ? 'text-brand-300' : ''
+                    }`}
+                    onClick={() => toggleSort('layOdds')}
+                  >
                     <span className="inline-flex items-center gap-1">
-                      Banca (Exch) <ArrowUpDown className="h-3 w-3" />
+                      Banca (Exch) {renderSortIcon('layOdds')}
                     </span>
                   </th>
-                  <th className="cursor-pointer whitespace-nowrap px-2.5 py-3 text-right hover:text-brand-300" onClick={() => toggleSort('liquidity')}>
+                  <th
+                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                      sortBy === 'liquidity' ? 'text-brand-300' : ''
+                    }`}
+                    onClick={() => toggleSort('liquidity')}
+                  >
                     <span className="inline-flex items-center gap-1">
-                      Liquidità <ArrowUpDown className="h-3 w-3" />
+                      Liquidità {renderSortIcon('liquidity')}
                     </span>
                   </th>
-                  <th className="cursor-pointer whitespace-nowrap px-2.5 py-3 text-right hover:text-brand-300" onClick={() => toggleSort('profit')}>
+                  <th
+                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                      sortBy === 'profit' ? 'text-brand-300' : ''
+                    }`}
+                    onClick={() => toggleSort('profit')}
+                  >
                     <span className="inline-flex items-center gap-1">
-                      Esito (€) <ArrowUpDown className="h-3 w-3" />
+                      Esito (€) {renderSortIcon('profit')}
                     </span>
                   </th>
                   <th className="whitespace-nowrap px-2.5 py-3 text-center">Azioni</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/55">
-                {visibleRows.map(({ row, rating, profit }) => {
+                {visibleRows.map(({ row, rating, profit, layStake }) => {
                   const tm = formatEventTime(row.startTime);
                   const isLocked = lockedSet.has(row.id);
                   const freshness = formatQuoteAge(row.updatedAt, nowTick);
                   const bkAge = formatQuoteAge(row.bookmakerScrapedAt ?? row.updatedAt, nowTick);
                   const exAge = formatQuoteAge(row.exchangeScrapedAt ?? row.updatedAt, nowTick);
                   const isRowVerifying = Boolean(verifyingRowIds[row.id]);
+                  const liqRatio =
+                    layStake > 0 ? Math.min(1, row.liquidity / (layStake * 2)) : 1;
+                  const liqEnough = row.liquidity >= layStake;
+                  const ratingMeterPct =
+                    mode === 'snr'
+                      ? Math.max(12, Math.min(100, ((rating - 35) / 50) * 100))
+                      : Math.max(12, Math.min(100, ((rating - 85) / 17) * 100));
                   const freshnessTitle = `${row.bookmakerName}: ${bkAge.label}${
                     row.bookmakerCacheAgeSec && row.bookmakerCacheAgeSec >= 60
                       ? ` (cache feed ~${Math.round(row.bookmakerCacheAgeSec / 60)}m)`
@@ -1356,7 +1513,13 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     <tr
                       key={row.id}
                       onClick={() => onSelectRow(row)}
-                      className="oddsmatcher-row group cursor-pointer transition-colors hover:bg-brand-500/[0.06]"
+                      className={`oddsmatcher-row group cursor-pointer transition-colors ${
+                        isLocked
+                          ? 'bg-accent-500/[0.07] hover:bg-accent-500/[0.12]'
+                          : row.isSurebet && mode === 'normal'
+                          ? 'bg-brand-500/[0.03] hover:bg-brand-500/[0.08]'
+                          : 'hover:bg-brand-500/[0.065]'
+                      }`}
                     >
                       <td className={`whitespace-nowrap px-2.5 ${rowPad}`}>
                         <div className="font-mono text-xs font-semibold text-slate-200">
@@ -1407,20 +1570,34 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       </td>
 
                       <td className={`whitespace-nowrap px-2.5 ${rowPad} text-right`}>
-                        {row.isSurebet && mode === 'normal' ? (
-                          <span className="surebet-badge inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold text-brand-100">
-                            {formatPct(rating)}
+                        <div className="inline-flex flex-col items-end">
+                          {row.isSurebet && mode === 'normal' ? (
+                            <span className="surebet-badge inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold text-brand-100">
+                              {formatPct(rating)}
+                            </span>
+                          ) : (
+                            <span
+                              className={`font-mono text-sm font-bold tabular-nums ${ratingTone(
+                                rating,
+                                mode
+                              )}`}
+                            >
+                              {formatPct(rating)}
+                            </span>
+                          )}
+                          <span className="mt-1 h-1 w-12 overflow-hidden rounded-full bg-slate-800/90">
+                            <span
+                              style={{ width: `${ratingMeterPct}%` }}
+                              className={`block h-full rounded-full ${
+                                rating >= 100
+                                  ? 'bg-gradient-to-r from-brand-300 to-emerald-400'
+                                  : rating >= 96 || (mode === 'snr' && rating >= 70)
+                                  ? 'bg-emerald-400'
+                                  : 'bg-amber-400/85'
+                              }`}
+                            />
                           </span>
-                        ) : (
-                          <span
-                            className={`font-mono text-sm font-bold tabular-nums ${ratingTone(
-                              rating,
-                              mode
-                            )}`}
-                          >
-                            {formatPct(rating)}
-                          </span>
-                        )}
+                        </div>
                       </td>
 
                       <td
@@ -1486,7 +1663,30 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       </td>
 
                       <td className={`whitespace-nowrap px-3 ${rowPad} text-right font-mono text-xs text-slate-300 tabular-nums`}>
-                        {formatEuro(row.liquidity)}
+                        <div
+                          className="inline-flex flex-col items-end"
+                          title={
+                            liqEnough
+                              ? `Copertura immediata sufficiente (bancata richiesta ${formatEuro(layStake)})`
+                              : `Liquidità inferiore alla bancata richiesta (${formatEuro(layStake)})`
+                          }
+                        >
+                          <span className={!liqEnough && row.liquidity > 0 ? 'text-amber-300 font-semibold' : ''}>
+                            {formatEuro(row.liquidity)}
+                          </span>
+                          <span className="mt-1 h-1 w-12 overflow-hidden rounded-full bg-slate-800/90">
+                            <span
+                              style={{ width: `${Math.max(12, Math.round(liqRatio * 100))}%` }}
+                              className={`block h-full rounded-full ${
+                                !liqEnough
+                                  ? 'bg-rose-400'
+                                  : liqRatio >= 0.75
+                                  ? 'bg-emerald-400'
+                                  : 'bg-amber-400'
+                              }`}
+                            />
+                          </span>
+                        </div>
                       </td>
 
                       <td className={`whitespace-nowrap px-3 ${rowPad} text-right`}>
@@ -1506,7 +1706,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                         <div className="inline-flex items-center gap-1">
                           <button
                             onClick={() => onSelectRow(row)}
-                            className="flex items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/15 px-2 py-1 text-[11px] font-semibold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950"
+                            className="flex items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/15 px-2 py-1 text-[11px] font-semibold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950 active:scale-95"
                             title="Apri Calcolatore Punta-Banca (verifica live automatica)"
                           >
                             <Calculator className="h-3 w-3" />
@@ -1517,7 +1717,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                             data-testid="om-verify-row-btn"
                             disabled={isRowVerifying}
                             onClick={() => void handleQuickVerifyRow(row)}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300 disabled:opacity-50"
+                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300 active:scale-90 disabled:opacity-50"
                             title="Verifica subito le quote live di questa riga su bookmaker ed exchange"
                           >
                             <RefreshCw className={`h-3 w-3 ${isRowVerifying ? 'animate-spin text-brand-300' : ''}`} />
@@ -1527,7 +1727,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                               type="button"
                               data-testid="om-watch-row-btn"
                               onClick={() => onCreateRatingWatch(row)}
-                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-brand-400/50 hover:text-brand-300"
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-brand-400/50 hover:text-brand-300 active:scale-90"
                               title="Monitora rating di questo evento in Radar Rating"
                             >
                               <BellPlus className="h-3 w-3" />
@@ -1535,7 +1735,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                           )}
                           <button
                             onClick={() => onToggleLockMulti(row)}
-                            className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                            className={`flex h-7 w-7 items-center justify-center rounded-lg border transition active:scale-90 ${
                               isLocked
                                 ? 'border-accent-400 bg-accent-500/30 text-accent-100 shadow-glow-accent'
                                 : 'border-slate-700/80 bg-slate-900/80 text-slate-400 hover:border-accent-400/50 hover:text-accent-300'

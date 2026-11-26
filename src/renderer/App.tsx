@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Flame, Sparkles } from 'lucide-react';
+import { Flame, Sparkles, X } from 'lucide-react';
 import {
   buildAutoScrapeSettingsPatch,
   getEffectiveAutoRefreshSec,
@@ -29,6 +29,7 @@ import {
 } from '../shared/types';
 import { CalculatorDrawer } from './components/CalculatorDrawer';
 import { CalculatorView } from './components/CalculatorView';
+import { CommandPalette } from './components/CommandPalette';
 import { ConnectionAlert } from './components/ConnectionAlert';
 import { DutcherView } from './components/DutcherView';
 import {
@@ -157,6 +158,7 @@ export const App: React.FC = () => {
   const [dismissedDegradedAt, setDismissedDegradedAt] = useState<number | null>(null);
   const [showConnectionBanner, setShowConnectionBanner] = useState<boolean>(false);
   const [isTogglingAutoScrape, setIsTogglingAutoScrape] = useState<boolean>(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
 
   const lastSurebetAlertRef = useRef<number>(0);
   const dateScrapeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -164,10 +166,48 @@ export const App: React.FC = () => {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // Apply dominant color theme immediately to <html>
+  // Apply dominant color theme & animation preference immediately to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme || 'gold');
-  }, [settings.theme]);
+    document.documentElement.setAttribute(
+      'data-animations',
+      settings.animationsEnabled ? 'on' : 'off'
+    );
+  }, [settings.theme, settings.animationsEnabled]);
+
+  // Global keyboard shortcuts: Ctrl+K Command Palette & Alt+1..8 Section Jump
+  useEffect(() => {
+    const orderedTabs: NavTab[] = [
+      'oddsmatcher',
+      'multiodds',
+      'dutcher',
+      'calculator',
+      'watches',
+      'scrapers',
+      'tracker',
+      'settings',
+    ];
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= '1' && e.key <= '8') {
+        const target = e.target as HTMLElement | null;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+        e.preventDefault();
+        const idx = parseInt(e.key, 10) - 1;
+        const nextTab = orderedTabs[idx];
+        if (nextTab) {
+          setSelectedRow(null);
+          setActiveTab(nextTab);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const pushToast = useCallback((title: string, body: string, kind: 'info' | 'surebet' = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -853,6 +893,7 @@ export const App: React.FC = () => {
         onRunScrape={handleRunScrape}
         onStopAutoScrape={() => void handleStopAutoScrape()}
         onStartAutoScrape={() => void handleStartAutoScrape()}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
       {/* Main Layout */}
@@ -1051,6 +1092,30 @@ export const App: React.FC = () => {
         onIgnoreEvent={(ev) => void handleIgnoreAlertEvent(ev)}
       />
 
+      {/* Global Command Palette (Ctrl+K) */}
+      <CommandPalette
+        open={commandPaletteOpen}
+        snapshot={snapshot}
+        activeTab={activeTab}
+        theme={settings.theme}
+        soundEnabled={settings.soundEnabled}
+        sidebarCompact={settings.sidebarCompact}
+        autoScrapeActive={autoScrapeActive}
+        onClose={() => setCommandPaletteOpen(false)}
+        onSelectTab={handleSelectTab}
+        onSelectRow={(row) => setSelectedRow(row)}
+        onRunScrape={handleRunScrape}
+        onToggleAutoScrape={() =>
+          void (autoScrapeActive ? handleStopAutoScrape() : handleStartAutoScrape())
+        }
+        onToggleSound={handleToggleSound}
+        onToggleSidebar={handleToggleSidebarCompact}
+        onSelectTheme={(nextTheme) => {
+          void handleUpdateSettings({ theme: nextTheme });
+          pushToast('Tema Aggiornato', 'Nuova palette colori applicata istantaneamente.');
+        }}
+      />
+
       {/* Animated Toast Notifications */}
       <div className="pointer-events-none fixed right-5 top-14 z-50 flex flex-col gap-2">
         <AnimatePresence>
@@ -1061,7 +1126,7 @@ export const App: React.FC = () => {
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 30, scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className={`pointer-events-auto flex w-80 items-start gap-2.5 rounded-xl border p-3 shadow-2xl backdrop-blur-xl ${
+              className={`pointer-events-auto relative flex w-80 items-start gap-2.5 overflow-hidden rounded-xl border p-3 shadow-2xl backdrop-blur-xl ${
                 t.kind === 'surebet'
                   ? 'border-brand-400/60 bg-slate-950/92 shadow-glow'
                   : 'border-slate-700/80 bg-slate-900/92'
@@ -1080,10 +1145,26 @@ export const App: React.FC = () => {
                   <Sparkles className="h-4 w-4" />
                 )}
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-white">{t.title}</div>
                 <div className="mt-0.5 truncate text-[11px] text-slate-400">{t.body}</div>
               </div>
+              <button
+                type="button"
+                aria-label="Chiudi notifica"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                className="rounded p-0.5 text-slate-500 transition hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+              <span
+                aria-hidden="true"
+                className={`toast-timer-bar pointer-events-none absolute inset-x-0 bottom-0 h-[2px] ${
+                  t.kind === 'surebet'
+                    ? 'bg-gradient-to-r from-brand-300 to-emerald-400'
+                    : 'bg-gradient-to-r from-brand-400 to-accent-400'
+                }`}
+              />
             </motion.div>
           ))}
         </AnimatePresence>

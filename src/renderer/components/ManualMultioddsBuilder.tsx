@@ -76,6 +76,7 @@ import {
   toLocalDateKey,
   type DateRangeValue,
 } from './DateRangeCalendar';
+import { RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { QuickPresetsMenu, type QuickPresetItem } from './QuickPresetsMenu';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
@@ -744,8 +745,18 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cerca evento, squadra, lega o esito..."
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950/90 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-800 bg-slate-950/90 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Cancella ricerca"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </div>
 
               <SlidingPillTrack
@@ -1494,45 +1505,66 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
         <div className="flex min-h-0 flex-col overflow-hidden lg:col-span-5">
           <div className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
             {/* Slip Header */}
-            <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <h2 className="font-display text-sm font-bold text-white truncate">
-                  La Tua Multipla
-                </h2>
-                <span className="rounded-md border border-brand-400/40 bg-brand-400/15 px-2 py-0.5 font-mono text-[10px] font-extrabold text-brand-200">
-                  {selectedLegs.length} / {MAX_MANUAL_LEGS}
-                </span>
-                {lockedBookmakerName && (
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
-                    <BookmakerIcon sourceId={lockedBookmakerId!} size={18} />
-                    <span className="truncate max-w-[90px]">{lockedBookmakerName}</span>
+            <div className="border-b border-slate-800/80 px-4 py-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="font-display text-sm font-bold text-white truncate">
+                    La Tua Multipla
+                  </h2>
+                  <span className="rounded-md border border-brand-400/40 bg-brand-400/15 px-2 py-0.5 font-mono text-[10px] font-extrabold text-brand-200">
+                    {selectedLegs.length} / {MAX_MANUAL_LEGS}
                   </span>
-                )}
+                  {lockedBookmakerName && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
+                      <BookmakerIcon sourceId={lockedBookmakerId!} size={18} />
+                      <span className="truncate max-w-[90px]">{lockedBookmakerName}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {savedCount > 0 && onOpenSavedList && (
+                    <button
+                      type="button"
+                      data-testid="manual-open-saved-header"
+                      onClick={() => onOpenSavedList()}
+                      className="flex items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/10 px-2 py-1 text-[10px] font-bold text-brand-200 transition hover:bg-brand-500/20"
+                    >
+                      <BookmarkCheck className="h-3 w-3" />
+                      Salvati ({savedCount})
+                    </button>
+                  )}
+                  {selectedLegs.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="manual-clear-slip"
+                      onClick={clearSlip}
+                      className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-500/15"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Svuota
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {savedCount > 0 && onOpenSavedList && (
-                  <button
-                    type="button"
-                    data-testid="manual-open-saved-header"
-                    onClick={() => onOpenSavedList()}
-                    className="flex items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/10 px-2 py-1 text-[10px] font-bold text-brand-200 transition hover:bg-brand-500/20"
-                  >
-                    <BookmarkCheck className="h-3 w-3" />
-                    Salvati ({savedCount})
-                  </button>
-                )}
-                {selectedLegs.length > 0 && (
-                  <button
-                    type="button"
-                    data-testid="manual-clear-slip"
-                    onClick={clearSlip}
-                    className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-500/15"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Svuota
-                  </button>
-                )}
+              {/* Segmented Multipla Capacity Progress Bar */}
+              <div className="mt-2 flex items-center gap-1" aria-hidden="true">
+                {Array.from({ length: MAX_MANUAL_LEGS }).map((_, segIdx) => {
+                  const filled = segIdx < selectedLegs.length;
+                  return (
+                    <span
+                      key={segIdx}
+                      className={`h-1 flex-1 rounded-full transition-all duration-300 ${
+                        filled
+                          ? segIdx < 2
+                            ? 'bg-gradient-to-r from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-400)/0.55)]'
+                            : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.5)]'
+                          : 'bg-slate-800/80'
+                      }`}
+                    />
+                  );
+                })}
               </div>
             </div>
 
@@ -1748,56 +1780,68 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                     <div className="relative overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-br from-brand-500/15 via-[var(--bg-modal-solid)] to-accent-500/15 p-3">
                       <div className="aurora-bar absolute inset-x-0 top-0 h-[2px]" />
 
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                        <div>
-                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                            Rating Netto
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          <div>
+                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                              Rating Netto
+                            </div>
+                            <AnimatedNumber
+                              value={plan.rating}
+                              durationMs={200}
+                              flashOnChange
+                              formatter={(v) => formatPct(v)}
+                              className={`font-mono text-base font-extrabold ${
+                                plan.rating >= 100
+                                  ? 'text-brand-300'
+                                  : plan.rating >= 90
+                                  ? 'text-emerald-400'
+                                  : 'text-amber-300'
+                              }`}
+                            />
                           </div>
-                          <AnimatedNumber
-                            value={plan.rating}
-                            durationMs={200}
-                            formatter={(v) => formatPct(v)}
-                            className={`font-mono text-base font-extrabold ${
-                              plan.rating >= 100
-                                ? 'text-brand-300'
-                                : plan.rating >= 90
-                                ? 'text-emerald-400'
-                                : 'text-amber-300'
-                            }`}
-                          />
+
+                          <div>
+                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                              Profitto
+                            </div>
+                            <AnimatedNumber
+                              value={plan.guaranteedProfit}
+                              durationMs={200}
+                              flashOnChange
+                              formatter={(v) => formatEuro(v, true)}
+                              className={`font-mono text-base font-extrabold ${
+                                plan.guaranteedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                              Quota Tot
+                            </div>
+                            <div className="font-mono text-base font-extrabold text-blue-300">
+                              {formatOdds(plan.boostedBackOdds)}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                              Resp. Max
+                            </div>
+                            <div className="font-mono text-base font-extrabold text-rose-300">
+                              {formatEuro(plan.maxCumulativeLiability)}
+                            </div>
+                          </div>
                         </div>
 
-                        <div>
-                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                            Profitto
-                          </div>
-                          <AnimatedNumber
-                            value={plan.guaranteedProfit}
-                            durationMs={200}
-                            formatter={(v) => formatEuro(v, true)}
-                            className={`font-mono text-base font-extrabold ${
-                              plan.guaranteedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                          />
-                        </div>
-
-                        <div>
-                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                            Quota Tot
-                          </div>
-                          <div className="font-mono text-base font-extrabold text-blue-300">
-                            {formatOdds(plan.boostedBackOdds)}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                            Resp. Max
-                          </div>
-                          <div className="font-mono text-base font-extrabold text-rose-300">
-                            {formatEuro(plan.maxCumulativeLiability)}
-                          </div>
-                        </div>
+                        <RadialRatingGauge
+                          value={plan.rating}
+                          mode={mode}
+                          size={48}
+                          strokeWidth={3.5}
+                          className="hidden sm:inline-flex"
+                        />
                       </div>
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2 text-[10px]">
@@ -1856,20 +1900,35 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                       )}
                     </div>
 
-                    {/* Chronological Step Cards */}
-                    <div className="space-y-2">
-                      {plan.legs.map((step) => {
+                    {/* Chronological Step Cards with Animated Timeline Rail */}
+                    <div className="relative space-y-2 pl-4">
+                      <span
+                        aria-hidden="true"
+                        className="timeline-flow-rail pointer-events-none absolute bottom-3 left-[5px] top-3 w-[2px] rounded-full opacity-75"
+                      />
+                      {plan.legs.map((step, stepArrIdx) => {
                         const tm = formatEventTime(step.row.startTime);
                         const copyId = `manual_${step.row.id}`;
                         const lowLiq =
                           step.row.liquidity > 0 && step.layStake > step.row.liquidity;
 
                         return (
-                          <div
+                          <motion.div
                             key={step.row.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.18, delay: Math.min(stepArrIdx * 0.03, 0.15) }}
                             data-testid={`manual-step-${step.legIndex}`}
-                            className="rounded-xl border border-slate-800 bg-slate-900/75 p-2.5"
+                            className="relative rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 transition hover:border-brand-400/35"
                           >
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -left-[15px] top-4 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg-modal-solid)] ${
+                                step.legIndex === 1
+                                  ? 'bg-brand-300 shadow-[0_0_8px_rgb(var(--brand-300))]'
+                                  : 'bg-accent-400'
+                              }`}
+                            />
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5">
                                 <span className="rounded-md border border-accent-400/35 bg-accent-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-200">
@@ -1962,7 +2021,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                                 </strong>
                               </span>
                             </div>
-                          </div>
+                          </motion.div>
                         );
                       })}
                     </div>

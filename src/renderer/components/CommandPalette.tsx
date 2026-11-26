@@ -1,0 +1,548 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowRight,
+  BarChart3,
+  BellRing,
+  Calculator,
+  Command,
+  Flame,
+  Layers,
+  Palette,
+  PanelLeftClose,
+  Play,
+  Radar,
+  RefreshCw,
+  Scale,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  THEME_CATALOG,
+  type OddsmatcherRow,
+  type ScrapeSnapshot,
+  type ThemeId,
+} from '../../shared/types';
+import { formatOdds, formatPct } from '../utils/format';
+import { BookmakerIcon } from './BookmakerIcon';
+import type { NavTab } from './Sidebar';
+
+interface CommandPaletteProps {
+  open: boolean;
+  snapshot: ScrapeSnapshot;
+  activeTab: NavTab;
+  theme: ThemeId;
+  soundEnabled: boolean;
+  sidebarCompact: boolean;
+  autoScrapeActive: boolean;
+  onClose: () => void;
+  onSelectTab: (tab: NavTab) => void;
+  onSelectRow: (row: OddsmatcherRow) => void;
+  onRunScrape: () => void;
+  onToggleAutoScrape: () => void;
+  onToggleSound: () => void;
+  onToggleSidebar: () => void;
+  onSelectTheme: (theme: ThemeId) => void;
+}
+
+interface PaletteItem {
+  id: string;
+  group: 'Eventi Live' | 'Sezioni Terminale' | 'Azioni Rapide' | 'Temi Colore';
+  title: string;
+  subtitle: string;
+  keywords: string;
+  icon: React.ReactNode;
+  badge?: React.ReactNode;
+  shortcut?: string;
+  onRun: () => void;
+}
+
+export const CommandPalette: React.FC<CommandPaletteProps> = ({
+  open,
+  snapshot,
+  activeTab,
+  theme,
+  soundEnabled,
+  sidebarCompact,
+  autoScrapeActive,
+  onClose,
+  onSelectTab,
+  onSelectRow,
+  onRunScrape,
+  onToggleAutoScrape,
+  onToggleSound,
+  onToggleSidebar,
+  onSelectTheme,
+}) => {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+      const t = setTimeout(() => inputRef.current?.focus(), 20);
+      return () => clearTimeout(t);
+    }
+  }, [open]);
+
+  const items = useMemo<PaletteItem[]>(() => {
+    const q = query.trim().toLowerCase();
+
+    const navItems: PaletteItem[] = [
+      {
+        id: 'nav-oddsmatcher',
+        group: 'Sezioni Terminale',
+        title: 'Oddsmatcher Live',
+        subtitle: 'Tabella Punta & Banca in tempo reale, filtri e preset',
+        keywords: 'oddsmatcher punta banca quote live surebet',
+        icon: <SlidersHorizontal className="h-4 w-4 text-brand-300" />,
+        shortcut: 'Alt+1',
+        badge:
+          activeTab === 'oddsmatcher' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('oddsmatcher'),
+      },
+      {
+        id: 'nav-multiodds',
+        group: 'Sezioni Terminale',
+        title: 'Multiodds Pro',
+        subtitle: 'Costruttore manuale multiple, piani salvati e ottimizzatore sequenziale',
+        keywords: 'multiodds multipla sequenziale gambe salvate',
+        icon: <Layers className="h-4 w-4 text-accent-300" />,
+        shortcut: 'Alt+2',
+        badge:
+          activeTab === 'multiodds' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('multiodds'),
+      },
+      {
+        id: 'nav-dutcher',
+        group: 'Sezioni Terminale',
+        title: 'Dutcher & Oddsmatcher Punta-Punta',
+        subtitle: 'Copertura Bookmaker vs Bookmaker senza Exchange',
+        keywords: 'dutcher punta arbs surebet bookmaker lavagna',
+        icon: <Scale className="h-4 w-4 text-emerald-300" />,
+        shortcut: 'Alt+3',
+        onRun: () => onSelectTab('dutcher'),
+      },
+      {
+        id: 'nav-calculator',
+        group: 'Sezioni Terminale',
+        title: 'Calcolatore Bonus & Quote Libere',
+        subtitle: 'Normale, Freebet SNR, Bonus SR, Rimborso RF, Rollover e Underlay/Overlay',
+        keywords: 'calcolatore freebet snr sr rollover rimborso rf underlay overlay',
+        icon: <Calculator className="h-4 w-4 text-brand-300" />,
+        shortcut: 'Alt+4',
+        onRun: () => onSelectTab('calculator'),
+      },
+      {
+        id: 'nav-watches',
+        group: 'Sezioni Terminale',
+        title: 'Radar Rating',
+        subtitle: 'Monitoraggio automatico soglie rating con allarme sonoro',
+        keywords: 'radar rating alert avvisi tracking campanella',
+        icon: <BellRing className="h-4 w-4 text-amber-300" />,
+        shortcut: 'Alt+5',
+        onRun: () => onSelectTab('watches'),
+      },
+      {
+        id: 'nav-scrapers',
+        group: 'Sezioni Terminale',
+        title: 'Motore Scraping & Telemetria',
+        subtitle: 'Stato fonti ADM/Exchange, latenze, log e commissioni',
+        keywords: 'scraper fonti bookmaker exchange telemetria log connessione',
+        icon: <Radar className="h-4 w-4 text-sky-300" />,
+        shortcut: 'Alt+6',
+        onRun: () => onSelectTab('scrapers'),
+      },
+      {
+        id: 'nav-tracker',
+        group: 'Sezioni Terminale',
+        title: 'Tracker Profitti & Analytics',
+        subtitle: 'Curva di profitto cumulativa, storico giocate e rendimento per bookmaker',
+        keywords: 'tracker profitti storico bilancio grafici guadagno',
+        icon: <BarChart3 className="h-4 w-4 text-emerald-300" />,
+        shortcut: 'Alt+7',
+        onRun: () => onSelectTab('tracker'),
+      },
+      {
+        id: 'nav-settings',
+        group: 'Sezioni Terminale',
+        title: 'Impostazioni Schermata & Layout',
+        subtitle: 'Temi colore, split-screen, zoom, densità tabella e stake predefinito',
+        keywords: 'impostazioni tema colori finestra zoom layout densita',
+        icon: <Settings className="h-4 w-4 text-slate-300" />,
+        shortcut: 'Alt+8',
+        onRun: () => onSelectTab('settings'),
+      },
+    ];
+
+    const quickActions: PaletteItem[] = [
+      {
+        id: 'act-scrape-now',
+        group: 'Azioni Rapide',
+        title: 'Avvia Scansione Quote Live Ora',
+        subtitle: 'Esegue immediatamente un ciclo di scraping su tutte le fonti attive',
+        keywords: 'aggiorna scansione scraping refresh ora',
+        icon: <RefreshCw className="h-4 w-4 text-brand-300" />,
+        onRun: onRunScrape,
+      },
+      {
+        id: 'act-toggle-autoscrape',
+        group: 'Azioni Rapide',
+        title: autoScrapeActive
+          ? 'Metti in Pausa Auto-Scraping'
+          : 'Riavvia Auto-Scraping Periodico',
+        subtitle: autoScrapeActive
+          ? 'Congela le quote attuali fermando il timer automatico'
+          : 'Ripristina la scansione ciclica automatica in background',
+        keywords: 'stop pausa riavvia auto scraping timer',
+        icon: autoScrapeActive ? (
+          <Square className="h-3.5 w-3.5 fill-current text-rose-300" />
+        ) : (
+          <Play className="h-3.5 w-3.5 fill-current text-emerald-300" />
+        ),
+        onRun: onToggleAutoScrape,
+      },
+      {
+        id: 'act-toggle-sound',
+        group: 'Azioni Rapide',
+        title: soundEnabled ? 'Disattiva Avvisi Sonori' : 'Attiva Avvisi Sonori',
+        subtitle: 'Controlla i suoni per Surebet, copia importi e allarmi Radar Rating',
+        keywords: 'audio suono muto volume allarme',
+        icon: soundEnabled ? (
+          <VolumeX className="h-4 w-4 text-amber-300" />
+        ) : (
+          <Volume2 className="h-4 w-4 text-emerald-300" />
+        ),
+        onRun: onToggleSound,
+      },
+      {
+        id: 'act-toggle-sidebar',
+        group: 'Azioni Rapide',
+        title: sidebarCompact
+          ? 'Espandi Barra Laterale'
+          : 'Riduci Barra Laterale (Compatta)',
+        subtitle: 'Guadagna spazio orizzontale per le tabelle Oddsmatcher',
+        keywords: 'sidebar barra laterale compatta icone',
+        icon: <PanelLeftClose className="h-4 w-4 text-accent-300" />,
+        onRun: onToggleSidebar,
+      },
+    ];
+
+    const themeItems: PaletteItem[] = THEME_CATALOG.map((t) => ({
+      id: `theme-${t.id}`,
+      group: 'Temi Colore',
+      title: `Tema: ${t.name}`,
+      subtitle: t.subtitle,
+      keywords: `tema colore palette ${t.name.toLowerCase()} ${t.id}`,
+      icon: (
+        <span
+          className="h-4 w-4 rounded-full border border-white/25 shadow-sm"
+          style={{ background: t.previewGradient }}
+        />
+      ),
+      badge:
+        theme === t.id ? (
+          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
+            IN USO
+          </span>
+        ) : (
+          <Palette className="h-3.5 w-3.5 text-slate-500" />
+        ),
+      onRun: () => onSelectTheme(t.id),
+    }));
+
+    // Live events matching query (or top 5 highest-rating rows when query is empty)
+    const sortedRows = [...snapshot.rows].sort((a, b) => b.ratingNormal - a.ratingNormal);
+    const matchingRows = (
+      q
+        ? sortedRows.filter((r) =>
+            `${r.eventName} ${r.league} ${r.selectionLabel} ${r.bookmakerName} ${r.exchangeName}`
+              .toLowerCase()
+              .includes(q)
+          )
+        : sortedRows
+    ).slice(0, q ? 10 : 4);
+
+    const liveEventItems: PaletteItem[] = matchingRows.map((row) => ({
+      id: `row-${row.id}`,
+      group: 'Eventi Live',
+      title: `${row.eventName} — ${row.selectionLabel}`,
+      subtitle: `${row.league} • ${row.bookmakerName} @${formatOdds(row.backOdds)} vs ${row.exchangeName} @${formatOdds(row.layOdds)}`,
+      keywords: `${row.eventName} ${row.league} ${row.selectionLabel} ${row.bookmakerName}`.toLowerCase(),
+      icon: <BookmakerIcon sourceId={row.bookmakerId} size={20} className="rounded-[5px]" />,
+      badge: (
+        <span
+          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-extrabold ${
+            row.isSurebet
+              ? 'border-brand-400/50 bg-brand-500/20 text-brand-200'
+              : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+          }`}
+        >
+          {row.isSurebet && <Flame className="h-2.5 w-2.5 text-brand-300" />}
+          {formatPct(row.ratingNormal)}
+        </span>
+      ),
+      onRun: () => onSelectRow(row),
+    }));
+
+    const filterStatic = (list: PaletteItem[]) => {
+      if (!q) return list;
+      const tokens = q.split(/\s+/).filter(Boolean);
+      return list.filter((it) => {
+        const hay = `${it.title} ${it.subtitle} ${it.keywords}`.toLowerCase();
+        return tokens.every((tk) => hay.includes(tk));
+      });
+    };
+
+    return [
+      ...liveEventItems,
+      ...filterStatic(navItems),
+      ...filterStatic(quickActions),
+      ...filterStatic(themeItems),
+    ];
+  }, [
+    query,
+    snapshot.rows,
+    activeTab,
+    theme,
+    soundEnabled,
+    sidebarCompact,
+    autoScrapeActive,
+    onSelectTab,
+    onSelectRow,
+    onRunScrape,
+    onToggleAutoScrape,
+    onToggleSound,
+    onToggleSidebar,
+    onSelectTheme,
+  ]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveIndex((prev) => (items.length > 0 ? (prev + 1) % items.length : 0));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIndex((prev) =>
+          items.length > 0 ? (prev - 1 + items.length) % items.length : 0
+        );
+      } else if (e.key === 'Enter' && items[activeIndex]) {
+        e.preventDefault();
+        items[activeIndex].onRun();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, items, activeIndex, onClose]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>(
+      `[data-palette-idx="${activeIndex}"]`
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, open]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <div
+          data-testid="command-palette-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ricerca rapida e comandi"
+          className="fixed inset-0 z-[150] flex items-start justify-center px-4 pt-[11vh]"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm"
+          />
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -8 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex max-h-[72vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-brand-400/40 bg-[var(--bg-modal-solid)] shadow-[0_28px_90px_rgba(0,0,0,0.92),0_0_42px_-12px_rgb(var(--brand-400)/0.35)]"
+          >
+            <div className="aurora-bar h-[2px] w-full shrink-0" />
+
+            {/* Search Input Bar */}
+            <div className="flex items-center gap-3 border-b border-slate-800/85 px-4 py-3">
+              <Search className="h-4 w-4 shrink-0 text-brand-300" />
+              <input
+                ref={inputRef}
+                type="text"
+                data-testid="command-palette-input"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cerca partita, bookmaker, sezione o comando rapido..."
+                className="min-w-0 flex-1 bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="rounded-md p-1 text-slate-500 transition hover:bg-slate-800 hover:text-white"
+                  aria-label="Pulisci ricerca"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-md border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400 transition hover:text-white"
+              >
+                ESC
+              </button>
+            </div>
+
+            {/* Results List */}
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
+              {items.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+                  <Command className="h-7 w-7 text-slate-600" />
+                  <div className="text-xs font-semibold text-slate-300">
+                    Nessun comando o evento trovato per &ldquo;{query}&rdquo;
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Prova a cercare il nome di una squadra, una sezione o un tema colore.
+                  </div>
+                </div>
+              ) : (
+                items.map((item, idx) => {
+                  const prevGroup = idx > 0 ? items[idx - 1].group : null;
+                  const showGroupHeader = item.group !== prevGroup;
+                  const isSelected = idx === activeIndex;
+
+                  return (
+                    <React.Fragment key={item.id}>
+                      {showGroupHeader && (
+                        <div className="mt-2 first:mt-0.5 mb-1 px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                          {item.group}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        data-palette-idx={idx}
+                        data-testid={`palette-item-${item.id}`}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => {
+                          item.onRun();
+                          onClose();
+                        }}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
+                          isSelected
+                            ? 'border-brand-400/40 bg-brand-500/15 text-white'
+                            : 'border-transparent text-slate-300 hover:bg-slate-900/70'
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                          <div
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${
+                              isSelected
+                                ? 'border-brand-400/45 bg-slate-950 text-brand-200'
+                                : 'border-slate-800 bg-slate-900/90 text-slate-400'
+                            }`}
+                          >
+                            {item.icon}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-bold text-white">
+                              {item.title}
+                            </div>
+                            <div className="truncate text-[10px] text-slate-400">
+                              {item.subtitle}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {item.badge}
+                          {item.shortcut && (
+                            <span className="rounded border border-slate-700/80 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-400">
+                              {item.shortcut}
+                            </span>
+                          )}
+                          <ArrowRight
+                            className={`h-3.5 w-3.5 transition-transform ${
+                              isSelected
+                                ? 'translate-x-0.5 text-brand-300'
+                                : 'text-slate-600'
+                            }`}
+                          />
+                        </div>
+                      </button>
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer Shortcuts Hint */}
+            <div className="flex items-center justify-between border-t border-slate-800/80 bg-slate-950/75 px-4 py-2 text-[10px] text-slate-400">
+              <div className="flex items-center gap-3">
+                <span>
+                  <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[9px] text-slate-300">
+                    ↑↓
+                  </kbd>{' '}
+                  Naviga
+                </span>
+                <span>
+                  <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[9px] text-slate-300">
+                    ↵
+                  </kbd>{' '}
+                  Esegui
+                </span>
+                <span>
+                  <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[9px] text-slate-300">
+                    Alt+1..8
+                  </kbd>{' '}
+                  Sezioni
+                </span>
+              </div>
+              <span className="font-mono text-brand-300/90">OddsPulse Command Center</span>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+};

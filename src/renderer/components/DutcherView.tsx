@@ -4,12 +4,12 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
-  ChevronUp,
   Copy,
   Flame,
   Scale,
   Search,
   Table2,
+  X,
   Zap,
 } from 'lucide-react';
 import type { DateRangeValue } from '../../shared/dateRange';
@@ -314,8 +314,18 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cerca evento o bookmaker..."
-            className="w-60 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+            className="w-60 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              aria-label="Cancella ricerca"
+              onClick={() => setSearch('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -422,8 +432,12 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
                       }`}
                     />
                   </div>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400">
-                    {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 transition group-hover:border-slate-700">
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform duration-200 ${
+                        isExpanded ? 'rotate-180 text-brand-300' : ''
+                      }`}
+                    />
                   </div>
                 </div>
               </div>
@@ -434,8 +448,45 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="border-t border-slate-800/80 bg-black/35 p-4"
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden border-t border-slate-800/80 bg-black/35 p-4"
                   >
+                    {/* Visual Stake & Implied Probability Split Bar */}
+                    <div className="mb-3 rounded-xl border border-slate-800/80 bg-slate-950/75 p-2.5">
+                      <div className="mb-1.5 flex items-center justify-between text-[10px]">
+                        <span className="font-semibold uppercase tracking-wider text-slate-400">
+                          Ripartizione Budget &amp; Probabilità Implicita
+                        </span>
+                        <span
+                          className={`font-mono font-bold ${
+                            row.impliedProbSum <= 1 ? 'text-emerald-300' : 'text-brand-300'
+                          }`}
+                        >
+                          Lavagna {(row.impliedProbSum * 100).toFixed(2)}%
+                        </span>
+                      </div>
+                      <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-900 gap-0.5">
+                        {row.legs.map((leg, idxLeg) => {
+                          const share =
+                            calc.totalOutlay > 0
+                              ? Math.max(8, (calc.stakes[idxLeg] / calc.totalOutlay) * 100)
+                              : 100 / row.legs.length;
+                          return (
+                            <div
+                              key={`split-${leg.selectionKey}`}
+                              style={{
+                                width: `${share}%`,
+                                backgroundColor: leg.bookmakerColor,
+                                transition: 'width 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                              }}
+                              title={`${leg.selectionLabel} (${leg.bookmakerName}): ${formatEuro(calc.stakes[idxLeg])}`}
+                              className="h-full first:rounded-l-full last:rounded-r-full opacity-85"
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                       {row.legs.map((leg, i) => {
                         const cid = `${row.id}_${i}`;

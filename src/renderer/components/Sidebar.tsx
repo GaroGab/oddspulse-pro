@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { ScrapeSnapshot, TrackedBet } from '../../shared/types';
 import { formatEuro } from '../utils/format';
+import { LiveTelemetryWave } from './MotionPrimitives';
 
 export type NavTab =
   | 'oddsmatcher'
@@ -264,10 +265,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
               aria-hidden="true"
               data-testid="sidebar-active-pill"
               style={{ transform: `translate3d(0, ${activeIndex * NAV_ITEM_STEP}px, 0)` }}
-              className="sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[46px] rounded-xl border border-brand-400/35 bg-gradient-to-r from-brand-500/20 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]"
-            />
+              className="sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[46px] overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/22 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]"
+            >
+              <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-300))]" />
+            </div>
 
-            {items.map((item) => {
+            {items.map((item, idx) => {
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -284,10 +287,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 {/* Unclipped icon box + clipped flex-1 label slot */}
                 <div className="relative z-10 flex w-full items-center">
                   <div
-                    className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150 ${
+                    className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
                       isActive
-                        ? 'border-brand-400/45 bg-brand-400/15 text-brand-300'
-                        : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:border-slate-700 group-hover:text-slate-200'
+                        ? 'scale-105 border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
+                        : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:scale-105 group-hover:border-slate-700 group-hover:text-slate-200'
                     }`}
                   >
                     {item.icon}
@@ -326,7 +329,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                     className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.85)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
                   >
                     <div>
-                      <div className="text-xs font-bold text-white">{item.label}</div>
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                        <span>{item.label}</span>
+                        <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-400">
+                          Alt+{idx + 1}
+                        </span>
+                      </div>
                       <div className="text-[10px] text-slate-400">{item.subtitle}</div>
                     </div>
                     {item.badgeText && (
@@ -357,7 +365,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           >
             <div className="mb-1 flex items-center justify-between px-0.5">
               <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-                <Sparkles className="h-3.5 w-3.5 text-brand-300" />
+                <LiveTelemetryWave
+                  active={Boolean(snapshot.stats.isRunning || okSources > 0)}
+                  tone={snapshot.stats.isRunning ? 'brand' : 'emerald'}
+                />
                 Exchange Live
               </span>
               {snapshot.stats.lastCycleDurationMs > 0 && (

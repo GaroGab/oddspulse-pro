@@ -5,6 +5,7 @@ import type { RatingWatchTriggerEvent } from '../../shared/types';
 import { betModeLabelIt } from '../../shared/ratingWatch';
 import { formatEuro, formatOdds } from '../utils/format';
 import { BookmakerIcon } from './BookmakerIcon';
+import { RadialRatingGauge } from './MotionPrimitives';
 
 interface RatingAlertBannerProps {
   alerts: RatingWatchTriggerEvent[];
@@ -54,7 +55,10 @@ export const RatingAlertBanner: React.FC<RatingAlertBannerProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-300/60 bg-brand-400/20 text-brand-200">
-                    <BellRing className={`h-4.5 w-4.5 ${isAlarmRinging ? 'animate-bounce' : ''}`} />
+                    {isAlarmRinging && (
+                      <span className="absolute inset-0 animate-ping rounded-xl bg-brand-400/30" />
+                    )}
+                    <BellRing className={`relative h-4.5 w-4.5 ${isAlarmRinging ? 'animate-bounce' : ''}`} />
                     {isAlarmRinging && (
                       <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-[var(--bg-modal-solid)]" />
                     )}
@@ -79,14 +83,22 @@ export const RatingAlertBanner: React.FC<RatingAlertBannerProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onDismiss(ev.id)}
-                  aria-label="Chiudi avviso"
-                  className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <RadialRatingGauge
+                    value={ev.match.rating}
+                    mode={ev.mode}
+                    size={48}
+                    strokeWidth={3.5}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onDismiss(ev.id)}
+                    aria-label="Chiudi avviso"
+                    className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Match + Odds summary */}

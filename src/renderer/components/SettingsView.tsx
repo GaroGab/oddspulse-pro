@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import {
   Check,
   Columns2,
+  Keyboard,
   LayoutGrid,
   LayoutPanelLeft,
   Maximize2,
@@ -857,6 +858,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }
               className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-white focus:border-brand-400 focus:outline-none"
             />
+          </div>
+        </div>
+      </div>
+
+      {/* Section 4: Keyboard Shortcuts Cheat Sheet */}
+      <div className="glass-panel rounded-2xl p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Keyboard className="h-4 w-4 text-brand-300" />
+            <h2 className="font-display text-sm font-bold text-white">
+              Scorciatoie Rapide da Tastiera (Produttività Pro)
+            </h2>
+          </div>
+          <span className="text-[11px] text-slate-400">
+            Naviga istantaneamente tra sezioni, partite e comandi
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="glass-card flex items-center justify-between rounded-xl px-3.5 py-2.5">
+            <div>
+              <div className="text-xs font-semibold text-white">Command Palette &amp; Ricerca</div>
+              <div className="text-[10px] text-slate-400">
+                Cerca partite live, cambia tema o avvia lo scraper
+              </div>
+            </div>
+            <kbd className="shrink-0 rounded-lg border border-brand-400/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-brand-200">
+              Ctrl + K
+            </kbd>
+          </div>
+
+          <div className="glass-card flex items-center justify-between rounded-xl px-3.5 py-2.5">
+            <div>
+              <div className="text-xs font-semibold text-white">Cambio Rapido Sezione</div>
+              <div className="text-[10px] text-slate-400">
+                Salta da Oddsmatcher (1) fino a Impostazioni (8)
+              </div>
+            </div>
+            <kbd className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-slate-200">
+              Alt + 1..8
+            </kbd>
+          </div>
+
+          <div className="glass-card flex items-center justify-between rounded-xl px-3.5 py-2.5">
+            <div>
+              <div className="text-xs font-semibold text-white">Chiusura Modali / Menu</div>
+              <div className="text-[10px] text-slate-400">
+                Chiude calcolatore, calendario o filtri aperti
+              </div>
+            </div>
+            <kbd className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-slate-200">
+              Esc
+            </kbd>
           </div>
         </div>
       </div>

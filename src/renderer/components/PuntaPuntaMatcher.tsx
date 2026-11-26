@@ -60,6 +60,7 @@ import { BookmakerIcon } from './BookmakerIcon';
 import { ConnectionAlert } from './ConnectionAlert';
 import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import { DateRangeCalendar } from './DateRangeCalendar';
+import { RadialRatingGauge, SpotlightCard } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { SlidingPillTrack } from './SlidingPillTrack';
 import { buildBookmakerSourceOptions, SourceMultiSelect } from './SourceSelect';
@@ -518,25 +519,36 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
             className="overflow-hidden"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-brand-400/30 bg-gradient-to-br from-brand-500/15 via-slate-900/90 to-slate-950 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-200/80">
-                    Miglior Rating ({mode.toUpperCase()})
-                  </span>
-                  <Sparkles className="h-4 w-4 text-brand-400" />
+              <SpotlightCard className="rounded-2xl border-brand-400/30 bg-gradient-to-br from-brand-500/15 via-slate-900/90 to-slate-950 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-200/80">
+                      Miglior Rating ({mode.toUpperCase()})
+                    </span>
+                    <div
+                      className="mt-2 text-2xl font-extrabold tabular-nums text-brand-300"
+                      data-testid="pp-kpi-best-rating"
+                    >
+                      <AnimatedNumber
+                        value={stats.bestRating}
+                        flashOnChange
+                        formatter={(v) => formatPct(v)}
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Su {rawGroups.length} mercati multi-bookmaker
+                    </p>
+                  </div>
+                  <RadialRatingGauge
+                    value={stats.bestRating}
+                    mode={mode}
+                    size={52}
+                    strokeWidth={4.5}
+                  />
                 </div>
-                <div
-                  className="mt-2 text-2xl font-extrabold tabular-nums text-brand-300"
-                  data-testid="pp-kpi-best-rating"
-                >
-                  <AnimatedNumber value={stats.bestRating} formatter={(v) => formatPct(v)} />
-                </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Su {rawGroups.length} mercati multi-bookmaker
-                </p>
-              </div>
+              </SpotlightCard>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+              <SpotlightCard className="rounded-2xl p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Match Punta / Punta
@@ -547,21 +559,25 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
                   className="mt-2 text-2xl font-extrabold tabular-nums text-white"
                   data-testid="pp-kpi-total-matched"
                 >
-                  <AnimatedNumber value={stats.totalMatched} formatter={(v) => Math.round(v).toString()} />
+                  <AnimatedNumber
+                    value={stats.totalMatched}
+                    flashOnChange
+                    formatter={(v) => Math.round(v).toString()}
+                  />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">
                   Combinazioni filtrate attive
                 </p>
-              </div>
+              </SpotlightCard>
 
-              <button
-                type="button"
+              <SpotlightCard
+                interactive
                 onClick={() => setOnlySurebets((v) => !v)}
                 data-testid="pp-kpi-surebets"
-                className={`rounded-2xl border p-4 text-left transition ${
+                className={`rounded-2xl p-4 text-left ${
                   onlySurebets
                     ? 'border-amber-400/70 bg-amber-500/15 shadow-[0_0_24px_-8px_rgba(245,158,11,0.5)]'
-                    : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'
+                    : ''
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -571,14 +587,18 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
                   <Flame className={`h-4 w-4 ${onlySurebets ? 'text-amber-300' : 'text-amber-500/80'}`} />
                 </div>
                 <div className="mt-2 text-2xl font-extrabold tabular-nums text-amber-300">
-                  <AnimatedNumber value={stats.surebetsCount} formatter={(v) => Math.round(v).toString()} />
+                  <AnimatedNumber
+                    value={stats.surebetsCount}
+                    flashOnChange
+                    formatter={(v) => Math.round(v).toString()}
+                  />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">
                   {onlySurebets ? 'Filtro surebet attivo (clicca per togliere)' : 'Clicca per mostrare solo surebet'}
                 </p>
-              </button>
+              </SpotlightCard>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+              <SpotlightCard className="rounded-2xl p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Lavagna Media Top 20
@@ -588,13 +608,14 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
                 <div className="mt-2 text-2xl font-extrabold tabular-nums text-emerald-300">
                   <AnimatedNumber
                     value={stats.avgLavagnaTop20}
+                    flashOnChange
                     formatter={(v) => (v > 0 ? `${v.toFixed(2)}%` : '—')}
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">
                   Sotto 100% = margine matematico
                 </p>
-              </div>
+              </SpotlightCard>
             </div>
           </motion.div>
         )}
@@ -736,8 +757,18 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cerca squadra, lega, esito, bookmaker..."
               data-testid="pp-search-input"
-              className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Cancella ricerca"
+                onClick={() => setSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
 
           <button
@@ -1129,7 +1160,7 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
             </div>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800/90 bg-slate-950/75">
                   <th className="px-3.5 py-3">{sortHeader('Data/Ora', 'startTime')}</th>
@@ -1215,10 +1246,14 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
                       </td>
 
                       <td className={`whitespace-nowrap px-3.5 ${rowPad}`}>
-                        <div className="flex items-center gap-2.5">
-                          <BookmakerIcon sourceId={row.primaryLeg.bookmakerId} size={logoSize} />
-                          <div>
-                            <div className="font-semibold text-slate-200">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <BookmakerIcon
+                            sourceId={row.primaryLeg.bookmakerId}
+                            size={logoSize}
+                            className="shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-slate-200">
                               {row.primaryLeg.bookmakerName}
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5">

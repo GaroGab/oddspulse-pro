@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { computeAutoRolloverRating } from '../../shared/math';
@@ -39,6 +40,7 @@ import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomSelect } from './CustomSelect';
+import { RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -402,8 +404,18 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cerca piano, evento o bookmaker..."
-                className="w-full rounded-xl border border-slate-800 bg-slate-950/85 py-1.5 pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/85 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
               />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Cancella ricerca"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -514,6 +526,32 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
                           {formatEuro(ev.projectedProfit, true)}
                         </span>
                       </div>
+                    </div>
+
+                    {/* Step Progress Mini Bar */}
+                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-950">
+                      <div
+                        style={{
+                          width: `${
+                            p.status === 'completed'
+                              ? 100
+                              : Math.max(
+                                  8,
+                                  Math.round(
+                                    (ev.laidLegsCount / Math.max(1, ev.steps.length)) * 100
+                                  )
+                                )
+                          }%`,
+                          transition: 'width 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
+                        className={`h-full rounded-full ${
+                          p.status === 'completed'
+                            ? ev.settledOutcome === 'won_all'
+                              ? 'bg-emerald-400'
+                              : 'bg-sky-400'
+                            : 'bg-gradient-to-r from-brand-400 to-accent-400'
+                        }`}
+                      />
                     </div>
                   </div>
                 );
@@ -738,72 +776,83 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
               )}
 
               {/* Hero KPI Summary */}
-              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-brand-400/30 bg-gradient-to-r from-brand-500/10 via-slate-900/70 to-accent-500/10 px-3.5 py-2 sm:grid-cols-4">
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    Rating Attuale
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-400/30 bg-gradient-to-r from-brand-500/10 via-slate-900/70 to-accent-500/10 px-3.5 py-2">
+                <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                      Rating Attuale
+                    </div>
+                    <div className="flex items-baseline gap-1.5">
+                      <AnimatedNumber
+                        value={selectedEval.rating}
+                        durationMs={200}
+                        flashOnChange
+                        formatter={(v) => formatPct(v)}
+                        className={`font-mono text-base font-extrabold ${
+                          selectedEval.rating >= 100
+                            ? 'text-brand-300'
+                            : selectedEval.rating >= 90
+                            ? 'text-emerald-400'
+                            : 'text-amber-300'
+                        }`}
+                      />
+                      {Math.abs(selectedEval.ratingDelta) >= 0.01 && (
+                        <span
+                          data-testid="saved-plan-rating-delta"
+                          className={`font-mono text-[10px] font-bold ${
+                            selectedEval.ratingDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          ({selectedEval.ratingDelta > 0 ? '+' : ''}
+                          {selectedEval.ratingDelta.toFixed(2)}%)
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-baseline gap-1.5">
+
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                      {selectedPlan.status === 'completed' ? 'Profitto Finale' : 'Profitto Proiettato'}
+                    </div>
                     <AnimatedNumber
-                      value={selectedEval.rating}
+                      value={selectedEval.projectedProfit}
                       durationMs={200}
-                      formatter={(v) => formatPct(v)}
+                      flashOnChange
+                      formatter={(v) => formatEuro(v, true)}
                       className={`font-mono text-base font-extrabold ${
-                        selectedEval.rating >= 100
-                          ? 'text-brand-300'
-                          : selectedEval.rating >= 90
-                          ? 'text-emerald-400'
-                          : 'text-amber-300'
+                        selectedEval.projectedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     />
-                    {Math.abs(selectedEval.ratingDelta) >= 0.01 && (
-                      <span
-                        data-testid="saved-plan-rating-delta"
-                        className={`font-mono text-[10px] font-bold ${
-                          selectedEval.ratingDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
-                        ({selectedEval.ratingDelta > 0 ? '+' : ''}
-                        {selectedEval.ratingDelta.toFixed(2)}%)
+                  </div>
+
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                      Quota Multipla
+                    </div>
+                    <div className="font-mono text-base font-extrabold text-blue-300">
+                      {formatOdds(selectedEval.boostedBackOdds)}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                      Resp. Impegnata / Max
+                    </div>
+                    <div className="font-mono text-xs font-extrabold text-rose-300">
+                      {formatEuro(selectedEval.committedLiability)}{' '}
+                      <span className="text-slate-500 font-normal">
+                        / {formatEuro(selectedEval.maxCumulativeLiability)}
                       </span>
-                    )}
+                    </div>
                   </div>
                 </div>
-
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    {selectedPlan.status === 'completed' ? 'Profitto Finale' : 'Profitto Proiettato'}
-                  </div>
-                  <AnimatedNumber
-                    value={selectedEval.projectedProfit}
-                    durationMs={200}
-                    formatter={(v) => formatEuro(v, true)}
-                    className={`font-mono text-base font-extrabold ${
-                      selectedEval.projectedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  />
-                </div>
-
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    Quota Multipla
-                  </div>
-                  <div className="font-mono text-base font-extrabold text-blue-300">
-                    {formatOdds(selectedEval.boostedBackOdds)}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    Resp. Impegnata / Max
-                  </div>
-                  <div className="font-mono text-xs font-extrabold text-rose-300">
-                    {formatEuro(selectedEval.committedLiability)}{' '}
-                    <span className="text-slate-500 font-normal">
-                      / {formatEuro(selectedEval.maxCumulativeLiability)}
-                    </span>
-                  </div>
-                </div>
+                <RadialRatingGauge
+                  value={selectedEval.rating}
+                  mode={selectedPlan.mode}
+                  size={48}
+                  strokeWidth={3.5}
+                  className="hidden sm:inline-flex"
+                />
               </div>
 
               {selectedEval.rollover && (
@@ -853,7 +902,7 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
                   <div
                     key={step.leg.id}
                     data-testid={`saved-step-${step.legIndex}`}
-                    className={`rounded-xl border p-3 transition ${
+                    className={`relative overflow-hidden rounded-xl border p-3 transition ${
                       step.skipped
                         ? 'border-slate-800/60 bg-slate-950/45 opacity-55'
                         : isNextPending
@@ -865,6 +914,9 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
                         : 'border-sky-500/35 bg-slate-900/75'
                     }`}
                   >
+                    {isNextPending && !step.skipped && (
+                      <div className="aurora-bar pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
+                    )}
                     {/* Step Top Row */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">

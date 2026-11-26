@@ -32,6 +32,7 @@ import {
 import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
+import { PayoffEquilibriumBar, RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -586,16 +587,37 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
               {/* Inputs Grid */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 p-2.5">
-                  <label
-                    htmlFor="calc-stake-input"
-                    className="block truncate text-[11px] font-medium text-slate-400"
-                  >
-                    {mode === 'snr'
-                      ? 'Valore Freebet (€)'
-                      : mode === 'rollover'
-                      ? 'Puntata Rollover (€)'
-                      : 'Puntata Bookmaker (€)'}
-                  </label>
+                  <div className="flex items-center justify-between gap-1">
+                    <label
+                      htmlFor="calc-stake-input"
+                      className="block truncate text-[11px] font-medium text-slate-400"
+                    >
+                      {mode === 'snr'
+                        ? 'Valore Freebet (€)'
+                        : mode === 'rollover'
+                        ? 'Puntata Rollover (€)'
+                        : 'Puntata Bookmaker (€)'}
+                    </label>
+                    <div className="flex shrink-0 gap-1">
+                      {[10, 25, 50, 100].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => {
+                            setStake(amt);
+                            if (mode === 'rf') setRefundAmount(amt);
+                          }}
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition ${
+                            Math.abs(stake - amt) < 0.05
+                              ? 'border border-brand-400/40 bg-brand-400/25 text-brand-200'
+                              : 'bg-slate-900 text-slate-500 hover:text-slate-200'
+                          }`}
+                        >
+                          €{amt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <NumericInput
                     id="calc-stake-input"
                     data-testid="calc-stake-input"
@@ -778,14 +800,15 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
 
               {/* HERO RESULT: LAY STAKE & LIABILITY */}
               <div className="relative overflow-hidden rounded-2xl border border-brand-400/35 bg-gradient-to-br from-brand-500/14 via-slate-900/90 to-accent-500/14 p-3.5 shadow-glow">
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-brand-300">
                       Importo da Bancare su {row.exchangeName}
                     </div>
                     <div className="mt-0.5 flex items-baseline gap-2.5">
                       <AnimatedNumber
                         value={calc.layStake}
+                        flashOnChange
                         formatter={(v) => formatEuro(v)}
                         className="font-mono text-2xl font-extrabold text-white"
                       />
@@ -794,15 +817,54 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                       </span>
                     </div>
                   </div>
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.94 }}
-                    onClick={handleCopyLay}
-                    className="flex items-center gap-1.5 rounded-xl border border-brand-400/40 bg-brand-400/20 px-3 py-1.5 text-xs font-bold text-brand-100 transition hover:bg-brand-400/30"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? 'Copiato!' : 'Copia'}
-                  </motion.button>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <RadialRatingGauge
+                      value={calc.rating}
+                      mode={mode}
+                      size={52}
+                      strokeWidth={4.5}
+                      label="RATING"
+                    />
+                    <motion.button
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={handleCopyLay}
+                      className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                        copied
+                          ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                          : 'border-brand-400/40 bg-brand-400/20 text-brand-100 hover:bg-brand-400/30'
+                      }`}
+                    >
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5 animate-pop-check text-emerald-300" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copied ? 'Copiato!' : 'Copia'}
+                    </motion.button>
+                  </div>
+                </div>
+
+                {/* Operational 2-Step Execution Guide */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl border border-slate-800/85 bg-slate-950/65 p-2 text-[10px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-blue-500/25 font-mono text-[9px] font-extrabold text-blue-200">
+                      1
+                    </span>
+                    <span className="truncate text-slate-300">
+                      Punta <strong className="font-mono text-white">{formatEuro(stake)}</strong> su{' '}
+                      <span className="text-blue-300 font-semibold">{row.bookmakerName}</span>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 min-w-0 border-l border-slate-800 pl-2">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-500/25 font-mono text-[9px] font-extrabold text-rose-200">
+                      2
+                    </span>
+                    <span className="truncate text-slate-300">
+                      Banca <strong className="font-mono text-white">{formatEuro(calc.layStake)}</strong> su{' '}
+                      <span className="text-rose-300 font-semibold">{row.exchangeName}</span>
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-2.5">
@@ -909,6 +971,13 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                   <span>Equilibrato</span>
                   <span>Più profitto su Exchange</span>
                 </div>
+                <PayoffEquilibriumBar
+                  className="mt-2.5"
+                  leftLabel="Bookmaker"
+                  leftProfit={calc.bookieWinProfit}
+                  rightLabel="Exchange"
+                  rightProfit={calc.exchangeWinProfit}
+                />
               </div>
 
               {/* Payoff Breakdown Visualization */}

@@ -36,6 +36,7 @@ import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomSelect, type SelectOption } from './CustomSelect';
+import { PayoffEquilibriumBar, RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -412,14 +413,12 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
                 >
                   Lavagna {round2(calc.impliedProbSum * 100).toFixed(2)}%
                 </span>
-                <span
-                  className={`rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-extrabold tabular-nums ${ratingTone(
-                    calc.rating,
-                    mode
-                  )}`}
-                >
-                  {formatPct(calc.rating)}
-                </span>
+                <RadialRatingGauge
+                  value={calc.rating}
+                  mode={mode}
+                  size={44}
+                  strokeWidth={4}
+                />
                 <button
                   type="button"
                   onClick={onClose}
@@ -872,6 +871,13 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
                   </span>
                   <span>Più profitto su Coperture</span>
                 </div>
+                <PayoffEquilibriumBar
+                  className="mt-2.5"
+                  leftLabel="Punta 1"
+                  leftProfit={calc.profits[0] ?? 0}
+                  rightLabel="Coperture"
+                  rightProfit={calc.profits[1] ?? 0}
+                />
               </div>
 
               {/* Outcome Payoff Simulation */}
@@ -904,8 +910,9 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
                         </div>
                         <div className="flex items-center gap-2.5">
                           <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-slate-800 sm:block">
-                            <div
-                              style={{ width: `${pctWidth}%` }}
+                            <motion.div
+                              animate={{ width: `${pctWidth}%` }}
+                              transition={{ type: 'spring', stiffness: 260, damping: 28 }}
                               className={`h-full rounded-full ${
                                 netProfit >= 0 ? 'bg-emerald-400' : 'bg-rose-400'
                               }`}

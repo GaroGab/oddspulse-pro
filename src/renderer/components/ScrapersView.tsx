@@ -22,8 +22,10 @@ import {
   type ScrapeSnapshot,
   type SourceId,
 } from '../../shared/types';
+import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomSelect } from './CustomSelect';
+import { LiveTelemetryWave, RadarScannerIcon, SpotlightCard } from './MotionPrimitives';
 import { SlidingPillTrack } from './SlidingPillTrack';
 
 interface ScrapersViewProps {
@@ -50,8 +52,32 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
   const [apiKeyDraft, setApiKeyDraft] = useState(settings.theOddsApiKey);
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceKindFilter, setSourceKindFilter] = useState<'ALL' | 'bookmaker' | 'exchange'>('ALL');
+  const [logFilter, setLogFilter] = useState<'all' | 'success' | 'issues'>('all');
 
   const sourceMetaMap = useMemo(() => new Map(SOURCE_CATALOG.map((c) => [c.id, c])), []);
+
+  const telemetryStats = useMemo(() => {
+    const enabledList = snapshot.sources.filter(
+      (s) => settings.enabledSources[s.id] ?? sourceMetaMap.get(s.id)?.enabled ?? s.enabled
+    );
+    const okList = enabledList.filter((s) => s.state === 'ok');
+    const withLat = okList.filter((s) => s.latencyMs > 0);
+    const avgLatency =
+      withLat.length > 0
+        ? Math.round(withLat.reduce((acc, s) => acc + s.latencyMs, 0) / withLat.length)
+        : 0;
+    return {
+      enabledCount: enabledList.length,
+      okCount: okList.length,
+      avgLatency,
+    };
+  }, [snapshot.sources, settings.enabledSources, sourceMetaMap]);
+
+  const filteredLogs = useMemo(() => {
+    if (logFilter === 'all') return snapshot.logs;
+    if (logFilter === 'success') return snapshot.logs.filter((l) => l.level === 'success');
+    return snapshot.logs.filter((l) => l.level === 'error' || l.level === 'warn');
+  }, [snapshot.logs, logFilter]);
 
   const filteredSources = useMemo(() => {
     const q = sourceSearch.trim().toLowerCase();
@@ -112,9 +138,10 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
       {/* Top Engine Control Bar */}
       <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-500 text-slate-950 shadow-glow">
-            <Radar className={`h-5 w-5 ${snapshot.stats.isRunning ? 'animate-spin' : ''}`} />
-          </div>
+          <RadarScannerIcon
+            active={Boolean(snapshot.stats.isRunning || autoScrapeActive)}
+            size={42}
+          />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-base font-bold text-white">
@@ -188,6 +215,122 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
             {snapshot.stats.isRunning ? 'Scansione Live in corso...' : 'Avvia Scraping Completo'}
           </motion.button>
         </div>
+      </div>
+
+      {/* Live Telemetry Overview KPIs */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SpotlightCard className="rounded-2xl p-3.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Fonti Connesse</span>
+            <LiveTelemetryWave
+              active={Boolean(snapshot.stats.isRunning || telemetryStats.okCount > 0)}
+              tone={snapshot.stats.isRunning ? 'brand' : 'emerald'}
+            />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="font-display text-2xl font-extrabold text-emerald-300">
+              {telemetryStats.okCount}
+            </span>
+            <span className="font-mono text-xs text-slate-500">
+              / {telemetryStats.enabledCount} attive
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+            <div
+              style={{
+                width: `${
+                  telemetryStats.enabledCount > 0
+                    ? Math.round((telemetryStats.okCount / telemetryStats.enabledCount) * 100)
+                    : 0
+                }%`,
+                transition: 'width 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+              className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-brand-300"
+            />
+          </div>
+        </SpotlightCard>
+
+        <SpotlightCard className="rounded-2xl p-3.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Eventi Collegati Cross-Site</span>
+            <Radar className="h-3.5 w-3.5 text-brand-300" />
+          </div>
+          <AnimatedNumber
+            value={snapshot.stats.linkedEventsCount}
+            flashOnChange
+            formatter={(v) => Math.round(v).toLocaleString('it-IT')}
+            className="mt-1.5 block font-display text-2xl font-extrabold text-white"
+          />
+          <div className="mt-1 text-[10px] text-slate-500">
+            Match sincronizzati tra Book ed Exchange
+          </div>
+        </SpotlightCard>
+
+        <SpotlightCard className="rounded-2xl p-3.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Mercati Scaricati</span>
+            <Activity className="h-3.5 w-3.5 text-accent-300" />
+          </div>
+          <AnimatedNumber
+            value={snapshot.stats.totalRawMarkets}
+            flashOnChange
+            formatter={(v) => Math.round(v).toLocaleString('it-IT')}
+            className="mt-1.5 block font-display text-2xl font-extrabold text-brand-200"
+          />
+          <div className="mt-1 text-[10px] text-slate-500">
+            Ultimo ciclo:{' '}
+            {snapshot.stats.lastCycleDurationMs > 0
+              ? `${(snapshot.stats.lastCycleDurationMs / 1000).toFixed(1)}s`
+              : '--'}
+          </div>
+        </SpotlightCard>
+
+        <SpotlightCard className="rounded-2xl p-3.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
+            <span>Latenza Media HTTP</span>
+            <span
+              className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                telemetryStats.avgLatency === 0
+                  ? 'bg-slate-800 text-slate-400'
+                  : telemetryStats.avgLatency < 400
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : telemetryStats.avgLatency < 900
+                  ? 'bg-amber-500/15 text-amber-300'
+                  : 'bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {telemetryStats.avgLatency === 0
+                ? 'IDLE'
+                : telemetryStats.avgLatency < 400
+                ? 'OTTIMA'
+                : telemetryStats.avgLatency < 900
+                ? 'NORMALE'
+                : 'LENTA'}
+            </span>
+          </div>
+          <div className="mt-1.5 font-display text-2xl font-extrabold text-white">
+            {telemetryStats.avgLatency > 0 ? `${telemetryStats.avgLatency}ms` : '--'}
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+            <div
+              style={{
+                width: `${
+                  telemetryStats.avgLatency > 0
+                    ? Math.max(12, Math.min(100, 100 - telemetryStats.avgLatency / 16))
+                    : 0
+                }%`,
+                transition: 'width 320ms ease',
+              }}
+              className={`h-full rounded-full ${
+                telemetryStats.avgLatency < 400
+                  ? 'bg-emerald-400'
+                  : telemetryStats.avgLatency < 900
+                  ? 'bg-amber-400'
+                  : 'bg-rose-400'
+              }`}
+            />
+          </div>
+        </SpotlightCard>
       </div>
 
       {/* Global Settings Row */}
@@ -379,7 +522,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
               type="text"
               value={sourceSearch}
               onChange={(e) => setSourceSearch(e.target.value)}
-              placeholder="Cerca bookmaker o exchange per nome..."
+              placeholder="Cerca bookmaker o exchange..."
               data-testid="scrapers-bookmaker-search"
               className="h-9 w-full rounded-xl border border-slate-800 bg-slate-950/90 pl-8 pr-8 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
             />
@@ -429,10 +572,16 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(idx * 0.02, 0.2) }}
-              className={`glass-card relative overflow-hidden rounded-2xl p-4 transition ${
+              className={`glass-card spotlight-card relative overflow-hidden rounded-2xl p-4 transition ${
                 isEnabled ? 'border-slate-800/90' : 'opacity-60 border-slate-900'
               }`}
             >
+              {src.state === 'scraping' && (
+                <div
+                  aria-hidden="true"
+                  className="scraping-card-sheen pointer-events-none absolute inset-0 z-0"
+                />
+              )}
               {/* Brand top color accent */}
               <div
                 className="absolute inset-x-0 top-0 h-[2px]"
@@ -563,21 +712,53 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
 
       {/* Live Terminal Scraping Log */}
       <div className="glass-panel flex min-h-[210px] flex-col rounded-2xl overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-950/90 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/90 px-4 py-2.5">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
             <Terminal className="h-4 w-4 text-brand-400" />
-            Console Log Scraping Live
+            <span>Console Log Scraping Live</span>
+            <span className="h-2 w-1.5 animate-pulse bg-brand-300" aria-hidden="true" />
           </div>
-          <span className="font-mono text-[10px] text-slate-500">
-            {snapshot.logs.length} eventi registrati
-          </span>
+          <div className="flex items-center gap-2.5">
+            <SlidingPillTrack
+              activeKey={logFilter}
+              pillClassName="rounded-md bg-slate-800"
+              className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5"
+            >
+              {(
+                [
+                  { id: 'all', label: 'Tutti' },
+                  { id: 'success', label: 'OK' },
+                  { id: 'issues', label: 'Avvisi / Errori' },
+                ] as const
+              ).map((lf) => (
+                <button
+                  key={lf.id}
+                  type="button"
+                  data-pill-key={lf.id}
+                  onClick={() => setLogFilter(lf.id)}
+                  className={`relative z-10 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                    logFilter === lf.id ? 'text-brand-200' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {lf.label}
+                </button>
+              ))}
+            </SlidingPillTrack>
+            <span className="font-mono text-[10px] text-slate-500">
+              {filteredLogs.length} / {snapshot.logs.length} eventi
+            </span>
+          </div>
         </div>
 
         <div className="max-h-56 overflow-y-auto bg-black/45 p-3 font-mono text-[11px] space-y-1">
-          {snapshot.logs.length === 0 ? (
-            <div className="text-slate-600">In attesa di eventi dallo scraper...</div>
+          {filteredLogs.length === 0 ? (
+            <div className="text-slate-600">
+              {snapshot.logs.length === 0
+                ? 'In attesa di eventi dallo scraper...'
+                : 'Nessun evento registrato per questo filtro.'}
+            </div>
           ) : (
-            snapshot.logs.map((log) => (
+            filteredLogs.map((log) => (
               <div key={log.id} className="flex items-start gap-2.5 leading-relaxed">
                 <span className="shrink-0 text-slate-600">
                   {new Date(log.timestamp).toLocaleTimeString('it-IT')}
