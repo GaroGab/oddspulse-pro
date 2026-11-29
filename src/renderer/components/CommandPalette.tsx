@@ -8,6 +8,7 @@ import {
   Calculator,
   Command,
   Flame,
+  Gift,
   Layers,
   Palette,
   PanelLeftClose,
@@ -138,6 +139,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         keywords: 'dutcher punta arbs surebet bookmaker lavagna',
         icon: <Scale className="h-4 w-4 text-emerald-300" />,
         shortcut: 'Alt+3',
+        badge:
+          activeTab === 'dutcher' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
         onRun: () => onSelectTab('dutcher'),
       },
       {
@@ -148,7 +155,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         keywords: 'calcolatore freebet snr sr rollover rimborso rf underlay overlay',
         icon: <Calculator className="h-4 w-4 text-brand-300" />,
         shortcut: 'Alt+4',
+        badge:
+          activeTab === 'calculator' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
         onRun: () => onSelectTab('calculator'),
+      },
+      {
+        id: 'nav-bonuses',
+        group: 'Sezioni Terminale',
+        title: 'Bonus Benvenuto',
+        subtitle: 'Guide step-by-step ADM, checklist avanzamento e simulatore profittabilità',
+        keywords: 'bonus benvenuto welcome guide simulatore benvenuto offerte adm promo',
+        icon: <Gift className="h-4 w-4 text-brand-300" />,
+        shortcut: 'Alt+5',
+        badge:
+          activeTab === 'bonuses' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('bonuses'),
       },
       {
         id: 'nav-watches',
@@ -157,7 +186,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Monitoraggio automatico soglie rating con allarme sonoro',
         keywords: 'radar rating alert avvisi tracking campanella',
         icon: <BellRing className="h-4 w-4 text-amber-300" />,
-        shortcut: 'Alt+5',
+        shortcut: 'Alt+6',
+        badge:
+          activeTab === 'watches' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
         onRun: () => onSelectTab('watches'),
       },
       {
@@ -167,17 +202,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Stato fonti ADM/Exchange, latenze, log e commissioni',
         keywords: 'scraper fonti bookmaker exchange telemetria log connessione',
         icon: <Radar className="h-4 w-4 text-sky-300" />,
-        shortcut: 'Alt+6',
+        shortcut: 'Alt+7',
+        badge:
+          activeTab === 'scrapers' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
         onRun: () => onSelectTab('scrapers'),
       },
       {
         id: 'nav-tracker',
         group: 'Sezioni Terminale',
-        title: 'Tracker Profitti & Analytics',
-        subtitle: 'Curva di profitto cumulativa, storico giocate e rendimento per bookmaker',
-        keywords: 'tracker profitti storico bilancio grafici guadagno',
+        title: 'Profit Tracker & Analytics',
+        subtitle: 'Calendario profitti giornalieri, KPI, registro giocate e analytics bookmaker',
+        keywords: 'tracker profit profitti calendario storico bilancio grafici guadagno',
         icon: <BarChart3 className="h-4 w-4 text-emerald-300" />,
-        shortcut: 'Alt+7',
+        shortcut: 'Alt+8',
+        badge:
+          activeTab === 'tracker' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
         onRun: () => onSelectTab('tracker'),
       },
       {
@@ -187,7 +234,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         subtitle: 'Temi colore, split-screen, zoom, densità tabella e stake predefinito',
         keywords: 'impostazioni tema colori finestra zoom layout densita',
         icon: <Settings className="h-4 w-4 text-slate-300" />,
-        shortcut: 'Alt+8',
+        shortcut: 'Alt+9',
+        badge:
+          activeTab === 'settings' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
         onRun: () => onSelectTab('settings'),
       },
     ];
@@ -532,7 +585,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 </span>
                 <span>
                   <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[9px] text-slate-300">
-                    Alt+1..8
+                    Alt+1..9
                   </kbd>{' '}
                   Sezioni
                 </span>
