@@ -23,6 +23,7 @@ import {
   round2,
   type PuntaPuntaCalcInput,
 } from '../../shared/math';
+import { todayIso } from '../../shared/profitTracker';
 import type { PuntaPuntaCandidateRow } from '../../shared/puntaPuntaMatcher';
 import type {
   BetMode,
@@ -106,6 +107,8 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
   const [legs, setLegs] = useState<EditableLeg[]>([]);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [trackerDate, setTrackerDate] = useState<string>(() => todayIso());
+  const [trackerStatus, setTrackerStatus] = useState<'pending' | 'settled'>('pending');
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<VerifyPuntaPuntaResult | null>(null);
   const manualEditedLegRef = useRef<Set<number>>(new Set());
@@ -193,6 +196,8 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
     }));
     setLegs(initialLegs);
     setSavedBanner(false);
+    setTrackerDate(todayIso());
+    setTrackerStatus('pending');
     setCopiedIdx(null);
     setVerifyResult(null);
     void runLiveVerifyLegs(row, initialLegs, false);
@@ -334,6 +339,8 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
     const pLeg = legs[0];
     const hedges = legs.slice(1);
     onSaveTrackedBet({
+      date: trackerDate || todayIso(),
+      entryKind: 'bet',
       eventName: row.eventName,
       league: row.league,
       sport: row.sport,
@@ -353,8 +360,8 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
       commission: 0,
       expectedProfit: calc.guaranteedProfit,
       rating: calc.rating,
-      status: 'pending',
-      realizedProfit: 0,
+      status: trackerStatus,
+      realizedProfit: calc.guaranteedProfit,
       notes:
         mode === 'rollover' && calc.rollover
           ? `Rollover €${calc.rollover.rolloverBefore}→€${calc.rollover.rolloverAfter} • Real €${calc.rollover.realBalance} + Bonus €${calc.rollover.bonusBalance} @ ${calc.rollover.estimatedRating}%`
@@ -1059,34 +1066,84 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-between gap-3 border-t border-slate-800/80 bg-slate-950/80 px-5 py-3">
-              <div className="text-[11px] text-slate-400">
-                {savedBanner ? (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Operazione salvata nel Tracker Profitti!
+            <div className="space-y-2 border-t border-slate-800/80 bg-slate-950/80 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-2.5 py-1.5 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Tracker
                   </span>
-                ) : (
-                  <span>Cambia bookmaker o regola manualmente qualsiasi quota prima di puntare.</span>
-                )}
+                  <input
+                    type="date"
+                    aria-label="Data registrazione nel Profit Tracker"
+                    value={trackerDate}
+                    onChange={(e) => {
+                      setTrackerDate(e.target.value);
+                      setSavedBanner(false);
+                    }}
+                    className="rounded-lg border border-slate-800 bg-slate-950/90 px-2 py-0.5 font-mono text-[11px] text-slate-200 [color-scheme:dark] focus:border-brand-400 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackerStatus('pending');
+                      setSavedBanner(false);
+                    }}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'pending'
+                        ? 'border border-amber-400/50 bg-amber-500/20 text-amber-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    In Corso
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackerStatus('settled');
+                      setSavedBanner(false);
+                    }}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'settled'
+                        ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Già Conclusa
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-700 hover:text-white"
-                >
-                  Chiudi
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  data-testid="pp-calc-save"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-[0_0_16px_rgba(245,158,11,0.35)] transition hover:bg-brand-400"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  Salva nel Tracker
-                </button>
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-[11px] text-slate-400">
+                  {savedBanner ? (
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Operazione salvata nel Profit Tracker!
+                    </span>
+                  ) : (
+                    <span>Cambia bookmaker o regola manualmente qualsiasi quota prima di puntare.</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-700 hover:text-white"
+                  >
+                    Chiudi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    data-testid="pp-calc-save"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-[0_0_16px_rgba(245,158,11,0.35)] transition hover:bg-brand-400"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Salva nel Tracker
+                  </button>
+                </div>
               </div>
             </div>
           </motion.div>

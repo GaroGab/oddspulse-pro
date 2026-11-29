@@ -13,6 +13,14 @@ import {
 } from '../shared/dateRange';
 import { appendIgnoredWatchEvent, evaluateRatingWatch } from '../shared/ratingWatch';
 import {
+  getEntryDate,
+  mergeTrackedBets,
+  normalizeTrackedBet,
+  parseTrackerImportJson,
+  sortTrackedBetsNewestFirst,
+  todayIso,
+} from '../shared/profitTracker';
+import {
   DEFAULT_SETTINGS,
   SOURCE_CATALOG,
   type AppSettings,
@@ -26,6 +34,8 @@ import {
   type SavedMultiplePlanInput,
   type ScrapeSnapshot,
   type TrackedBet,
+  type TrackedBetStatus,
+  type TrackerImportResult,
 } from '../shared/types';
 import { CalculatorDrawer } from './components/CalculatorDrawer';
 import { CalculatorView } from './components/CalculatorView';
@@ -472,37 +482,110 @@ export const App: React.FC = () => {
   }, []);
 
   const handleSaveBet = useCallback(
-    async (bet: Omit<TrackedBet, 'id' | 'createdAt'>) => {
-      const updated = await window.oddspulse?.addTrackedBet(bet);
+    async (bet: Omit<TrackedBet, 'id' | 'createdAt'> & { id?: string; createdAt?: number }) => {
+      const enriched: Omit<TrackedBet, 'id' | 'createdAt'> & { id?: string; createdAt?: number } = {
+        ...bet,
+        date: bet.date || todayIso(),
+        entryKind: bet.entryKind ?? (bet.type === 'manual' ? 'manual' : 'bet'),
+      };
+      const updated = await window.oddspulse?.addTrackedBet(enriched);
       if (updated) {
         setTrackedBets(updated);
       } else {
-        setTrackedBets((prev) => [
-          { ...bet, id: `local_${Date.now()}`, createdAt: Date.now() },
-          ...prev,
-        ]);
+        const now = enriched.createdAt ?? Date.now();
+        const created: TrackedBet = {
+          ...enriched,
+          id: enriched.id ?? `local_${now}_${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: now,
+          date: getEntryDate({ date: enriched.date, createdAt: now }),
+        };
+        setTrackedBets((prev) => [created, ...prev].sort(sortTrackedBetsNewestFirst));
       }
-      pushToast('Operazione Salvata', `${bet.eventName} aggiunta al Tracker Profitti.`);
+      if (enriched.entryKind !== 'manual') {
+        pushToast(
+          'Operazione Salvata',
+          `${bet.eventName} aggiunta al Profit Tracker (${enriched.date}).`
+        );
+      }
     },
     [pushToast]
   );
 
+  const handleUpdateBet = useCallback(async (id: string, patch: Partial<TrackedBet>) => {
+    const updated = await window.oddspulse?.updateTrackedBet?.({ id, patch });
+    if (updated) {
+      setTrackedBets(updated);
+    } else {
+      setTrackedBets((prev) =>
+        prev
+          .map((b) => {
+            if (b.id !== id) return b;
+            const merged: TrackedBet = { ...b, ...patch, id: b.id, createdAt: b.createdAt };
+            return normalizeTrackedBet(merged) ?? merged;
+          })
+          .sort(sortTrackedBetsNewestFirst)
+      );
+    }
+  }, []);
+
   const handleUpdateBetStatus = useCallback(
-    async (id: string, status: TrackedBet['status'], realizedProfit: number) => {
+    async (id: string, status: TrackedBetStatus, realizedProfit: number) => {
       const updated = await window.oddspulse?.updateTrackedBetStatus({
         id,
         status,
         realizedProfit,
       });
-      if (updated) setTrackedBets(updated);
+      if (updated) {
+        setTrackedBets(updated);
+      } else {
+        setTrackedBets((prev) =>
+          prev.map((b) => (b.id === id ? { ...b, status, realizedProfit } : b))
+        );
+      }
     },
     []
   );
 
   const handleDeleteBet = useCallback(async (id: string) => {
     const updated = await window.oddspulse?.deleteTrackedBet(id);
-    if (updated) setTrackedBets(updated);
+    if (updated) {
+      setTrackedBets(updated);
+    } else {
+      setTrackedBets((prev) => prev.filter((b) => b.id !== id));
+    }
   }, []);
+
+  const handleRestoreBet = useCallback(async (entry: TrackedBet) => {
+    const updated = await window.oddspulse?.restoreTrackedBet?.(entry);
+    if (updated) {
+      setTrackedBets(updated);
+    } else {
+      setTrackedBets((prev) =>
+        prev.some((b) => b.id === entry.id)
+          ? prev
+          : [entry, ...prev].sort(sortTrackedBetsNewestFirst)
+      );
+    }
+  }, []);
+
+  const handleImportTrackerJson = useCallback(
+    async (jsonText: string): Promise<TrackerImportResult> => {
+      if (window.oddspulse?.importTrackedBetsJson) {
+        const result = await window.oddspulse.importTrackedBetsJson(jsonText);
+        setTrackedBets(result.bets);
+        return result;
+      }
+      const { entries, invalid } = parseTrackerImportJson(jsonText);
+      let summary: TrackerImportResult = { bets: [], added: 0, skipped: invalid };
+      setTrackedBets((prev) => {
+        const { merged, added, skipped } = mergeTrackedBets(prev, entries);
+        summary = { bets: merged, added, skipped: skipped + invalid };
+        return merged;
+      });
+      return summary;
+    },
+    []
+  );
 
   const handleSaveMultiplePlan = useCallback(
     async (plan: SavedMultiplePlan | SavedMultiplePlanInput): Promise<SavedMultiplePlan | null> => {
@@ -1050,8 +1133,12 @@ export const App: React.FC = () => {
                 <TrackerView
                   bets={trackedBets}
                   theme={settings.theme}
-                  onUpdateStatus={(id, st, prof) => void handleUpdateBetStatus(id, st, prof)}
-                  onDelete={(id) => void handleDeleteBet(id)}
+                  onAddManual={handleSaveBet}
+                  onUpdateEntry={handleUpdateBet}
+                  onUpdateStatus={handleUpdateBetStatus}
+                  onDelete={handleDeleteBet}
+                  onRestore={handleRestoreBet}
+                  onImportJson={handleImportTrackerJson}
                 />
               )}
 

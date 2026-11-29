@@ -513,15 +513,28 @@ export interface SavedMultiplePlan {
 
 export type SavedMultiplePlanInput = Omit<SavedMultiplePlan, 'id' | 'createdAt' | 'updatedAt'>;
 
+export type TrackedEntryKind = 'manual' | 'bet';
+
+export type TrackedBetStatus =
+  | 'pending'
+  | 'won_bookie'
+  | 'won_exchange'
+  | 'refunded'
+  | 'settled';
+
 export interface TrackedBet {
   id: string;
   createdAt: number;
+  /** Data locale contabile nel calendario in formato `YYYY-MM-DD`. */
+  date?: string;
+  /** Origine del movimento: manuale (stile Matched Earnings) o salvato da eventi/calcolatore. */
+  entryKind?: TrackedEntryKind;
   eventName: string;
   league: string;
   sport: SportKey;
   marketLabel: string;
   selectionLabel: string;
-  type: 'single' | 'multipla' | 'dutcher';
+  type: 'single' | 'multipla' | 'dutcher' | 'manual';
   mode: BetMode;
   bookmakerName: string;
   exchangeName: string;
@@ -533,9 +546,15 @@ export interface TrackedBet {
   commission: number;
   expectedProfit: number;
   rating: number;
-  status: 'pending' | 'won_bookie' | 'won_exchange' | 'refunded';
+  status: TrackedBetStatus;
   realizedProfit: number;
   notes?: string;
+}
+
+export interface TrackerImportResult {
+  bets: TrackedBet[];
+  added: number;
+  skipped: number;
 }
 
 export interface TargetedScrapeFilter {

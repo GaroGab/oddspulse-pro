@@ -26,7 +26,17 @@ import {
   type VerifyPuntaPuntaRequest,
   type VerifyRowQuotesRequest,
 } from '../src/shared/types';
+import {
+  normalizeTrackedBet,
+  sortTrackedBetsNewestFirst,
+} from '../src/shared/profitTracker';
 import { ScraperEngine } from './scrapers/scraperEngine';
+import {
+  createTrackedBetRecord,
+  importTrackerJsonIntoList,
+  loadTrackedBetsSafe,
+  saveTrackedBetsAtomic,
+} from './trackerStore';
 
 let mainWindow: BrowserWindow | null = null;
 let scraperEngine: ScraperEngine;
@@ -92,24 +102,14 @@ function saveSettings(settings: AppSettings): void {
 }
 
 function loadTrackedBets(): TrackedBet[] {
-  try {
-    const filePath = getStorePath('oddspulse-tracker.json');
-    if (fs.existsSync(filePath)) {
-      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-      if (Array.isArray(parsed)) return parsed as TrackedBet[];
-    }
-  } catch {
-    // Fallback to empty
-  }
-  return [];
+  return loadTrackedBetsSafe(getStorePath('oddspulse-tracker.json'));
 }
 
 function saveTrackedBets(bets: TrackedBet[]): void {
   try {
-    const filePath = getStorePath('oddspulse-tracker.json');
-    fs.writeFileSync(filePath, JSON.stringify(bets, null, 2), 'utf-8');
-  } catch {
-    // Ignore
+    saveTrackedBetsAtomic(getStorePath('oddspulse-tracker.json'), bets);
+  } catch (error) {
+    console.error('[TrackerStore] Salvataggio fallito:', error);
   }
 }
 
@@ -748,18 +748,38 @@ app.whenReady().then(() => {
     return currentSettings;
   });
 
-  // Tracker IPC
+  // Tracker IPC (con scrittura atomica + backup giornalieri)
   ipcMain.handle('tracker:list', () => trackedBets);
-  ipcMain.handle('tracker:add', (_ev, bet: Omit<TrackedBet, 'id' | 'createdAt'>) => {
-    const created: TrackedBet = {
-      ...bet,
-      id: `bet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: Date.now(),
-    };
-    trackedBets = [created, ...trackedBets];
-    saveTrackedBets(trackedBets);
-    return trackedBets;
-  });
+  ipcMain.handle(
+    'tracker:add',
+    (_ev, bet: Omit<TrackedBet, 'id' | 'createdAt'> & { id?: string; createdAt?: number }) => {
+      const created = createTrackedBetRecord(bet);
+      trackedBets = [created, ...trackedBets.filter((b) => b.id !== created.id)].sort(
+        sortTrackedBetsNewestFirst
+      );
+      saveTrackedBets(trackedBets);
+      return trackedBets;
+    }
+  );
+  ipcMain.handle(
+    'tracker:update',
+    (_ev, payload: { id: string; patch: Partial<TrackedBet> }) => {
+      trackedBets = trackedBets
+        .map((b) => {
+          if (b.id !== payload.id) return b;
+          const merged: TrackedBet = {
+            ...b,
+            ...payload.patch,
+            id: b.id,
+            createdAt: b.createdAt,
+          };
+          return normalizeTrackedBet(merged) ?? merged;
+        })
+        .sort(sortTrackedBetsNewestFirst);
+      saveTrackedBets(trackedBets);
+      return trackedBets;
+    }
+  );
   ipcMain.handle(
     'tracker:updateStatus',
     (_ev, payload: { id: string; status: TrackedBet['status']; realizedProfit: number }) => {
@@ -776,6 +796,26 @@ app.whenReady().then(() => {
     trackedBets = trackedBets.filter((b) => b.id !== id);
     saveTrackedBets(trackedBets);
     return trackedBets;
+  });
+  ipcMain.handle('tracker:restore', (_ev, bet: TrackedBet) => {
+    const normalized = normalizeTrackedBet(bet) ?? bet;
+    if (!trackedBets.some((b) => b.id === normalized.id)) {
+      trackedBets = [normalized, ...trackedBets].sort(sortTrackedBetsNewestFirst);
+      saveTrackedBets(trackedBets);
+    }
+    return trackedBets;
+  });
+  ipcMain.handle('tracker:importJson', (_ev, jsonText: string) => {
+    const result = importTrackerJsonIntoList(trackedBets, jsonText);
+    if (result.added > 0) {
+      trackedBets = result.bets;
+      saveTrackedBets(trackedBets);
+    }
+    return {
+      bets: trackedBets,
+      added: result.added,
+      skipped: result.skipped,
+    };
   });
 
   // Saved Multiple Plans ("Multiple Salvate") IPC

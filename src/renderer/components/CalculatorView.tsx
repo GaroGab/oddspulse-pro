@@ -23,6 +23,7 @@ import {
   computeAutoPuntaPuntaRolloverRating,
   computeAutoRolloverRating,
 } from '../../shared/math';
+import { getBookmakerSuggestions, todayIso } from '../../shared/profitTracker';
 import type {
   BetMode,
   RolloverWalletRule,
@@ -411,10 +412,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
     const [copiedLegIdx, setCopiedLegIdx] = useState<number | null>(null);
 
     const [customLabel, setCustomLabel] = useState<string>('');
+    const [trackerBookmaker, setTrackerBookmaker] = useState<string>('');
+    const [trackerDate, setTrackerDate] = useState<string>(() => todayIso());
+    const [trackerStatus, setTrackerStatus] = useState<'pending' | 'settled'>('pending');
     const [copiedLay, setCopiedLay] = useState(false);
     const [copiedSummary, setCopiedSummary] = useState(false);
     const [savedFeedback, setSavedFeedback] = useState(false);
     const [showStrategies, setShowStrategies] = useState(false);
+    const bookmakerSuggestions = useMemo(() => getBookmakerSuggestions([]), []);
 
     const activeModeMeta = MODES.find((m) => m.id === mode) ?? MODES[0];
 
@@ -712,9 +717,12 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
     };
 
     const handleSave = () => {
+      const saveDate = trackerDate || todayIso();
       if (calcType === 'punta-punta') {
         if (stake <= 0 || activePpOdds.some((o) => o <= 1)) return;
         onSaveTrackedBet({
+          date: saveDate,
+          entryKind: 'bet',
           eventName:
             customLabel.trim() || `Punta-Punta (${activeModeMeta.label} • ${ppOutcomesCount} Esiti)`,
           league: 'Calcolatore Punta-Punta',
@@ -726,7 +734,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               : activePpOdds.map((o, i) => `P${i + 1} @${o.toFixed(2)}`).join(' / '),
           type: 'dutcher',
           mode,
-          bookmakerName: 'Bookmaker 1',
+          bookmakerName: trackerBookmaker.trim() || 'Bookmaker 1',
           exchangeName: `${ppOutcomesCount - 1} Book Copertura`,
           stake: ppCalc.stakes[0] ?? stake,
           backOdds: ppOdds[0],
@@ -736,12 +744,14 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
           commission: 0,
           expectedProfit: ppCalc.guaranteedProfit,
           rating: ppCalc.rating,
-          status: 'pending',
+          status: trackerStatus,
           realizedProfit: ppCalc.guaranteedProfit,
         });
       } else {
         if (stake <= 0 || backOdds <= 1 || layOdds <= 1) return;
         onSaveTrackedBet({
+          date: saveDate,
+          entryKind: 'bet',
           eventName: customLabel.trim() || `Calcolo Libero (${activeModeMeta.label})`,
           league: 'Calcolatore Bonus',
           sport: 'football',
@@ -754,7 +764,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               : `Punta @${backOdds.toFixed(2)} / Banca @${layOdds.toFixed(2)}`,
           type: 'single',
           mode,
-          bookmakerName: 'Bookmaker',
+          bookmakerName: trackerBookmaker.trim() || 'Bookmaker',
           exchangeName: `Exchange (${commissionPct}%)`,
           stake,
           backOdds,
@@ -764,7 +774,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
           commission: commissionPct / 100,
           expectedProfit: calc.expectedProfit,
           rating: calc.rating,
-          status: 'pending',
+          status: trackerStatus,
           realizedProfit: calc.expectedProfit,
         });
       }
@@ -1225,22 +1235,95 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               testIdPrefix="pb-balance"
             />
 
-            {/* Optional Note for Tracker */}
-            <div className="glass-panel rounded-2xl p-3">
-              <label
-                htmlFor="standalone-note"
-                className="text-[11px] font-semibold text-slate-400"
-              >
-                Etichetta opzionale (per salvare nel Tracker Profitti)
-              </label>
-              <input
-                id="standalone-note"
-                type="text"
-                value={customLabel}
-                onChange={(e) => setCustomLabel(e.target.value)}
-                placeholder="Es. Promo Benvenuto Sisal, Freebet 20€, Rimborso Casinò..."
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
-              />
+            {/* Dettagli salvataggio per Profit Tracker */}
+            <div className="glass-panel space-y-2.5 rounded-2xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-300">
+                  Dettagli per il Profit Tracker
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setTrackerStatus('pending')}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'pending'
+                        ? 'border border-amber-400/50 bg-amber-500/20 text-amber-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    In Corso
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrackerStatus('settled')}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'settled'
+                        ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Già Conclusa
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="standalone-bookmaker"
+                    className="text-[10px] font-semibold text-slate-400"
+                  >
+                    Bookmaker (opzionale)
+                  </label>
+                  <input
+                    id="standalone-bookmaker"
+                    type="text"
+                    list="calc-bookmakers-list"
+                    value={trackerBookmaker}
+                    onChange={(e) => setTrackerBookmaker(e.target.value)}
+                    placeholder="Es. SNAI, Sisal, Bet365..."
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                  />
+                  <datalist id="calc-bookmakers-list">
+                    {bookmakerSuggestions.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="standalone-date"
+                    className="text-[10px] font-semibold text-slate-400"
+                  >
+                    Data calendario
+                  </label>
+                  <input
+                    id="standalone-date"
+                    type="date"
+                    value={trackerDate}
+                    onChange={(e) => setTrackerDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 font-mono text-xs text-white [color-scheme:dark] focus:border-brand-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="standalone-note"
+                  className="text-[10px] font-semibold text-slate-400"
+                >
+                  Etichetta / Evento (opzionale)
+                </label>
+                <input
+                  id="standalone-note"
+                  type="text"
+                  value={customLabel}
+                  onChange={(e) => setCustomLabel(e.target.value)}
+                  placeholder="Es. Promo Benvenuto Sisal, Freebet 20€, Rimborso Casinò..."
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
@@ -2018,22 +2101,95 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               testIdPrefix="pp-balance"
             />
 
-            {/* Optional Note for Tracker */}
-            <div className="glass-panel rounded-2xl p-3">
-              <label
-                htmlFor="pp-note"
-                className="text-[11px] font-semibold text-slate-400"
-              >
-                Etichetta opzionale (per salvare nel Tracker Profitti)
-              </label>
-              <input
-                id="pp-note"
-                type="text"
-                value={customLabel}
-                onChange={(e) => setCustomLabel(e.target.value)}
-                placeholder="Es. Dutcher Snai/Betflag, Freebet P1 vs P2, RF Rimborso..."
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
-              />
+            {/* Dettagli salvataggio per Profit Tracker (Punta-Punta) */}
+            <div className="glass-panel space-y-2.5 rounded-2xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-300">
+                  Dettagli per il Profit Tracker
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setTrackerStatus('pending')}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'pending'
+                        ? 'border border-amber-400/50 bg-amber-500/20 text-amber-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    In Corso
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrackerStatus('settled')}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'settled'
+                        ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Già Conclusa
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="pp-bookmaker"
+                    className="text-[10px] font-semibold text-slate-400"
+                  >
+                    Bookmaker (opzionale)
+                  </label>
+                  <input
+                    id="pp-bookmaker"
+                    type="text"
+                    list="calc-pp-bookmakers-list"
+                    value={trackerBookmaker}
+                    onChange={(e) => setTrackerBookmaker(e.target.value)}
+                    placeholder="Es. SNAI, Betflag, Eurobet..."
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                  />
+                  <datalist id="calc-pp-bookmakers-list">
+                    {bookmakerSuggestions.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pp-date"
+                    className="text-[10px] font-semibold text-slate-400"
+                  >
+                    Data calendario
+                  </label>
+                  <input
+                    id="pp-date"
+                    type="date"
+                    value={trackerDate}
+                    onChange={(e) => setTrackerDate(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 font-mono text-xs text-white [color-scheme:dark] focus:border-brand-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pp-note"
+                  className="text-[10px] font-semibold text-slate-400"
+                >
+                  Etichetta / Evento (opzionale)
+                </label>
+                <input
+                  id="pp-note"
+                  type="text"
+                  value={customLabel}
+                  onChange={(e) => setCustomLabel(e.target.value)}
+                  placeholder="Es. Dutcher Snai/Betflag, Freebet P1 vs P2, RF Rimborso..."
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 

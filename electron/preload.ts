@@ -11,6 +11,7 @@ import type {
   ScrapeDateWindow,
   ScrapeSnapshot,
   TrackedBet,
+  TrackerImportResult,
   VerifyPuntaPuntaRequest,
   VerifyPuntaPuntaResult,
   VerifyRowQuotesRequest,
@@ -50,13 +51,21 @@ export interface OddsPulseAPI {
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
 
   listTrackedBets: () => Promise<TrackedBet[]>;
-  addTrackedBet: (bet: Omit<TrackedBet, 'id' | 'createdAt'>) => Promise<TrackedBet[]>;
+  addTrackedBet: (
+    bet: Omit<TrackedBet, 'id' | 'createdAt'> & { id?: string; createdAt?: number }
+  ) => Promise<TrackedBet[]>;
+  updateTrackedBet: (payload: {
+    id: string;
+    patch: Partial<TrackedBet>;
+  }) => Promise<TrackedBet[]>;
   updateTrackedBetStatus: (payload: {
     id: string;
     status: TrackedBet['status'];
     realizedProfit: number;
   }) => Promise<TrackedBet[]>;
   deleteTrackedBet: (id: string) => Promise<TrackedBet[]>;
+  restoreTrackedBet: (bet: TrackedBet) => Promise<TrackedBet[]>;
+  importTrackedBetsJson: (jsonText: string) => Promise<TrackerImportResult>;
 
   listSavedMultiples: () => Promise<SavedMultiplePlan[]>;
   saveMultiplePlan: (
@@ -125,8 +134,11 @@ const api: OddsPulseAPI = {
 
   listTrackedBets: () => ipcRenderer.invoke('tracker:list'),
   addTrackedBet: (bet) => ipcRenderer.invoke('tracker:add', bet),
+  updateTrackedBet: (payload) => ipcRenderer.invoke('tracker:update', payload),
   updateTrackedBetStatus: (payload) => ipcRenderer.invoke('tracker:updateStatus', payload),
   deleteTrackedBet: (id) => ipcRenderer.invoke('tracker:delete', id),
+  restoreTrackedBet: (bet) => ipcRenderer.invoke('tracker:restore', bet),
+  importTrackedBetsJson: (jsonText) => ipcRenderer.invoke('tracker:importJson', jsonText),
 
   listSavedMultiples: () => ipcRenderer.invoke('multiples:list'),
   saveMultiplePlan: (plan) => ipcRenderer.invoke('multiples:save', plan),

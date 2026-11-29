@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { DateRangeValue } from '../../shared/dateRange';
 import { calculateDutcher } from '../../shared/math';
+import { todayIso } from '../../shared/profitTracker';
 import type { PuntaPuntaCandidateRow } from '../../shared/puntaPuntaMatcher';
 import type {
   BetMode,
@@ -123,6 +124,8 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
   const handleSave = (row: DutcherRow) => {
     const calc = calculateDutcher({ row, stake, anchorMode });
     onSaveTrackedBet({
+      date: todayIso(),
+      entryKind: 'bet',
       eventName: row.eventName,
       league: row.league,
       sport: row.sport,

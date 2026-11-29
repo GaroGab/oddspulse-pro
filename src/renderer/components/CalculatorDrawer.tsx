@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { calculateSingleMatch, computeAutoRolloverRating } from '../../shared/math';
+import { todayIso } from '../../shared/profitTracker';
 import type {
   BetMode,
   OddsmatcherRow,
@@ -90,6 +91,8 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
   const [showBalance, setShowBalance] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [trackerDate, setTrackerDate] = useState<string>(() => todayIso());
+  const [trackerStatus, setTrackerStatus] = useState<'pending' | 'settled'>('pending');
   const [liveLiquidity, setLiveLiquidity] = useState(row?.liquidity ?? 0);
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<VerifyRowQuotesResult | null>(null);
@@ -179,6 +182,8 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
     setBalanceBias(0);
     setShowBalance(false);
     setSaved(false);
+    setTrackerDate(todayIso());
+    setTrackerStatus('pending');
     setVerifyResult(null);
     setVerifyError(null);
     // Immediately re-verify both bookmaker & exchange quotes live on open (~200-400ms)
@@ -259,6 +264,8 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
   const handleSave = () => {
     if (!row) return;
     onSaveBet({
+      date: trackerDate || todayIso(),
+      entryKind: 'bet',
       eventName: row.eventName,
       league: row.league,
       sport: row.sport,
@@ -276,7 +283,7 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
       commission: commissionPct / 100,
       expectedProfit: calc.expectedProfit,
       rating: calc.rating,
-      status: 'pending',
+      status: trackerStatus,
       realizedProfit: calc.expectedProfit,
       ...(mode === 'rollover' && calc.rollover
         ? {
@@ -1112,6 +1119,55 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
 
             {/* Footer Actions */}
             <div className="border-t border-slate-800/80 bg-slate-950/70 px-5 py-3 space-y-2">
+              {/* Opzioni rapide salvataggio nel Profit Tracker */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-2.5 py-1.5 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Tracker
+                  </span>
+                  <input
+                    type="date"
+                    aria-label="Data registrazione nel Profit Tracker"
+                    value={trackerDate}
+                    onChange={(e) => {
+                      setTrackerDate(e.target.value);
+                      setSaved(false);
+                    }}
+                    className="rounded-lg border border-slate-800 bg-slate-950/90 px-2 py-0.5 font-mono text-[11px] text-slate-200 [color-scheme:dark] focus:border-brand-400 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackerStatus('pending');
+                      setSaved(false);
+                    }}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'pending'
+                        ? 'border border-amber-400/50 bg-amber-500/20 text-amber-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    In Corso
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrackerStatus('settled');
+                      setSaved(false);
+                    }}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                      trackerStatus === 'settled'
+                        ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                        : 'border border-transparent text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Già Conclusa
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <motion.button
                   whileHover={{ scale: 1.02 }}

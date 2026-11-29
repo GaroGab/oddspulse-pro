@@ -21,6 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { computeAutoRolloverRating } from '../../shared/math';
+import { todayIso } from '../../shared/profitTracker';
 import {
   evaluateSavedMultiplePlan,
   findLiveRowForSavedLeg,
@@ -282,6 +283,8 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
           : 'pending';
 
       onSaveTrackedBet({
+        date: todayIso(),
+        entryKind: 'bet',
         eventName: selectedEval.steps.map((s) => s.leg.eventName).join(' + '),
         league: selectedPlan.name,
         sport: first.leg.sport,

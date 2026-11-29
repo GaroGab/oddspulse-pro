@@ -45,6 +45,7 @@ import {
   getTopCompetitionValues,
 } from '../../shared/ratingWatch';
 import { buildSavedMultipleInputFromPlan } from '../../shared/savedMultiples';
+import { todayIso } from '../../shared/profitTracker';
 import {
   type BetMode,
   type MarketType,
@@ -692,6 +693,8 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
     const handleSavePlan = () => {
       if (!plan) return;
       onSaveTrackedBet({
+        date: todayIso(),
+        entryKind: 'bet',
         eventName: plan.legs.map((l) => l.row.eventName).join(' + '),
         league: `Multipla Manuale ${plan.legs.length} Eventi`,
         sport: plan.legs[0].row.sport,

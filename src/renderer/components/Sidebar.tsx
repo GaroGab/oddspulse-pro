@@ -190,8 +190,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       },
       {
         id: 'tracker',
-        label: 'Tracker Profitti',
-        subtitle: 'Storico & Analytics',
+        label: 'Profit Tracker',
+        subtitle: 'Calendario & Analytics',
         icon: <BarChart3 className="h-4 w-4" />,
         badgeText: trackedBets.length > 0 ? formatEuro(totalProfit, true) : undefined,
         badge:

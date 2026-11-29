@@ -1,456 +1,508 @@
-import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { BarChart3, CheckCircle2, Clock, Search, Trash2, TrendingUp, Wallet, X } from 'lucide-react';
-import { THEME_CATALOG, type ThemeId, type TrackedBet } from '../../shared/types';
-import { betModeLabelIt } from '../../shared/ratingWatch';
-import { formatEuro, formatOdds, formatPct } from '../utils/format';
-import { AnimatedNumber } from './AnimatedNumber';
-import { CustomSelect } from './CustomSelect';
-import { SpotlightCard } from './MotionPrimitives';
+  BarChart3,
+  CalendarDays,
+  Clock,
+  Download,
+  Plus,
+  RotateCcw,
+  TrendingUp,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  applyBetEdit,
+  computeTrackerAggregates,
+  createManualTrackedBet,
+  daysInMonth,
+  exportTrackerToJson,
+  formatSignedEuro,
+  getEntryDate,
+  parseIsoDate,
+  todayIso,
+  toIsoDate,
+  type BetEditDraft,
+  type ManualEntryDraft,
+  type MonthRef,
+} from '../../shared/profitTracker';
+import type {
+  ThemeId,
+  TrackedBet,
+  TrackedBetStatus,
+  TrackerImportResult,
+} from '../../shared/types';
 import { SlidingPillTrack } from './SlidingPillTrack';
+import { TrackerCalendar } from './tracker/TrackerCalendar';
+import { TrackerDayPanel } from './tracker/TrackerDayPanel';
+import {
+  TrackerEntryDialog,
+  type EntryDialogSavedPayload,
+} from './tracker/TrackerEntryDialog';
+import { TrackerLedgerAnalytics } from './tracker/TrackerLedgerAnalytics';
+import { TrackerRecentEntries } from './tracker/TrackerRecentEntries';
+import { TrackerSummaryCards } from './tracker/TrackerSummaryCards';
+
+type TrackerSubTab = 'calendar' | 'ledger';
+
+interface LocalToast {
+  id: number;
+  message: string;
+  tone: 'info' | 'error';
+  actionLabel?: string;
+  action?: () => void;
+}
 
 interface TrackerViewProps {
   bets: TrackedBet[];
   theme: ThemeId;
-  onUpdateStatus: (id: string, status: TrackedBet['status'], realizedProfit: number) => void;
-  onDelete: (id: string) => void;
+  onAddManual: (bet: Omit<TrackedBet, 'id' | 'createdAt'> & { id?: string; createdAt?: number }) => Promise<void>;
+  onUpdateEntry: (id: string, patch: Partial<TrackedBet>) => Promise<void>;
+  onUpdateStatus: (id: string, status: TrackedBetStatus, realizedProfit: number) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onRestore: (entry: TrackedBet) => Promise<void>;
+  onImportJson: (jsonText: string) => Promise<TrackerImportResult>;
 }
 
 export const TrackerView: React.FC<TrackerViewProps> = ({
   bets,
   theme,
+  onAddManual,
+  onUpdateEntry,
   onUpdateStatus,
   onDelete,
+  onRestore,
+  onImportJson,
 }) => {
-  const themeMeta = THEME_CATALOG.find((t) => t.id === theme) ?? THEME_CATALOG[0];
-  const [ledgerFilter, setLedgerFilter] = useState<'all' | 'pending' | 'settled'>('all');
-  const [ledgerSearch, setLedgerSearch] = useState('');
+  const today = useMemo(() => todayIso(), []);
+  const nowDate = useMemo(() => parseIsoDate(today), [today]);
 
-  const stats = useMemo(() => {
-    let realized = 0;
-    let pendingExpected = 0;
-    let totalStake = 0;
-    let ratingSum = 0;
-    let pendingCount = 0;
-    let settledCount = 0;
+  const [subTab, setSubTab] = useState<TrackerSubTab>('calendar');
+  const [viewYear, setViewYear] = useState<number>(() => nowDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState<number>(() => nowDate.getMonth());
+  const [selectedDate, setSelectedDate] = useState<string>(today);
 
-    for (const b of bets) {
-      totalStake += b.stake;
-      ratingSum += b.rating;
-      if (b.status === 'pending') {
-        pendingExpected += b.expectedProfit;
-        pendingCount++;
-      } else {
-        realized += b.realizedProfit;
-        settledCount++;
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<TrackedBet | null>(null);
+  const [toast, setToast] = useState<LocalToast | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const aggregates = useMemo(() => computeTrackerAggregates(bets), [bets]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
       }
-    }
-
-    return {
-      realized,
-      pendingExpected,
-      totalStake,
-      avgRating: bets.length > 0 ? ratingSum / bets.length : 0,
-      count: bets.length,
-      pendingCount,
-      settledCount,
     };
-  }, [bets]);
+  }, []);
 
-  const filteredBets = useMemo(() => {
-    const q = ledgerSearch.trim().toLowerCase();
-    return bets.filter((b) => {
-      if (ledgerFilter === 'pending' && b.status !== 'pending') return false;
-      if (ledgerFilter === 'settled' && b.status === 'pending') return false;
-      if (q) {
-        const hay = `${b.eventName} ${b.selectionLabel} ${b.bookmakerName} ${b.exchangeName} ${b.league}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+  const showToast = useCallback(
+    (
+      message: string,
+      options: { tone?: 'info' | 'error'; actionLabel?: string; action?: () => void } = {}
+    ) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
       }
-      return true;
-    });
-  }, [bets, ledgerFilter, ledgerSearch]);
-
-  const equityCurve = useMemo(() => {
-    const chrono = [...bets].reverse();
-    let cum = 0;
-    return chrono.map((b, i) => {
-      cum += b.status === 'pending' ? b.expectedProfit : b.realizedProfit;
-      return {
-        idx: `#${i + 1}`,
-        label: b.eventName.slice(0, 18),
-        profitto: Math.round(cum * 100) / 100,
+      const next: LocalToast = {
+        id: Date.now(),
+        message,
+        tone: options.tone ?? 'info',
+        actionLabel: options.actionLabel,
+        action: options.action,
       };
-    });
-  }, [bets]);
+      setToast(next);
+      toastTimerRef.current = window.setTimeout(
+        () => setToast(null),
+        options.action ? 8000 : 4000
+      );
+    },
+    []
+  );
 
-  const byBookmaker = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const b of bets) {
-      const val = b.status === 'pending' ? b.expectedProfit : b.realizedProfit;
-      map.set(b.bookmakerName, (map.get(b.bookmakerName) ?? 0) + val);
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
     }
-    return Array.from(map.entries()).map(([name, profitto]) => ({
-      name,
-      profitto: Math.round(profitto * 100) / 100,
-    }));
-  }, [bets]);
+    setToast(null);
+  }, []);
+
+  const showMonthOf = useCallback((iso: string) => {
+    const dt = parseIsoDate(iso);
+    setViewYear(dt.getFullYear());
+    setViewMonth(dt.getMonth());
+  }, []);
+
+  /**
+   * Se il giorno selezionato non appartiene al mese visualizzato, sposta la selezione
+   * nello stesso giorno del nuovo mese (o su oggi, se è il mese corrente).
+   */
+  const handleChangeMonth = useCallback(
+    ({ year, month }: MonthRef) => {
+      setViewYear(year);
+      setViewMonth(month);
+      setSelectedDate((prevIso) => {
+        const prev = parseIsoDate(prevIso);
+        if (prev.getFullYear() === year && prev.getMonth() === month) return prevIso;
+        const now = new Date();
+        if (now.getFullYear() === year && now.getMonth() === month) {
+          return todayIso(now);
+        }
+        const day = Math.min(prev.getDate(), daysInMonth(year, month));
+        return toIsoDate(new Date(year, month, day));
+      });
+    },
+    []
+  );
+
+  const handleSelectEntry = useCallback(
+    (entry: TrackedBet) => {
+      const iso = getEntryDate(entry);
+      setSelectedDate(iso);
+      showMonthOf(iso);
+    },
+    [showMonthOf]
+  );
+
+  const handleJumpToDateFromLedger = useCallback(
+    (iso: string) => {
+      setSelectedDate(iso);
+      showMonthOf(iso);
+      setSubTab('calendar');
+    },
+    [showMonthOf]
+  );
+
+  const handleOpenNew = useCallback(() => {
+    setEditingEntry(null);
+    setDialogOpen(true);
+  }, []);
+
+  const handleEditEntry = useCallback(
+    (entry: TrackedBet) => {
+      handleSelectEntry(entry);
+      setEditingEntry(entry);
+      setDialogOpen(true);
+    },
+    [handleSelectEntry]
+  );
+
+  const handleCloseDialog = useCallback(() => {
+    setDialogOpen(false);
+    setEditingEntry(null);
+  }, []);
+
+  const handleCreateManual = useCallback(
+    async (draft: ManualEntryDraft) => {
+      const record = createManualTrackedBet(draft);
+      await onAddManual(record);
+    },
+    [onAddManual]
+  );
+
+  const handleApplyUpdate = useCallback(
+    async (entry: TrackedBet, draft: BetEditDraft) => {
+      const updated = applyBetEdit(entry, draft);
+      await onUpdateEntry(entry.id, updated);
+    },
+    [onUpdateEntry]
+  );
+
+  const handleDialogSaved = useCallback(
+    ({ date, mode, keepOpen }: EntryDialogSavedPayload) => {
+      setEditingEntry(null);
+      if (!keepOpen) {
+        setDialogOpen(false);
+      }
+      setSelectedDate(date);
+      showMonthOf(date);
+      showToast(mode === 'created' ? 'Movimento aggiunto.' : 'Movimento aggiornato.');
+    },
+    [showMonthOf, showToast]
+  );
+
+  const handleDeleteEntry = useCallback(
+    async (entry: TrackedBet) => {
+      if (editingEntry?.id === entry.id) {
+        handleCloseDialog();
+      }
+      await onDelete(entry.id);
+      showToast('Movimento eliminato.', {
+        actionLabel: 'Annulla',
+        action: () => {
+          void onRestore(entry)
+            .then(() => showToast('Movimento ripristinato.'))
+            .catch((err) =>
+              showToast(err instanceof Error ? err.message : 'Ripristino non riuscito.', {
+                tone: 'error',
+              })
+            );
+        },
+      });
+    },
+    [editingEntry?.id, handleCloseDialog, onDelete, onRestore, showToast]
+  );
+
+  const handleExport = useCallback(() => {
+    const json = exportTrackerToJson(bets);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `matched-earnings-${todayIso()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON esportato (compatibile Matched Earnings).');
+  }, [bets, showToast]);
+
+  const handleImportFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const result = await onImportJson(text);
+        const skippedMsg =
+          result.skipped > 0 ? `, ${result.skipped} ignorati (duplicati o non validi)` : '';
+        showToast(`Importati ${result.added} movimenti${skippedMsg}.`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Importazione non riuscita.', {
+          tone: 'error',
+        });
+      }
+    },
+    [onImportJson, showToast]
+  );
+
+  const handleJumpFirstPending = useCallback(() => {
+    const first = aggregates.pendingBets[0];
+    if (!first) return;
+    handleSelectEntry(first);
+    setSubTab('calendar');
+  }, [aggregates.pendingBets, handleSelectEntry]);
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto pr-1">
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 pt-1 lg:grid-cols-4">
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-          <SpotlightCard className="h-full rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Profitto Realizzato</span>
-              <Wallet className="h-4 w-4 text-emerald-400" />
-            </div>
-            <AnimatedNumber
-              value={stats.realized}
-              flashOnChange
-              formatter={(v) => formatEuro(v, true)}
-              className={`mt-1.5 block font-display text-2xl font-extrabold ${
-                stats.realized >= 0 ? 'text-emerald-400' : 'text-rose-400'
-              }`}
-            />
-            <div className="mt-1 text-[10px] text-slate-500">
-              {stats.settledCount} giocate concluse
-            </div>
-          </SpotlightCard>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-        >
-          <SpotlightCard className="h-full rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>In Corso (Atteso)</span>
-              <Clock className="h-4 w-4 text-brand-400" />
-            </div>
-            <AnimatedNumber
-              value={stats.pendingExpected}
-              flashOnChange
-              formatter={(v) => formatEuro(v, true)}
-              className="mt-1.5 block font-display text-2xl font-extrabold text-brand-300"
-            />
-            <div className="mt-1 text-[10px] text-slate-500">
-              {stats.pendingCount} operazioni aperte
-            </div>
-          </SpotlightCard>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <SpotlightCard className="h-full rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Rating Medio</span>
-              <TrendingUp className="h-4 w-4 text-accent-400" />
-            </div>
-            <AnimatedNumber
-              value={stats.avgRating}
-              flashOnChange
-              formatter={(v) => formatPct(v)}
-              className="mt-1.5 block font-display text-2xl font-extrabold text-white"
-            />
-          </SpotlightCard>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-        >
-          <SpotlightCard className="h-full rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Operazioni Salvate</span>
-              <BarChart3 className="h-4 w-4 text-amber-400" />
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="font-display text-2xl font-extrabold text-white">{stats.count}</span>
-              <span className="font-mono text-xs text-slate-400">
-                Vol: {formatEuro(stats.totalStake)}
-              </span>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
-              <div
-                style={{
-                  width: `${
-                    stats.count > 0 ? Math.round((stats.settledCount / stats.count) * 100) : 0
-                  }%`,
-                  transition: 'width 320ms ease',
-                }}
-                className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-brand-300"
-              />
-            </div>
-          </SpotlightCard>
-        </motion.div>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="glass-panel rounded-2xl p-4 lg:col-span-7">
-          <h3 className="mb-3 font-display text-sm font-bold text-white">
-            Curva Profitto Cumulativo (€)
-          </h3>
-          <div className="h-52 w-full">
-            {equityCurve.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                Salva le tue giocate dall&apos;Oddsmatcher, Multiodds o Dutcher per visualizzare la curva profitti.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={equityCurve}>
-                  <defs>
-                    <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={themeMeta.primaryHex} stopOpacity={0.48} />
-                      <stop offset="95%" stopColor={themeMeta.primaryHex} stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                  <XAxis dataKey="idx" stroke="#64748b" fontSize={11} />
-                  <YAxis stroke="#64748b" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: themeMeta.bgHex,
-                      border: `1px solid ${themeMeta.primaryHex}66`,
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="profitto"
-                    stroke={themeMeta.primaryHex}
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#profitGrad)"
-                    animationDuration={550}
-                    animationEasing="ease-out"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
+    <div
+      data-testid="profit-tracker-view"
+      className="relative flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto pr-1 pb-4"
+    >
+      {/* Topbar Profit Tracker */}
+      <header className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
+            <TrendingUp className="h-5 w-5" />
           </div>
-        </div>
-
-        <div className="glass-panel rounded-2xl p-4 lg:col-span-5">
-          <h3 className="mb-3 font-display text-sm font-bold text-white">
-            Profitto per Bookmaker (€)
-          </h3>
-          <div className="h-52 w-full">
-            {byBookmaker.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                Nessun dato bookmaker ancora registrato.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byBookmaker}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                  <XAxis dataKey="name" stroke="#64748b" fontSize={10} />
-                  <YAxis stroke="#64748b" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: themeMeta.bgHex,
-                      border: `1px solid ${themeMeta.secondaryHex}66`,
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar
-                    dataKey="profitto"
-                    fill={themeMeta.secondaryHex}
-                    radius={[6, 6, 0, 0]}
-                    animationDuration={550}
-                    animationEasing="ease-out"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Operations Ledger */}
-      <div className="glass-panel flex-1 overflow-hidden rounded-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 px-4 py-3">
-          <div>
-            <h3 className="font-display text-sm font-bold text-white">
-              Registro Operazioni Matched Betting
-            </h3>
-            <span className="text-[11px] text-slate-400">
-              Salvato automaticamente in locale su disco
-            </span>
-          </div>
-
-          {bets.length > 0 && (
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <SlidingPillTrack
-                activeKey={ledgerFilter}
-                measureDep={`${stats.count}_${stats.pendingCount}_${stats.settledCount}`}
-                pillClassName="rounded-lg bg-slate-800 shadow-inner"
-                className="flex items-center rounded-xl border border-slate-800 bg-slate-950/80 p-0.5"
-              >
-                {(
-                  [
-                    { id: 'all', label: `Tutte (${stats.count})` },
-                    { id: 'pending', label: `In Corso (${stats.pendingCount})` },
-                    { id: 'settled', label: `Concluse (${stats.settledCount})` },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    data-pill-key={f.id}
-                    onClick={() => setLedgerFilter(f.id)}
-                    className={`relative z-10 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                      ledgerFilter === f.id ? 'text-brand-200' : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </SlidingPillTrack>
-
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  value={ledgerSearch}
-                  onChange={(e) => setLedgerSearch(e.target.value)}
-                  placeholder="Cerca evento o book..."
-                  className="w-52 rounded-xl border border-slate-800 bg-slate-950/90 py-1 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
-                />
-                {ledgerSearch && (
-                  <button
-                    type="button"
-                    aria-label="Cancella ricerca registro"
-                    onClick={() => setLedgerSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
+              <h1 className="font-display text-base font-extrabold tracking-tight text-white">
+                Profit <span className="text-brand-300">Tracker</span>
+              </h1>
+              {aggregates.pendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleJumpFirstPending}
+                  title="Vai alla prima operazione in corso nel calendario"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200 transition hover:bg-amber-500/25"
+                >
+                  <Clock className="h-3 w-3" />
+                  {aggregates.pendingCount} in corso ({formatSignedEuro(aggregates.pendingExpectedTotal)})
+                </button>
+              )}
             </div>
-          )}
-        </div>
-
-        {bets.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
-            <CheckCircle2 className="h-8 w-8 text-slate-600" />
-            <div className="text-sm font-semibold text-slate-300">Nessuna operazione registrata</div>
-            <p className="text-xs text-slate-500">
-              Apri il Calcolatore su qualsiasi riga dell&apos;Oddsmatcher e clicca &quot;Salva nel Tracker&quot;.
+            <p className="truncate text-[11px] text-slate-400">
+              Registro calendarizzato dei guadagni e delle operazioni Matched Betting
             </p>
           </div>
-        ) : filteredBets.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
-            <Search className="h-7 w-7 text-slate-600" />
-            <div className="text-xs font-semibold text-slate-300">
-              Nessuna operazione corrisponde ai filtri attuali
-            </div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-slate-950/70 text-[10px] uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-4 py-2.5">Data</th>
-                  <th className="px-4 py-2.5">Tipo / Modalità</th>
-                  <th className="px-4 py-2.5">Evento & Selezione</th>
-                  <th className="px-4 py-2.5">Book vs Exch</th>
-                  <th className="px-4 py-2.5 text-right">Puntata / Banca</th>
-                  <th className="px-4 py-2.5 text-right">Esito (€)</th>
-                  <th className="px-4 py-2.5">Stato</th>
-                  <th className="px-4 py-2.5 text-right">Elimina</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {filteredBets.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-800/30">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-slate-400">
-                      {new Date(b.createdAt).toLocaleDateString('it-IT', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
-                      <span className="rounded bg-accent-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent-200">
-                        {b.type}
-                      </span>{' '}
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase text-slate-300">
-                        {betModeLabelIt(b.mode)}
-                      </span>
-                    </td>
-                    <td className="max-w-[260px] px-4 py-2.5">
-                      <div className="truncate font-semibold text-white">{b.eventName}</div>
-                      <div className="truncate text-[10px] text-brand-300">{b.selectionLabel}</div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-[11px] text-slate-300">
-                      {b.bookmakerName} @{formatOdds(b.backOdds)} / {b.exchangeName} @{formatOdds(b.layOdds)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px]">
-                      <div className="text-white">{formatEuro(b.stake)}</div>
-                      <div className="text-slate-400">Banca: {formatEuro(b.layStake)}</div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-bold">
-                      <span
-                        className={
-                          b.realizedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
-                        }
-                      >
-                        {formatEuro(b.realizedProfit, true)}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
-                      <CustomSelect<TrackedBet['status']>
-                        size="sm"
-                        className="w-36"
-                        minMenuWidth={170}
-                        value={b.status}
-                        onChange={(val) => onUpdateStatus(b.id, val, b.expectedProfit)}
-                        options={[
-                          { value: 'pending', label: 'In Corso', dotColor: 'bg-amber-400' },
-                          { value: 'won_bookie', label: 'Vinta Bookmaker', dotColor: 'bg-emerald-400' },
-                          { value: 'won_exchange', label: 'Vinta Exchange', dotColor: 'bg-sky-400' },
-                          { value: 'refunded', label: 'Rimborsata', dotColor: 'bg-violet-400' },
-                        ]}
-                      />
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                      <button
-                        onClick={() => onDelete(b.id)}
-                        className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/20 hover:text-rose-300"
-                        title="Elimina operazione"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Switcher vista Calendario / Registro & Grafici */}
+          <SlidingPillTrack
+            activeKey={subTab}
+            pillClassName="rounded-lg bg-slate-800 shadow-inner"
+            className="flex items-center rounded-xl border border-slate-800 bg-slate-950/85 p-0.5"
+          >
+            <button
+              type="button"
+              data-pill-key="calendar"
+              data-testid="tracker-tab-calendar"
+              onClick={() => setSubTab('calendar')}
+              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === 'calendar' ? 'text-brand-200' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Calendario
+            </button>
+            <button
+              type="button"
+              data-pill-key="ledger"
+              data-testid="tracker-tab-ledger"
+              onClick={() => setSubTab('ledger')}
+              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === 'ledger' ? 'text-brand-200' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              Registro &amp; Grafici
+            </button>
+          </SlidingPillTrack>
+
+          <button
+            type="button"
+            onClick={handleExport}
+            title="Scarica un backup JSON di tutti i movimenti"
+            data-testid="tracker-export-btn"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-brand-400/45 hover:text-white"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Esporta</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            title="Importa movimenti da un backup JSON (Matched Earnings o OddsPulse, senza cancellare quelli esistenti)"
+            data-testid="tracker-import-btn"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-brand-400/45 hover:text-white"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Importa</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => void handleImportFile(e)}
+          />
+
+          <button
+            type="button"
+            onClick={handleOpenNew}
+            title="Registra un guadagno o una perdita"
+            data-testid="tracker-new-entry-btn"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-brand-300 to-accent-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-glow transition hover:brightness-110 active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            <span>Nuovo movimento</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Riquadri riepilogo mensile, annuale (con 12 barre) e complessivo */}
+      <TrackerSummaryCards
+        aggregates={aggregates}
+        year={viewYear}
+        month={viewMonth}
+        onSelectMonth={handleChangeMonth}
+      />
+
+      {/* Corpo principale: Calendario + Pannello Giorno & Cronologia oppure Registro & Grafici */}
+      {subTab === 'calendar' ? (
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
+          <TrackerCalendar
+            aggregates={aggregates}
+            year={viewYear}
+            month={viewMonth}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onChangeMonth={handleChangeMonth}
+          />
+
+          <aside
+            aria-label="Dettaglio del giorno e cronologia"
+            className="flex min-w-0 flex-col gap-4"
+          >
+            <TrackerDayPanel
+              aggregates={aggregates}
+              date={selectedDate}
+              onAdd={handleOpenNew}
+              onEdit={handleEditEntry}
+              onUpdateStatus={(id, st, prof) => void onUpdateStatus(id, st, prof)}
+              onDelete={handleDeleteEntry}
+            />
+
+            <TrackerRecentEntries
+              aggregates={aggregates}
+              selectedDate={selectedDate}
+              onSelectEntry={handleSelectEntry}
+            />
+          </aside>
+        </div>
+      ) : (
+        <TrackerLedgerAnalytics
+          aggregates={aggregates}
+          theme={theme}
+          onJumpToDate={handleJumpToDateFromLedger}
+          onEdit={handleEditEntry}
+          onUpdateStatus={(id, st, prof) => void onUpdateStatus(id, st, prof)}
+          onDelete={handleDeleteEntry}
+        />
+      )}
+
+      {/* Modale Nuovo Movimento / Modifica */}
+      <TrackerEntryDialog
+        open={dialogOpen}
+        defaultDate={selectedDate}
+        editingEntry={editingEntry}
+        usedBookmakers={aggregates.bookmakers}
+        onCreateManual={handleCreateManual}
+        onUpdateEntry={handleApplyUpdate}
+        onSaved={handleDialogSaved}
+        onClose={handleCloseDialog}
+      />
+
+      {/* Toast locale con azione Annulla (8s su eliminazione) */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.id}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            role="status"
+            aria-live="polite"
+            data-testid="tracker-toast"
+            className={`fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-2xl ${
+              toast.tone === 'error'
+                ? 'border-rose-500/55 bg-slate-950/95 text-rose-200'
+                : 'border-brand-400/45 bg-[var(--bg-modal-solid)] text-slate-100'
+            }`}
+          >
+            <span>{toast.message}</span>
+            {toast.actionLabel && toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.action;
+                  dismissToast();
+                  fn?.();
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-brand-400/20 px-2.5 py-1 text-xs font-bold text-brand-200 transition hover:bg-brand-400/30"
+              >
+                <RotateCcw className="h-3 w-3" />
+                {toast.actionLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={dismissToast}
+              aria-label="Chiudi notifica"
+              className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
     </div>
   );
 };
