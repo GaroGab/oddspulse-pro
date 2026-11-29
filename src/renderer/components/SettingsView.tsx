@@ -632,8 +632,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
             <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
               <span>Compatta (460px)</span>
-              <span>Standard (520px)</span>
-              <span>Ampia (760px)</span>
+              <span>Media (610px)</span>
+              <span>Ampia • Default (760px)</span>
             </div>
           </div>
         </div>

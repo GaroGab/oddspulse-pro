@@ -1,11 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
+  ArrowLeft,
+  ArrowRight,
   Ban,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   KeyRound,
+  Layers,
   Play,
   Radar,
   RefreshCw,
@@ -49,10 +53,23 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
   onStopAutoScrape,
   onStartAutoScrape,
 }) => {
+  const [activePage, setActivePage] = useState<'overview' | 'sources'>('overview');
   const [apiKeyDraft, setApiKeyDraft] = useState(settings.theOddsApiKey);
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceKindFilter, setSourceKindFilter] = useState<'ALL' | 'bookmaker' | 'exchange'>('ALL');
   const [logFilter, setLogFilter] = useState<'all' | 'success' | 'issues'>('all');
+  const [consoleExpanded, setConsoleExpanded] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (activePage !== 'sources') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActivePage('overview');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activePage]);
 
   const sourceMetaMap = useMemo(() => new Map(SOURCE_CATALOG.map((c) => [c.id, c])), []);
 
@@ -61,6 +78,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
       (s) => settings.enabledSources[s.id] ?? sourceMetaMap.get(s.id)?.enabled ?? s.enabled
     );
     const okList = enabledList.filter((s) => s.state === 'ok');
+    const errorList = enabledList.filter((s) => s.state === 'error');
     const withLat = okList.filter((s) => s.latencyMs > 0);
     const avgLatency =
       withLat.length > 0
@@ -69,7 +87,9 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
     return {
       enabledCount: enabledList.length,
       okCount: okList.length,
+      errorCount: errorList.length,
       avgLatency,
+      previewSources: enabledList.slice(0, 8),
     };
   }, [snapshot.sources, settings.enabledSources, sourceMetaMap]);
 
@@ -78,6 +98,12 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
     if (logFilter === 'success') return snapshot.logs.filter((l) => l.level === 'success');
     return snapshot.logs.filter((l) => l.level === 'error' || l.level === 'warn');
   }, [snapshot.logs, logFilter]);
+
+  const latestLog = snapshot.logs[0] ?? null;
+  const issuesCount = useMemo(
+    () => snapshot.logs.filter((l) => l.level === 'error' || l.level === 'warn').length,
+    [snapshot.logs]
+  );
 
   const filteredSources = useMemo(() => {
     const q = sourceSearch.trim().toLowerCase();
@@ -133,10 +159,335 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
     onUpdateSettings({ enabledSources: nextEnabledSources });
   };
 
+  // =========================================================================
+  // SUB-PAGE: FULL-SCREEN BOOKMAKER & FONTI MANAGEMENT (WelcomeBonus pattern)
+  // =========================================================================
+  if (activePage === 'sources') {
+    return (
+      <div
+        key="scrapers-sources-subpage"
+        data-testid="scrapers-sources-page"
+        className="view-enter flex h-full min-h-0 flex-col overflow-hidden"
+      >
+        <div className="glass-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+          {/* Luminous brand hairline */}
+          <div className="aurora-bar h-[2px] w-full shrink-0" />
+
+          {/* Sticky Top Navigation Bar */}
+          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-950/85 px-5 py-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setActivePage('overview')}
+                data-testid="back-to-scrapers"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-xs font-bold text-slate-200 transition-colors hover:border-brand-400/55 hover:bg-slate-800/90 hover:text-white"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 text-brand-300" />
+                <span>Torna al Motore Scraping</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-sm font-bold text-white">
+                  Bookmaker & Fonti Live
+                </h1>
+                <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                  {telemetryStats.okCount} / {telemetryStats.enabledCount} connesse
+                </span>
+              </div>
+            </div>
+
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={onRunScrape}
+              disabled={snapshot.stats.isRunning}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-300 to-accent-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-glow transition hover:brightness-110 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${snapshot.stats.isRunning ? 'animate-spin' : ''}`} />
+              {snapshot.stats.isRunning ? 'Scansione in corso...' : 'Aggiorna Fonti'}
+            </motion.button>
+          </div>
+
+          {/* Scrollable Sources Sub-page Body */}
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            {/* Bookmakers & Sources Search / Filter Bar */}
+            <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-white">Elenco Bookmaker & Fonti</span>
+                  <span className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                    {filteredSources.length} / {snapshot.sources.length}
+                  </span>
+                </div>
+
+                <SlidingPillTrack
+                  activeKey={sourceKindFilter}
+                  pillClassName="rounded-lg bg-slate-800 shadow-inner"
+                  className="flex items-center rounded-xl border border-slate-800 bg-slate-950/75 p-0.5"
+                >
+                  {(
+                    [
+                      { id: 'ALL', label: `Tutti (${snapshot.sources.length})` },
+                      { id: 'bookmaker', label: `Bookmaker (${bookmakersTotal})` },
+                      { id: 'exchange', label: `Exchange (${exchangesTotal})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-pill-key={tab.id}
+                      data-testid={`scrapers-kind-${tab.id.toLowerCase()}`}
+                      onClick={() => setSourceKindFilter(tab.id)}
+                      className={`relative z-10 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        sourceKindFilter === tab.id
+                          ? 'text-brand-300'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </SlidingPillTrack>
+              </div>
+
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFilteredSourcesEnabled(true)}
+                    disabled={allFilteredEnabled}
+                    data-testid="scrapers-select-all"
+                    title="Attiva tutte le fonti visibili nell'elenco"
+                    className="flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-2.5 text-[11px] font-bold text-emerald-200 transition hover:border-emerald-400/65 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5 shrink-0" />
+                    <span>Seleziona tutti</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilteredSourcesEnabled(false)}
+                    disabled={noneFilteredEnabled}
+                    data-testid="scrapers-deselect-all"
+                    title="Disattiva tutte le fonti visibili nell'elenco"
+                    className="flex h-9 items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 text-[11px] font-bold text-rose-200 transition hover:border-rose-400/65 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Ban className="h-3.5 w-3.5 shrink-0" />
+                    <span>Deseleziona tutti</span>
+                  </button>
+                </div>
+
+                <div className="relative w-full sm:w-72">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={sourceSearch}
+                    onChange={(e) => setSourceSearch(e.target.value)}
+                    placeholder="Cerca bookmaker o exchange..."
+                    data-testid="scrapers-bookmaker-search"
+                    className="h-9 w-full rounded-xl border border-slate-800 bg-slate-950/90 pl-8 pr-8 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                  />
+                  {sourceSearch && (
+                    <button
+                      type="button"
+                      aria-label="Azzera ricerca bookmaker"
+                      data-testid="scrapers-bookmaker-search-clear"
+                      onClick={() => setSourceSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Sources Health Cards Grid */}
+            {filteredSources.length === 0 ? (
+              <div className="glass-card flex flex-col items-center justify-center gap-2 rounded-2xl p-8 text-center">
+                <Search className="h-6 w-6 text-slate-500" />
+                <div className="text-xs font-semibold text-slate-300">
+                  Nessun bookmaker o fonte trovato
+                  {sourceSearch.trim() ? ` per "${sourceSearch.trim()}"` : ''}.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSourceSearch('');
+                    setSourceKindFilter('ALL');
+                  }}
+                  className="mt-1 rounded-lg border border-brand-400/40 bg-brand-500/15 px-3 py-1.5 text-[11px] font-bold text-brand-200 transition hover:bg-brand-500/25"
+                >
+                  Mostra tutte le fonti
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 pt-1 md:grid-cols-2 xl:grid-cols-3">
+                {filteredSources.map((src, idx) => {
+                  const meta = sourceMetaMap.get(src.id);
+                  if (!meta) return null;
+                  const isEnabled = settings.enabledSources[src.id] ?? meta.enabled;
+
+                  return (
+                    <motion.div
+                      key={src.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: Math.min(idx * 0.02, 0.2) }}
+                      className={`glass-card spotlight-card relative overflow-hidden rounded-2xl p-4 transition ${
+                        isEnabled ? 'border-slate-800/90' : 'opacity-60 border-slate-900'
+                      }`}
+                    >
+                      {src.state === 'scraping' && (
+                        <div
+                          aria-hidden="true"
+                          className="scraping-card-sheen pointer-events-none absolute inset-0 z-0"
+                        />
+                      )}
+                      {/* Brand top color accent */}
+                      <div
+                        className="absolute inset-x-0 top-0 h-[2px]"
+                        style={{ backgroundColor: isEnabled ? src.color : '#334155' }}
+                      />
+
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <BookmakerIcon sourceId={src.id} size={40} className="rounded-xl" />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-white">{src.name}</span>
+                              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-300">
+                                {src.kind === 'exchange' ? 'EXCHANGE' : meta.region}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-slate-400 line-clamp-1">
+                              {meta.description}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Enable/Disable Toggle */}
+                        <button
+                          onClick={() => toggleSource(src.id)}
+                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                            isEnabled ? 'bg-brand-400' : 'bg-slate-700'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 h-4 w-4 rounded-full bg-slate-950 transition-transform ${
+                              isEnabled ? 'left-[18px]' : 'left-0.5'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl bg-slate-950/70 p-2.5 text-center">
+                        <div>
+                          <div className="text-[10px] text-slate-500">Eventi</div>
+                          <div className="font-mono text-xs font-bold text-white">
+                            {src.eventsCount}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Mercati</div>
+                          <div className="font-mono text-xs font-bold text-brand-300">
+                            {src.marketsCount}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500">Latenza</div>
+                          <div className="font-mono text-xs font-bold text-emerald-300">
+                            {src.latencyMs > 0 ? `${src.latencyMs}ms` : '--'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between text-[11px]">
+                        <span className="flex items-center gap-1.5">
+                          {src.state === 'ok' && (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                              <span className="text-emerald-300 font-medium">Connesso</span>
+                              {src.lastCacheAgeSec !== undefined && src.lastCacheAgeSec >= 60 && (
+                                <span
+                                  title={`Feed pubblico con cache CDN upstream di circa ${Math.round(
+                                    src.lastCacheAgeSec / 60
+                                  )} minuti`}
+                                  className="rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200"
+                                >
+                                  Cache ~{Math.round(src.lastCacheAgeSec / 60)}m
+                                </span>
+                              )}
+                            </>
+                          )}
+                          {src.state === 'scraping' && (
+                            <>
+                              <Activity className="h-3.5 w-3.5 animate-pulse text-brand-400" />
+                              <span className="text-brand-300 font-medium">
+                                Scraping in corso...
+                              </span>
+                            </>
+                          )}
+                          {src.state === 'error' && (
+                            <>
+                              <XCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                              <span
+                                className="truncate max-w-[205px] text-amber-300"
+                                title={src.lastError ?? ''}
+                              >
+                                {src.lastError}
+                              </span>
+                            </>
+                          )}
+                          {(src.state === 'idle' || src.state === 'disabled') && (
+                            <span className="text-slate-500">
+                              {src.state === 'disabled' ? 'Disattivato' : 'In attesa'}
+                            </span>
+                          )}
+                        </span>
+
+                        <span className="font-mono text-[10px] text-slate-500">
+                          OK:{src.successCount} / ERR:{src.errorCount}
+                        </span>
+                      </div>
+
+                      {/* Optional API key input for The Odds API */}
+                      {src.id === 'the_odds_api' && (
+                        <div className="mt-3 flex items-center gap-1.5 border-t border-slate-800/80 pt-2.5">
+                          <KeyRound className="h-3.5 w-3.5 shrink-0 text-accent-400" />
+                          <input
+                            type="password"
+                            value={apiKeyDraft}
+                            onChange={(e) => setApiKeyDraft(e.target.value)}
+                            placeholder="API Key opzionale (the-odds-api.com)"
+                            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] text-white focus:border-accent-400 focus:outline-none"
+                          />
+                          <button
+                            onClick={() => onUpdateSettings({ theOddsApiKey: apiKeyDraft })}
+                            className="rounded-lg bg-accent-500/20 px-2.5 py-1 text-[10px] font-bold text-accent-200 hover:bg-accent-500/35"
+                          >
+                            Salva
+                          </button>
+                        </div>
+                      )}
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // MAIN PAGE: TELEMETRY OVERVIEW, SETTINGS, SOURCES LAUNCHER & CONSOLE LOG
+  // =========================================================================
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto pr-1">
+    <div className="view-enter flex h-full flex-col gap-3.5 overflow-y-auto pr-1 pb-2">
       {/* Top Engine Control Bar */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
+      <div className="glass-panel shrink-0 flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
         <div className="flex items-center gap-3">
           <RadarScannerIcon
             active={Boolean(snapshot.stats.isRunning || autoScrapeActive)}
@@ -166,7 +517,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
-              Scraping live su Exchange (Betfair.it, Betflag EX, Smarkets) e Bookmaker ADM italiani (Sisal, SNAI, Betflag, Eurobet, GoldBet, Lottomatica, Planetwin365, bet365, Betsson, DomusBet, DAZN Bet, WilliamHill, Gioco Digitale, PokerStars, NetBet, Stanleybet, 888sport, LeoVegas, Betfair SB) + EU.
+              Scraping live su Exchange e Bookmaker ADM italiani + EU con telemetria e controllo stato fonti.
             </p>
           </div>
         </div>
@@ -218,8 +569,12 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
       </div>
 
       {/* Live Telemetry Overview KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <SpotlightCard className="rounded-2xl p-3.5">
+      <div className="grid shrink-0 grid-cols-2 gap-3 pt-1 lg:grid-cols-4">
+        <SpotlightCard
+          interactive
+          onClick={() => setActivePage('sources')}
+          className="rounded-2xl p-3.5"
+        >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Fonti Connesse</span>
             <LiveTelemetryWave
@@ -334,7 +689,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
       </div>
 
       {/* Global Settings Row */}
-      <div className="glass-card grid grid-cols-1 items-start gap-3.5 rounded-2xl p-4 md:grid-cols-5">
+      <div className="glass-card shrink-0 grid grid-cols-1 items-start gap-3.5 rounded-2xl p-4 md:grid-cols-5">
         <div className="flex flex-col">
           <label className="flex h-4 items-center gap-1.5 text-[11px] font-semibold text-slate-300">
             <Settings2 className="h-3.5 w-3.5 shrink-0 text-brand-400" />
@@ -443,344 +798,222 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
             </span>
             <span
               className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                settings.includeLiveEvents ? 'bg-brand-400 shadow-[0_0_8px_rgb(var(--brand-400))]' : 'bg-slate-600'
+                settings.includeLiveEvents
+                  ? 'bg-brand-400 shadow-[0_0_8px_rgb(var(--brand-400))]'
+                  : 'bg-slate-600'
               }`}
             />
           </button>
         </div>
       </div>
 
-      {/* Bookmakers & Sources Search / Filter Bar */}
-      <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-white">Elenco Bookmaker & Fonti</span>
-            <span className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
-              {filteredSources.length} / {snapshot.sources.length}
-            </span>
+      {/* Bookmakers & Fonti Sub-Page Launcher Banner */}
+      <SpotlightCard className="shrink-0 rounded-2xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-400/35 bg-brand-500/15 text-brand-300">
+              <Layers className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-sm font-bold text-white">
+                  Bookmaker & Fonti Live
+                </h2>
+                <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                  {telemetryStats.okCount} / {telemetryStats.enabledCount} connesse
+                </span>
+                {telemetryStats.errorCount > 0 && (
+                  <span className="rounded-lg border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                    {telemetryStats.errorCount} in errore
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Attiva, disattiva e monitora latenza e mercati dei {bookmakersTotal} bookmaker e{' '}
+                {exchangesTotal} exchange configurati.
+              </p>
+            </div>
           </div>
 
-          <SlidingPillTrack
-            activeKey={sourceKindFilter}
-            pillClassName="rounded-lg bg-slate-800 shadow-inner"
-            className="flex items-center rounded-xl border border-slate-800 bg-slate-950/75 p-0.5"
-          >
-            {(
-              [
-                { id: 'ALL', label: `Tutti (${snapshot.sources.length})` },
-                { id: 'bookmaker', label: `Bookmaker (${bookmakersTotal})` },
-                { id: 'exchange', label: `Exchange (${exchangesTotal})` },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                data-pill-key={tab.id}
-                data-testid={`scrapers-kind-${tab.id.toLowerCase()}`}
-                onClick={() => setSourceKindFilter(tab.id)}
-                className={`relative z-10 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  sourceKindFilter === tab.id
-                    ? 'text-brand-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </SlidingPillTrack>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Compact enabled source logos preview */}
+            {telemetryStats.previewSources.length > 0 && (
+              <div className="hidden items-center -space-x-1.5 sm:flex">
+                {telemetryStats.previewSources.map((src) => (
+                  <div
+                    key={src.id}
+                    title={src.name}
+                    className="rounded-lg ring-2 ring-[var(--bg-modal-solid)]"
+                  >
+                    <BookmakerIcon sourceId={src.id} size={24} className="rounded-lg" />
+                  </div>
+                ))}
+                {telemetryStats.enabledCount > telemetryStats.previewSources.length && (
+                  <span className="inline-flex h-6 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-1.5 font-mono text-[10px] font-bold text-slate-300 ring-2 ring-[var(--bg-modal-solid)]">
+                    +{telemetryStats.enabledCount - telemetryStats.previewSources.length}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="scrapers-open-sources-btn"
+              onClick={() => setActivePage('sources')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-brand-400/50 bg-gradient-to-r from-brand-500/25 to-brand-400/15 px-4 py-2 text-xs font-bold text-brand-100 shadow-[0_0_18px_-8px_rgb(var(--brand-400)/0.85)] transition-all hover:border-brand-300/80 hover:from-brand-500/35 hover:to-brand-400/25 hover:text-white active:scale-[0.98]"
+            >
+              <span>Gestisci Bookmaker & Fonti</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
+      </SpotlightCard>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setFilteredSourcesEnabled(true)}
-              disabled={allFilteredEnabled}
-              data-testid="scrapers-select-all"
-              title="Attiva tutte le fonti visibili nell'elenco"
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-2.5 text-[11px] font-bold text-emerald-200 transition hover:border-emerald-400/65 hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <CheckCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>Seleziona tutti</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilteredSourcesEnabled(false)}
-              disabled={noneFilteredEnabled}
-              data-testid="scrapers-deselect-all"
-              title="Disattiva tutte le fonti visibili nell'elenco"
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2.5 text-[11px] font-bold text-rose-200 transition hover:border-rose-400/65 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <Ban className="h-3.5 w-3.5 shrink-0" />
-              <span>Deseleziona tutti</span>
-            </button>
-          </div>
-
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-            <input
-              type="text"
-              value={sourceSearch}
-              onChange={(e) => setSourceSearch(e.target.value)}
-              placeholder="Cerca bookmaker o exchange..."
-              data-testid="scrapers-bookmaker-search"
-              className="h-9 w-full rounded-xl border border-slate-800 bg-slate-950/90 pl-8 pr-8 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
-            />
-            {sourceSearch && (
-              <button
-                type="button"
-                aria-label="Azzera ricerca bookmaker"
-                data-testid="scrapers-bookmaker-search-clear"
-                onClick={() => setSourceSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+      {/* Compact Click-to-Expand Live Terminal Scraping Log */}
+      <div className="glass-panel shrink-0 overflow-hidden rounded-2xl">
+        <div
+          role="button"
+          tabIndex={0}
+          data-testid="scrapers-console-toggle"
+          aria-expanded={consoleExpanded}
+          onClick={() => setConsoleExpanded((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setConsoleExpanded((prev) => !prev);
+            }
+          }}
+          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2.5 bg-slate-950/90 px-4 py-2.5 transition-colors hover:bg-slate-900/90"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 text-xs">
+            <Terminal className="h-4 w-4 shrink-0 text-brand-400" />
+            <span className="shrink-0 font-bold text-slate-200">Console Log Scraping Live</span>
+            <span className="h-2 w-1.5 shrink-0 animate-pulse bg-brand-300" aria-hidden="true" />
+            {!consoleExpanded && latestLog && (
+              <span className="hidden min-w-0 truncate font-mono text-[11px] text-slate-400 md:inline">
+                <span className="text-slate-600">
+                  {new Date(latestLog.timestamp).toLocaleTimeString('it-IT')}
+                </span>{' '}
+                <span
+                  className={
+                    latestLog.level === 'success'
+                      ? 'text-emerald-400'
+                      : latestLog.level === 'error'
+                      ? 'text-rose-400'
+                      : latestLog.level === 'warn'
+                      ? 'text-amber-400'
+                      : 'text-brand-300'
+                  }
+                >
+                  [{latestLog.source}]
+                </span>{' '}
+                {latestLog.message}
+              </span>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* Sources Health Cards Grid */}
-      {filteredSources.length === 0 ? (
-        <div className="glass-card flex flex-col items-center justify-center gap-2 rounded-2xl p-8 text-center">
-          <Search className="h-6 w-6 text-slate-500" />
-          <div className="text-xs font-semibold text-slate-300">
-            Nessun bookmaker o fonte trovato{sourceSearch.trim() ? ` per "${sourceSearch.trim()}"` : ''}.
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setSourceSearch('');
-              setSourceKindFilter('ALL');
+          <div
+            className="flex shrink-0 items-center gap-2.5"
+            onClick={(e) => {
+              if (consoleExpanded) e.stopPropagation();
             }}
-            className="mt-1 rounded-lg border border-brand-400/40 bg-brand-500/15 px-3 py-1.5 text-[11px] font-bold text-brand-200 transition hover:bg-brand-500/25"
           >
-            Mostra tutte le fonti
-          </button>
-        </div>
-      ) : (
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {filteredSources.map((src, idx) => {
-          const meta = sourceMetaMap.get(src.id);
-          if (!meta) return null;
-          const isEnabled = settings.enabledSources[src.id] ?? meta.enabled;
-
-          return (
-            <motion.div
-              key={src.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(idx * 0.02, 0.2) }}
-              className={`glass-card spotlight-card relative overflow-hidden rounded-2xl p-4 transition ${
-                isEnabled ? 'border-slate-800/90' : 'opacity-60 border-slate-900'
-              }`}
-            >
-              {src.state === 'scraping' && (
-                <div
-                  aria-hidden="true"
-                  className="scraping-card-sheen pointer-events-none absolute inset-0 z-0"
-                />
-              )}
-              {/* Brand top color accent */}
-              <div
-                className="absolute inset-x-0 top-0 h-[2px]"
-                style={{ backgroundColor: isEnabled ? src.color : '#334155' }}
-              />
-
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <BookmakerIcon sourceId={src.id} size={40} className="rounded-xl" />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white">{src.name}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-300">
-                        {src.kind === 'exchange' ? 'EXCHANGE' : meta.region}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-400 line-clamp-1">
-                      {meta.description}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Enable/Disable Toggle */}
-                <button
-                  onClick={() => toggleSource(src.id)}
-                  className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-                    isEnabled ? 'bg-brand-400' : 'bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-slate-950 transition-transform ${
-                      isEnabled ? 'left-[18px]' : 'left-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl bg-slate-950/70 p-2.5 text-center">
-                <div>
-                  <div className="text-[10px] text-slate-500">Eventi</div>
-                  <div className="font-mono text-xs font-bold text-white">{src.eventsCount}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">Mercati</div>
-                  <div className="font-mono text-xs font-bold text-brand-300">
-                    {src.marketsCount}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">Latenza</div>
-                  <div className="font-mono text-xs font-bold text-emerald-300">
-                    {src.latencyMs > 0 ? `${src.latencyMs}ms` : '--'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5">
-                  {src.state === 'ok' && (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                      <span className="text-emerald-300 font-medium">Connesso</span>
-                      {src.lastCacheAgeSec !== undefined && src.lastCacheAgeSec >= 60 && (
-                        <span
-                          title={`Feed pubblico con cache CDN upstream di circa ${Math.round(
-                            src.lastCacheAgeSec / 60
-                          )} minuti`}
-                          className="rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200"
-                        >
-                          Cache ~{Math.round(src.lastCacheAgeSec / 60)}m
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {src.state === 'scraping' && (
-                    <>
-                      <Activity className="h-3.5 w-3.5 animate-pulse text-brand-400" />
-                      <span className="text-brand-300 font-medium">Scraping in corso...</span>
-                    </>
-                  )}
-                  {src.state === 'error' && (
-                    <>
-                      <XCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                      <span
-                        className="truncate max-w-[205px] text-amber-300"
-                        title={src.lastError ?? ''}
-                      >
-                        {src.lastError}
-                      </span>
-                    </>
-                  )}
-                  {(src.state === 'idle' || src.state === 'disabled') && (
-                    <span className="text-slate-500">
-                      {src.state === 'disabled' ? 'Disattivato' : 'In attesa'}
-                    </span>
-                  )}
-                </span>
-
-                <span className="font-mono text-[10px] text-slate-500">
-                  OK:{src.successCount} / ERR:{src.errorCount}
-                </span>
-              </div>
-
-              {/* Optional API key input for The Odds API */}
-              {src.id === 'the_odds_api' && (
-                <div className="mt-3 flex items-center gap-1.5 border-t border-slate-800/80 pt-2.5">
-                  <KeyRound className="h-3.5 w-3.5 shrink-0 text-accent-400" />
-                  <input
-                    type="password"
-                    value={apiKeyDraft}
-                    onChange={(e) => setApiKeyDraft(e.target.value)}
-                    placeholder="API Key opzionale (the-odds-api.com)"
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] text-white focus:border-accent-400 focus:outline-none"
-                  />
+            {consoleExpanded && (
+              <SlidingPillTrack
+                activeKey={logFilter}
+                pillClassName="rounded-md bg-slate-800"
+                className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5"
+              >
+                {(
+                  [
+                    { id: 'all', label: 'Tutti' },
+                    { id: 'success', label: 'OK' },
+                    { id: 'issues', label: 'Avvisi / Errori' },
+                  ] as const
+                ).map((lf) => (
                   <button
-                    onClick={() => onUpdateSettings({ theOddsApiKey: apiKeyDraft })}
-                    className="rounded-lg bg-accent-500/20 px-2.5 py-1 text-[10px] font-bold text-accent-200 hover:bg-accent-500/35"
+                    key={lf.id}
+                    type="button"
+                    data-pill-key={lf.id}
+                    onClick={() => setLogFilter(lf.id)}
+                    className={`relative z-10 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                      logFilter === lf.id ? 'text-brand-200' : 'text-slate-400 hover:text-white'
+                    }`}
                   >
-                    Salva
+                    {lf.label}
                   </button>
-                </div>
-              )}
-            </motion.div>
-          );
-        })}
-      </div>
-      )}
+                ))}
+              </SlidingPillTrack>
+            )}
 
-      {/* Live Terminal Scraping Log */}
-      <div className="glass-panel flex min-h-[210px] flex-col rounded-2xl overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/90 px-4 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
-            <Terminal className="h-4 w-4 text-brand-400" />
-            <span>Console Log Scraping Live</span>
-            <span className="h-2 w-1.5 animate-pulse bg-brand-300" aria-hidden="true" />
-          </div>
-          <div className="flex items-center gap-2.5">
-            <SlidingPillTrack
-              activeKey={logFilter}
-              pillClassName="rounded-md bg-slate-800"
-              className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5"
-            >
-              {(
-                [
-                  { id: 'all', label: 'Tutti' },
-                  { id: 'success', label: 'OK' },
-                  { id: 'issues', label: 'Avvisi / Errori' },
-                ] as const
-              ).map((lf) => (
-                <button
-                  key={lf.id}
-                  type="button"
-                  data-pill-key={lf.id}
-                  onClick={() => setLogFilter(lf.id)}
-                  className={`relative z-10 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
-                    logFilter === lf.id ? 'text-brand-200' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {lf.label}
-                </button>
-              ))}
-            </SlidingPillTrack>
+            {!consoleExpanded && issuesCount > 0 && (
+              <span className="rounded-md border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                {issuesCount} avvisi
+              </span>
+            )}
+
             <span className="font-mono text-[10px] text-slate-500">
-              {filteredLogs.length} / {snapshot.logs.length} eventi
+              {consoleExpanded
+                ? `${filteredLogs.length} / ${snapshot.logs.length} eventi`
+                : `${snapshot.logs.length} eventi`}
+            </span>
+
+            <span className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+              <span>{consoleExpanded ? 'Riduci' : 'Dettagli'}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                  consoleExpanded ? 'rotate-180 text-brand-300' : ''
+                }`}
+              />
             </span>
           </div>
         </div>
 
-        <div className="max-h-56 overflow-y-auto bg-black/45 p-3 font-mono text-[11px] space-y-1">
-          {filteredLogs.length === 0 ? (
-            <div className="text-slate-600">
-              {snapshot.logs.length === 0
-                ? 'In attesa di eventi dallo scraper...'
-                : 'Nessun evento registrato per questo filtro.'}
-            </div>
-          ) : (
-            filteredLogs.map((log) => (
-              <div key={log.id} className="flex items-start gap-2.5 leading-relaxed">
-                <span className="shrink-0 text-slate-600">
-                  {new Date(log.timestamp).toLocaleTimeString('it-IT')}
-                </span>
-                <span
-                  className={`w-28 shrink-0 font-bold ${
-                    log.level === 'success'
-                      ? 'text-emerald-400'
-                      : log.level === 'error'
-                      ? 'text-rose-400'
-                      : log.level === 'warn'
-                      ? 'text-amber-400'
-                      : 'text-brand-400'
-                  }`}
-                >
-                  [{log.source}]
-                </span>
-                <span className="text-slate-300">{log.message}</span>
+        <AnimatePresence initial={false}>
+          {consoleExpanded && (
+            <motion.div
+              key="scrapers-console-body"
+              data-testid="scrapers-console-body"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden border-t border-slate-800/80"
+            >
+              <div className="max-h-72 overflow-y-auto bg-black/45 p-3 font-mono text-[11px] space-y-1">
+                {filteredLogs.length === 0 ? (
+                  <div className="text-slate-600">
+                    {snapshot.logs.length === 0
+                      ? 'In attesa di eventi dallo scraper...'
+                      : 'Nessun evento registrato per questo filtro.'}
+                  </div>
+                ) : (
+                  filteredLogs.map((log) => (
+                    <div key={log.id} className="flex items-start gap-2.5 leading-relaxed">
+                      <span className="shrink-0 text-slate-600">
+                        {new Date(log.timestamp).toLocaleTimeString('it-IT')}
+                      </span>
+                      <span
+                        className={`w-28 shrink-0 font-bold ${
+                          log.level === 'success'
+                            ? 'text-emerald-400'
+                            : log.level === 'error'
+                            ? 'text-rose-400'
+                            : log.level === 'warn'
+                            ? 'text-amber-400'
+                            : 'text-brand-400'
+                        }`}
+                      >
+                        [{log.source}]
+                      </span>
+                      <span className="text-slate-300">{log.message}</span>
+                    </div>
+                  ))
+                )}
               </div>
-            ))
+            </motion.div>
           )}
-        </div>
+        </AnimatePresence>
       </div>
     </div>
   );

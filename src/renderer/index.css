@@ -387,21 +387,22 @@
   animation: toastProgress 4.2s linear forwards;
 }
 
-/* Sequential multiodds timeline pulse */
+/* Sequential multiodds timeline pulse (top-to-bottom: Step 1 -> last Step) */
 @keyframes stepPulseFlow {
   0% {
-    background-position: 0% 0%;
+    background-position: 0% 200%;
   }
   100% {
-    background-position: 0% 200%;
+    background-position: 0% 0%;
   }
 }
 
 .timeline-flow-rail {
   background: linear-gradient(
     180deg,
-    rgb(var(--brand-400) / 0.75) 0%,
-    rgb(var(--accent-400) / 0.85) 50%,
+    rgb(var(--brand-400) / 0.25) 0%,
+    rgb(var(--brand-400) / 0.75) 35%,
+    rgb(var(--accent-400) / 0.9) 60%,
     rgb(var(--brand-400) / 0.25) 100%
   );
   background-size: 100% 200%;

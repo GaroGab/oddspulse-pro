@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Scale,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -28,10 +29,10 @@ import type {
   ScrapeSnapshot,
   TrackedBet,
 } from '../../shared/types';
-import { formatEuro, formatOdds, formatPct } from '../utils/format';
+import { formatEuro, formatOdds, formatPct, ratingTone } from '../utils/format';
 import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
-import { PayoffEquilibriumBar, RadialRatingGauge } from './MotionPrimitives';
+import { PayoffEquilibriumBar } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -130,69 +131,115 @@ const BalanceBiasCard: React.FC<BalanceBiasCardProps> = ({
   rightLabel,
   rightProfit,
   testIdPrefix = 'balance',
-}) => (
-  <div className="glass-panel rounded-2xl p-3.5">
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <div>
-        <div className="text-xs font-bold text-white">
+}) => {
+  const [open, setOpen] = useState(false);
+  const statusLabel =
+    balanceBias === 0
+      ? 'Bilanciato (0%)'
+      : balanceBias < 0
+      ? `Underlay ${Math.round(Math.abs(balanceBias) * 100)}%`
+      : `Overlay ${Math.round(balanceBias * 100)}%`;
+
+  return (
+    <div>
+      <button
+        type="button"
+        data-testid={`${testIdPrefix}-toggle`}
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="glass-panel flex w-full items-center justify-between gap-2 rounded-2xl p-3.5 text-left transition hover:border-brand-400/40"
+      >
+        <span className="flex items-center gap-1.5 text-xs font-bold text-white">
+          <SlidersHorizontal className="h-3.5 w-3.5 text-brand-300" />
           Bilanciamento (Underlay / Overlay)
-        </div>
-        <div className="text-[10px] text-slate-400">{subtitle}</div>
-      </div>
-      <div className="flex shrink-0 gap-1">
-        {BALANCE_PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            data-testid={`${testIdPrefix}-preset-${preset.label.toLowerCase()}`}
-            onClick={() => onChange(preset.val)}
-            className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition active:scale-95 ${
-              Math.abs(balanceBias - preset.val) < 0.05
-                ? 'border-brand-400/50 bg-brand-400/20 text-brand-200'
-                : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+        </span>
+        <span className="flex items-center gap-2">
+          <span
+            className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+              balanceBias === 0
+                ? 'border-slate-700/80 bg-slate-900/90 text-slate-300'
+                : 'border-brand-400/45 bg-brand-500/15 text-brand-200'
             }`}
           >
-            {preset.label}
-          </button>
-        ))}
-      </div>
-    </div>
+            {statusLabel}
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+              open ? 'rotate-180 text-brand-300' : ''
+            }`}
+          />
+        </span>
+      </button>
 
-    <input
-      type="range"
-      min={-1}
-      max={1}
-      step={0.05}
-      value={balanceBias}
-      data-testid={`${testIdPrefix}-slider`}
-      onChange={(e) => onChange(parseFloat(e.target.value))}
-      className="pulse-slider mt-1 w-full"
-    />
-    <div className="mt-1.5 flex justify-between text-[10px] text-slate-500">
-      <span>{underlayHint}</span>
-      <span className="font-mono text-brand-300">
-        {balanceBias === 0
-          ? 'Bilanciato (0%)'
-          : balanceBias < 0
-          ? `Underlay ${Math.round(Math.abs(balanceBias) * 100)}%`
-          : `Overlay ${Math.round(balanceBias * 100)}%`}
-      </span>
-      <span>{overlayHint}</span>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key={`${testIdPrefix}-content`}
+            data-testid={`${testIdPrefix}-content`}
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="pt-2.5">
+              <div className="glass-panel rounded-2xl p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="text-[11px] text-slate-400">{subtitle}</div>
+                  <div className="flex shrink-0 gap-1">
+                    {BALANCE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        data-testid={`${testIdPrefix}-preset-${preset.label.toLowerCase()}`}
+                        onClick={() => onChange(preset.val)}
+                        className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold transition active:scale-95 ${
+                          Math.abs(balanceBias - preset.val) < 0.05
+                            ? 'border-brand-400/50 bg-brand-400/20 text-brand-200'
+                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.05}
+                  value={balanceBias}
+                  data-testid={`${testIdPrefix}-slider`}
+                  onChange={(e) => onChange(parseFloat(e.target.value))}
+                  className="pulse-slider mt-1 w-full"
+                />
+                <div className="mt-1.5 flex justify-between text-[10px] text-slate-500">
+                  <span>{underlayHint}</span>
+                  <span className="font-mono text-brand-300">{statusLabel}</span>
+                  <span>{overlayHint}</span>
+                </div>
+                {leftLabel !== undefined &&
+                  rightLabel !== undefined &&
+                  leftProfit !== undefined &&
+                  rightProfit !== undefined && (
+                    <PayoffEquilibriumBar
+                      className="mt-2.5"
+                      leftLabel={leftLabel}
+                      leftProfit={leftProfit}
+                      rightLabel={rightLabel}
+                      rightProfit={rightProfit}
+                    />
+                  )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
-    {leftLabel !== undefined &&
-      rightLabel !== undefined &&
-      leftProfit !== undefined &&
-      rightProfit !== undefined && (
-        <PayoffEquilibriumBar
-          className="mt-2.5"
-          leftLabel={leftLabel}
-          leftProfit={leftProfit}
-          rightLabel={rightLabel}
-          rightProfit={rightProfit}
-        />
-      )}
-  </div>
-);
+  );
+};
 
 interface StrategyComparisonAccordionProps {
   open: boolean;
@@ -727,7 +774,8 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
     };
 
     return (
-      <div className="flex h-full flex-col gap-3 overflow-y-auto pr-1">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-2 pr-1">
         {/* Top Header Card + Mode Selector */}
         <div className="glass-panel rounded-2xl p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1246,31 +1294,22 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <RadialRatingGauge
-                    value={calc.rating}
-                    mode={mode}
-                    size={56}
-                    strokeWidth={5}
-                    label="RATING"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopyLay}
-                    className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
-                      copiedLay
-                        ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                        : 'border-brand-400/45 bg-brand-400/20 text-brand-100 hover:bg-brand-400/30'
-                    }`}
-                  >
-                    {copiedLay ? (
-                      <Check className="h-4 w-4 animate-pop-check text-emerald-300" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                    {copiedLay ? 'Copiato!' : 'Copia Bancata'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyLay}
+                  className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+                    copiedLay
+                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                      : 'border-brand-400/45 bg-brand-400/20 text-brand-100 hover:bg-brand-400/30'
+                  }`}
+                >
+                  {copiedLay ? (
+                    <Check className="h-4 w-4 animate-pop-check text-emerald-300" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                  {copiedLay ? 'Copiato!' : 'Copia Bancata'}
+                </button>
               </div>
 
               {/* Quick 2-Step Execution Summary */}
@@ -1334,15 +1373,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                     value={calc.rating}
                     durationMs={200}
                     formatter={(v) => formatPct(v)}
-                    className={`mt-0.5 block font-mono text-base font-extrabold ${
-                      calc.rating >= 100
-                        ? 'text-brand-300'
-                        : calc.rating >= 95 ||
-                          (mode === 'snr' && calc.rating >= 70) ||
-                          (mode === 'rollover' && calc.rating >= 60)
-                        ? 'text-emerald-400'
-                        : 'text-amber-300'
-                    }`}
+                    className={`mt-0.5 block font-mono text-base font-extrabold ${ratingTone(
+                      calc.rating,
+                      mode
+                    )}`}
                   />
                 </div>
 
@@ -1599,41 +1633,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                 onSelectBias={setBalanceBias}
               />
             </StrategyComparisonAccordion>
-
-            {/* Action Buttons */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                data-testid="standalone-save-tracker"
-                onClick={handleSave}
-                disabled={stake <= 0 || backOdds <= 1 || layOdds <= 1}
-                className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition disabled:opacity-50 ${
-                  savedFeedback
-                    ? 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
-                    : 'bg-gradient-to-r from-brand-300 to-accent-400 text-slate-950 shadow-glow hover:brightness-110 active:scale-[0.99]'
-                }`}
-              >
-                {savedFeedback ? (
-                  <Check className="h-4 w-4" />
-                ) : (
-                  <BookmarkPlus className="h-4 w-4" />
-                )}
-                {savedFeedback ? 'Salvato nel Tracker!' : 'Salva nel Tracker Profitti'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopySummary}
-                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900/90 px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:border-brand-400/45 hover:text-white active:scale-[0.99]"
-              >
-                {copiedSummary ? (
-                  <ClipboardCheck className="h-4 w-4 text-emerald-300" />
-                ) : (
-                  <Copy className="h-4 w-4 text-brand-300" />
-                )}
-                {copiedSummary ? 'Riepilogo Copiato!' : 'Copia Riepilogo Completo'}
-              </button>
-            </div>
           </div>
         </div>
         ) : (
@@ -2050,7 +2049,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                     Importi da Puntare (Copertura Punta-Punta)
                   </span>
                   {ppCalc.rating >= 100 && mode === 'normal' && (
-                    <span className="surebet-badge rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold text-brand-100">
+                    <span className="surebet-badge rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold text-emerald-300">
                       SUREBET
                     </span>
                   )}
@@ -2072,13 +2071,6 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                       </span>
                     )}
                 </div>
-                <RadialRatingGauge
-                  value={ppCalc.rating}
-                  mode={mode}
-                  size={48}
-                  strokeWidth={4.5}
-                  label="RATING"
-                />
               </div>
 
               {/* Individual Legs List */}
@@ -2181,15 +2173,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                     value={ppCalc.rating}
                     durationMs={200}
                     formatter={(v) => formatPct(v)}
-                    className={`mt-0.5 block font-mono text-base font-extrabold ${
-                      ppCalc.rating >= 100
-                        ? 'text-brand-300'
-                        : ppCalc.rating >= 95 ||
-                          (mode === 'snr' && ppCalc.rating >= 70) ||
-                          (mode === 'rollover' && ppCalc.rating >= 60)
-                        ? 'text-emerald-400'
-                        : 'text-amber-300'
-                    }`}
+                    className={`mt-0.5 block font-mono text-base font-extrabold ${ratingTone(
+                      ppCalc.rating,
+                      mode
+                    )}`}
                   />
                 </div>
 
@@ -2322,44 +2309,55 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                 onSelectBias={setBalanceBias}
               />
             </StrategyComparisonAccordion>
-
-            {/* Action Buttons */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                data-testid="standalone-save-tracker"
-                onClick={handleSave}
-                disabled={stake <= 0 || activePpOdds.some((o) => o <= 1)}
-                className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition disabled:opacity-50 ${
-                  savedFeedback
-                    ? 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
-                    : 'bg-gradient-to-r from-brand-300 to-accent-400 text-slate-950 shadow-glow hover:brightness-110 active:scale-[0.99]'
-                }`}
-              >
-                {savedFeedback ? (
-                  <Check className="h-4 w-4" />
-                ) : (
-                  <BookmarkPlus className="h-4 w-4" />
-                )}
-                {savedFeedback ? 'Salvato nel Tracker!' : 'Salva nel Tracker Profitti'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopySummary}
-                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900/90 px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:border-brand-400/45 hover:text-white active:scale-[0.99]"
-              >
-                {copiedSummary ? (
-                  <ClipboardCheck className="h-4 w-4 text-emerald-300" />
-                ) : (
-                  <Copy className="h-4 w-4 text-brand-300" />
-                )}
-                {copiedSummary ? 'Riepilogo Copiato!' : 'Copia Riepilogo Completo'}
-              </button>
-            </div>
           </div>
         </div>
         )}
+        </div>
+
+        {/* Sticky Bottom Action Bar (Always visible in both Punta-Banca and Punta-Punta) */}
+        <div
+          data-testid="standalone-sticky-actions"
+          className="shrink-0 pt-2.5 pr-1"
+        >
+          <div className="glass-panel grid grid-cols-1 gap-2.5 rounded-2xl border-brand-400/25 p-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              data-testid="standalone-save-tracker"
+              onClick={handleSave}
+              disabled={
+                calcType === 'punta-banca'
+                  ? stake <= 0 || backOdds <= 1 || layOdds <= 1
+                  : stake <= 0 || activePpOdds.some((o) => o <= 1)
+              }
+              className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition disabled:opacity-50 ${
+                savedFeedback
+                  ? 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
+                  : 'bg-gradient-to-r from-brand-300 to-accent-400 text-slate-950 shadow-glow hover:brightness-110 active:scale-[0.99]'
+              }`}
+            >
+              {savedFeedback ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <BookmarkPlus className="h-4 w-4" />
+              )}
+              {savedFeedback ? 'Salvato nel Tracker!' : 'Salva nel Tracker Profitti'}
+            </button>
+
+            <button
+              type="button"
+              data-testid="standalone-copy-summary"
+              onClick={handleCopySummary}
+              className="flex items-center justify-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900/90 px-4 py-2.5 text-xs font-bold text-slate-200 transition hover:border-brand-400/45 hover:text-white active:scale-[0.99]"
+            >
+              {copiedSummary ? (
+                <ClipboardCheck className="h-4 w-4 text-emerald-300" />
+              ) : (
+                <Copy className="h-4 w-4 text-brand-300" />
+              )}
+              {copiedSummary ? 'Riepilogo Copiato!' : 'Copia Riepilogo Completo'}
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

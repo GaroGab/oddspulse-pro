@@ -1119,7 +1119,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarCompact: false,
   showOddsmatcherKpis: true,
   tableDensity: 'comfortable',
-  drawerWidth: 520,
+  drawerWidth: 760,
   animationsEnabled: true,
   theme: 'gold',
 };

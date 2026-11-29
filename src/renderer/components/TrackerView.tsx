@@ -17,7 +17,7 @@ import { betModeLabelIt } from '../../shared/ratingWatch';
 import { formatEuro, formatOdds, formatPct } from '../utils/format';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CustomSelect } from './CustomSelect';
-import { RadialRatingGauge, SpotlightCard } from './MotionPrimitives';
+import { SpotlightCard } from './MotionPrimitives';
 import { SlidingPillTrack } from './SlidingPillTrack';
 
 interface TrackerViewProps {
@@ -109,7 +109,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto pr-1">
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 pt-1 lg:grid-cols-4">
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
           <SpotlightCard className="h-full rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
@@ -158,21 +158,16 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           transition={{ delay: 0.1 }}
         >
           <SpotlightCard className="h-full rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <TrendingUp className="h-3.5 w-3.5 text-accent-400" />
-                  <span>Rating Medio</span>
-                </div>
-                <AnimatedNumber
-                  value={stats.avgRating}
-                  flashOnChange
-                  formatter={(v) => formatPct(v)}
-                  className="mt-1.5 block font-display text-2xl font-extrabold text-white"
-                />
-              </div>
-              <RadialRatingGauge value={stats.avgRating} size={48} strokeWidth={3.5} />
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Rating Medio</span>
+              <TrendingUp className="h-4 w-4 text-accent-400" />
             </div>
+            <AnimatedNumber
+              value={stats.avgRating}
+              flashOnChange
+              formatter={(v) => formatPct(v)}
+              className="mt-1.5 block font-display text-2xl font-extrabold text-white"
+            />
           </SpotlightCard>
         </motion.div>
 

@@ -5,7 +5,6 @@ import type { RatingWatchTriggerEvent } from '../../shared/types';
 import { betModeLabelIt } from '../../shared/ratingWatch';
 import { formatEuro, formatOdds } from '../utils/format';
 import { BookmakerIcon } from './BookmakerIcon';
-import { RadialRatingGauge } from './MotionPrimitives';
 
 interface RatingAlertBannerProps {
   alerts: RatingWatchTriggerEvent[];
@@ -83,22 +82,14 @@ export const RatingAlertBanner: React.FC<RatingAlertBannerProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <RadialRatingGauge
-                    value={ev.match.rating}
-                    mode={ev.mode}
-                    size={48}
-                    strokeWidth={3.5}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onDismiss(ev.id)}
-                    aria-label="Chiudi avviso"
-                    className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onDismiss(ev.id)}
+                  aria-label="Chiudi avviso"
+                  className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
               {/* Match + Odds summary */}

@@ -59,7 +59,7 @@ import {
 } from '../utils/format';
 import { AnimatedNumber } from './AnimatedNumber';
 import { AutoScrapePausedState } from './AutoScrapePausedState';
-import { RadialRatingGauge, SpotlightCard } from './MotionPrimitives';
+import { SpotlightCard } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { BookmakerIcon } from './BookmakerIcon';
 import { ConnectionAlert } from './ConnectionAlert';
@@ -560,11 +560,11 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
       <div
         data-testid="oddsmatcher-kpi-wrapper"
         className={`grid transition-[grid-template-rows,opacity,margin-bottom] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          showKpis ? 'mb-4 grid-rows-[1fr] opacity-100' : 'mb-0 grid-rows-[0fr] opacity-0 pointer-events-none'
+          showKpis ? 'mb-3 grid-rows-[1fr] opacity-100' : 'mb-0 grid-rows-[0fr] opacity-0 pointer-events-none'
         }`}
       >
-        <div className="overflow-hidden">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="overflow-hidden -mx-0.5 px-0.5">
+          <div className="grid grid-cols-2 gap-3 pt-1 pb-1 lg:grid-cols-4">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -575,42 +575,34 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             onClick={() => bestRow && onSelectRow(bestRow.row)}
             className="h-full rounded-2xl p-3.5"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-300" />
-                  <span className="truncate text-[11px] font-medium text-slate-400">
-                    Miglior Rating ({mode.toUpperCase()})
-                  </span>
-                </div>
-                <div className="mt-1.5 flex items-baseline gap-2">
-                  <AnimatedNumber
-                    value={bestRow?.rating ?? 0}
-                    flashOnChange
-                    formatter={(v) => formatPct(v)}
-                    className="font-display text-2xl font-bold text-white"
-                  />
-                </div>
-                {bestRow ? (
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                    <span className="truncate font-medium text-brand-300">
-                      {bestRow.row.eventName}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                      @{formatOdds(bestRow.row.backOdds)}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="mt-0.5 text-[11px] text-slate-500">In attesa di quote live</div>
-                )}
+            <div className="flex items-center justify-between">
+              <span className="truncate text-[11px] font-medium text-slate-400">
+                Miglior Rating ({mode.toUpperCase()})
+              </span>
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-400/15 text-brand-300">
+                <Sparkles className="h-4 w-4" />
               </div>
-              <RadialRatingGauge
-                value={bestRow?.rating ?? 0}
-                mode={mode}
-                size={52}
-                strokeWidth={4.5}
-              />
             </div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <AnimatedNumber
+                value={bestRow?.rating ?? 0}
+                flashOnChange
+                formatter={(v) => formatPct(v)}
+                className="font-display text-2xl font-bold text-white"
+              />
+              {bestRow && (
+                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                  @{formatOdds(bestRow.row.backOdds)}
+                </span>
+              )}
+            </div>
+            {bestRow ? (
+              <div className="mt-0.5 truncate text-[11px] font-medium text-brand-300">
+                {bestRow.row.eventName}
+              </div>
+            ) : (
+              <div className="mt-0.5 text-[11px] text-slate-500">In attesa di quote live</div>
+            )}
           </SpotlightCard>
         </motion.div>
 
@@ -1498,10 +1490,6 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                   const liqRatio =
                     layStake > 0 ? Math.min(1, row.liquidity / (layStake * 2)) : 1;
                   const liqEnough = row.liquidity >= layStake;
-                  const ratingMeterPct =
-                    mode === 'snr'
-                      ? Math.max(12, Math.min(100, ((rating - 35) / 50) * 100))
-                      : Math.max(12, Math.min(100, ((rating - 85) / 17) * 100));
                   const freshnessTitle = `${row.bookmakerName}: ${bkAge.label}${
                     row.bookmakerCacheAgeSec && row.bookmakerCacheAgeSec >= 60
                       ? ` (cache feed ~${Math.round(row.bookmakerCacheAgeSec / 60)}m)`
@@ -1570,34 +1558,20 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       </td>
 
                       <td className={`whitespace-nowrap px-2.5 ${rowPad} text-right`}>
-                        <div className="inline-flex flex-col items-end">
-                          {row.isSurebet && mode === 'normal' ? (
-                            <span className="surebet-badge inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold text-brand-100">
-                              {formatPct(rating)}
-                            </span>
-                          ) : (
-                            <span
-                              className={`font-mono text-sm font-bold tabular-nums ${ratingTone(
-                                rating,
-                                mode
-                              )}`}
-                            >
-                              {formatPct(rating)}
-                            </span>
-                          )}
-                          <span className="mt-1 h-1 w-12 overflow-hidden rounded-full bg-slate-800/90">
-                            <span
-                              style={{ width: `${ratingMeterPct}%` }}
-                              className={`block h-full rounded-full ${
-                                rating >= 100
-                                  ? 'bg-gradient-to-r from-brand-300 to-emerald-400'
-                                  : rating >= 96 || (mode === 'snr' && rating >= 70)
-                                  ? 'bg-emerald-400'
-                                  : 'bg-amber-400/85'
-                              }`}
-                            />
+                        {row.isSurebet && mode === 'normal' ? (
+                          <span className="surebet-badge inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold text-emerald-300">
+                            {formatPct(rating)}
                           </span>
-                        </div>
+                        ) : (
+                          <span
+                            className={`font-mono text-sm font-bold tabular-nums ${ratingTone(
+                              rating,
+                              mode
+                            )}`}
+                          >
+                            {formatPct(rating)}
+                          </span>
+                        )}
                       </td>
 
                       <td

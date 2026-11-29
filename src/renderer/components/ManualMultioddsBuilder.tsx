@@ -76,7 +76,6 @@ import {
   toLocalDateKey,
   type DateRangeValue,
 } from './DateRangeCalendar';
-import { RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { QuickPresetsMenu, type QuickPresetItem } from './QuickPresetsMenu';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
@@ -607,13 +606,6 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
       rolloverWalletRule,
       minGapMinutes,
     ]);
-
-    const liquidityWarnings = useMemo(() => {
-      if (!plan) return [];
-      return plan.legs.filter(
-        (step) => step.row.liquidity > 0 && step.layStake > step.row.liquidity
-      );
-    }, [plan]);
 
     const uniqueExchanges = useMemo(() => {
       const names = new Set(selectedLegs.map((l) => l.exchangeName));
@@ -1375,14 +1367,24 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                             <div className="text-[10px] text-slate-500">{tm.relative}</div>
                           </td>
 
-                          <td className="max-w-[195px] px-2.5 py-2">
-                            <div className="truncate font-semibold text-white">{row.eventName}</div>
+                          <td className="max-w-[225px] px-2.5 py-2">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="truncate font-semibold text-white" title={row.eventName}>
+                                {row.eventName}
+                              </span>
+                              <span
+                                className="shrink-0 rounded bg-brand-500/15 px-1.5 py-px text-[10px] font-bold text-brand-200"
+                                title={row.selectionLabel}
+                              >
+                                {row.selectionLabel}
+                              </span>
+                            </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
-                              <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] font-bold uppercase text-slate-300">
+                              <span className="shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[9px] font-bold uppercase text-slate-300">
                                 {sportLabel(row.sport)}
                               </span>
-                              <span className="truncate font-medium text-brand-200">
-                                {row.selectionLabel}
+                              <span className="truncate text-slate-400" title={row.league}>
+                                {row.league}
                               </span>
                             </div>
                           </td>
@@ -1421,11 +1423,17 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                               return (
                                 <span
                                   className={`font-mono text-xs font-bold ${
-                                    rowRating >= 100
-                                      ? 'text-brand-300'
+                                    mode === 'snr'
+                                      ? rowRating >= 60
+                                        ? 'text-emerald-400'
+                                        : rowRating >= 40
+                                        ? 'text-amber-300'
+                                        : 'text-rose-400'
                                       : rowRating >= 95
                                       ? 'text-emerald-400'
-                                      : 'text-amber-300'
+                                      : rowRating >= 90
+                                      ? 'text-amber-300'
+                                      : 'text-rose-400'
                                   }`}
                                 >
                                   {formatPct(rowRating)}
@@ -1505,19 +1513,19 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
         <div className="flex min-h-0 flex-col overflow-hidden lg:col-span-5">
           <div className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
             {/* Slip Header */}
-            <div className="border-b border-slate-800/80 px-4 py-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 min-w-0">
+            <div className="border-b border-slate-800/80 px-3.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <h2 className="font-display text-sm font-bold text-white truncate">
                     La Tua Multipla
                   </h2>
-                  <span className="rounded-md border border-brand-400/40 bg-brand-400/15 px-2 py-0.5 font-mono text-[10px] font-extrabold text-brand-200">
+                  <span className="rounded-md border border-brand-400/40 bg-brand-400/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-brand-200">
                     {selectedLegs.length} / {MAX_MANUAL_LEGS}
                   </span>
                   {lockedBookmakerName && (
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
-                      <BookmakerIcon sourceId={lockedBookmakerId!} size={18} />
-                      <span className="truncate max-w-[90px]">{lockedBookmakerName}</span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">
+                      <BookmakerIcon sourceId={lockedBookmakerId!} size={16} />
+                      <span className="truncate max-w-[88px]">{lockedBookmakerName}</span>
                     </span>
                   )}
                 </div>
@@ -1539,7 +1547,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                       type="button"
                       data-testid="manual-clear-slip"
                       onClick={clearSlip}
-                      className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-500/15"
+                      className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-500/15"
                     >
                       <Trash2 className="h-3 w-3" />
                       Svuota
@@ -1549,7 +1557,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
               </div>
 
               {/* Segmented Multipla Capacity Progress Bar */}
-              <div className="mt-2 flex items-center gap-1" aria-hidden="true">
+              <div className="mt-1.5 flex items-center gap-1" aria-hidden="true">
                 {Array.from({ length: MAX_MANUAL_LEGS }).map((_, segIdx) => {
                   const filled = segIdx < selectedLegs.length;
                   return (
@@ -1569,15 +1577,15 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
             </div>
 
             {/* Slip Parameters Strip */}
-            <div className="grid grid-cols-2 gap-2 border-b border-slate-800/80 bg-slate-950/50 px-4 py-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 border-b border-slate-800/80 bg-slate-950/50 px-3.5 py-2 sm:grid-cols-4">
               <div>
-                <label className="text-[10px] uppercase tracking-wider text-slate-500">
+                <label className="text-[9px] uppercase tracking-wider text-slate-500">
                   Modalità
                 </label>
                   <CustomSelect<BetMode>
                     data-testid="manual-mode-select"
                     size="sm"
-                    className="mt-1"
+                    className="mt-0.5"
                     minMenuWidth={155}
                     value={mode}
                     onChange={setMode}
@@ -1592,7 +1600,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase tracking-wider text-slate-500">
+                  <label className="text-[9px] uppercase tracking-wider text-slate-500">
                     Puntata (€)
                   </label>
                   <NumericInput
@@ -1601,12 +1609,12 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                     value={stake}
                     onChange={setStake}
                     placeholder="50"
-                    className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-brand-200 focus:border-brand-400 focus:outline-none"
+                    className="mt-0.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-brand-200 focus:border-brand-400 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase tracking-wider text-slate-500">
+                  <label className="text-[9px] uppercase tracking-wider text-slate-500">
                     Bonus (%)
                   </label>
                   <NumericInput
@@ -1615,18 +1623,18 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                     value={bonusBoostPct}
                     onChange={setBonusBoostPct}
                     placeholder="0"
-                    className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-amber-300 focus:border-brand-400 focus:outline-none"
+                    className="mt-0.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-amber-300 focus:border-brand-400 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase tracking-wider text-slate-500">
+                  <label className="text-[9px] uppercase tracking-wider text-slate-500">
                     Gap Minimo
                   </label>
                   <CustomSelect<number>
                     data-testid="manual-gap-select"
                     size="sm"
-                    className="mt-1"
+                    className="mt-0.5"
                     minMenuWidth={205}
                     value={minGapMinutes}
                     onChange={setMinGapMinutes}
@@ -1644,7 +1652,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                 {mode === 'rf' && (
                   <>
                     <div className="col-span-1 sm:col-span-2">
-                      <label className="text-[10px] uppercase tracking-wider text-accent-300">
+                      <label className="text-[9px] uppercase tracking-wider text-accent-300">
                         Rimborso Multipla (€)
                       </label>
                       <NumericInput
@@ -1652,11 +1660,11 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                         value={refundAmount}
                         onChange={setRefundAmount}
                         placeholder="25"
-                        className="mt-1 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
+                        className="mt-0.5 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
                       />
                     </div>
                     <div className="col-span-1 sm:col-span-2">
-                      <label className="text-[10px] uppercase tracking-wider text-accent-300">
+                      <label className="text-[9px] uppercase tracking-wider text-accent-300">
                         Ritenzione Bonus (%)
                       </label>
                       <NumericInput
@@ -1665,7 +1673,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                         value={refundRetention}
                         onChange={setRefundRetention}
                         placeholder="70"
-                        className="mt-1 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
+                        className="mt-0.5 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
                       />
                     </div>
                   </>
@@ -1701,7 +1709,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
             </div>
 
             {/* Scrollable Slip Body */}
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3.5">
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
               {selectedLegs.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-5 text-center">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-brand-400/35 bg-brand-400/15 text-brand-300">
@@ -1731,18 +1739,18 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                   </div>
                 </div>
               ) : selectedLegs.length === 1 ? (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {(() => {
                     const row = selectedLegs[0];
                     const tm = formatEventTime(row.startTime);
                     return (
-                      <div className="rounded-xl border border-brand-400/35 bg-slate-900/80 p-3">
+                      <div className="rounded-xl border border-brand-400/35 bg-slate-900/80 p-2.5">
                         <div className="flex items-center justify-between">
-                          <span className="rounded-md border border-accent-400/40 bg-accent-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-accent-200">
+                          <span className="rounded-md border border-accent-400/40 bg-accent-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-200">
                             STEP 1
                           </span>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[11px] text-slate-400">
+                            <span className="font-mono text-[10px] text-slate-400">
                               {tm.date} <strong className="text-brand-300">{tm.time}</strong>
                             </span>
                             <button
@@ -1754,10 +1762,13 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                             </button>
                           </div>
                         </div>
-                        <div className="mt-1.5 text-xs font-bold text-white">{row.eventName}</div>
-                        <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-400">
-                          <span>{row.selectionLabel}</span>
-                          <span className="font-mono font-bold text-blue-300">
+                        <div className="mt-1 text-xs font-bold text-white">{row.eventName}</div>
+                        <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-400">
+                          <span className="truncate">
+                            {row.league ? `${row.league} · ` : ''}
+                            <strong className="text-brand-200">{row.selectionLabel}</strong>
+                          </span>
+                          <span className="shrink-0 font-mono font-bold text-blue-300">
                             Punta @{formatOdds(row.backOdds)}
                           </span>
                         </div>
@@ -1765,7 +1776,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                     );
                   })()}
 
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] text-amber-200">
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
                     <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                     <span>
                       Seleziona almeno un altro evento idoneo (distante almeno{' '}
@@ -1776,106 +1787,66 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
               ) : (
                 plan && (
                   <>
-                    {/* Hero Plan Summary */}
-                    <div className="relative overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-br from-brand-500/15 via-[var(--bg-modal-solid)] to-accent-500/15 p-3">
+                    {/* Compact Hero Plan Summary */}
+                    <div className="relative overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-br from-brand-500/15 via-[var(--bg-modal-solid)] to-accent-500/15 px-3 py-2">
                       <div className="aurora-bar absolute inset-x-0 top-0 h-[2px]" />
 
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-4">
-                          <div>
-                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                              Rating Netto
-                            </div>
-                            <AnimatedNumber
-                              value={plan.rating}
-                              durationMs={200}
-                              flashOnChange
-                              formatter={(v) => formatPct(v)}
-                              className={`font-mono text-base font-extrabold ${
-                                plan.rating >= 100
-                                  ? 'text-brand-300'
-                                  : plan.rating >= 90
-                                  ? 'text-emerald-400'
-                                  : 'text-amber-300'
-                              }`}
-                            />
+                      <div className="grid grid-cols-4 gap-2">
+                        <div>
+                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Rating
                           </div>
+                          <AnimatedNumber
+                            value={plan.rating}
+                            durationMs={200}
+                            flashOnChange
+                            formatter={(v) => formatPct(v)}
+                            className={`font-mono text-sm font-extrabold ${
+                              plan.rating >= 95
+                                ? 'text-emerald-400'
+                                : plan.rating >= 90
+                                ? 'text-amber-300'
+                                : 'text-rose-400'
+                            }`}
+                          />
+                        </div>
 
-                          <div>
-                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                              Profitto
-                            </div>
-                            <AnimatedNumber
-                              value={plan.guaranteedProfit}
-                              durationMs={200}
-                              flashOnChange
-                              formatter={(v) => formatEuro(v, true)}
-                              className={`font-mono text-base font-extrabold ${
-                                plan.guaranteedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
-                              }`}
-                            />
+                        <div>
+                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Profitto
                           </div>
+                          <AnimatedNumber
+                            value={plan.guaranteedProfit}
+                            durationMs={200}
+                            flashOnChange
+                            formatter={(v) => formatEuro(v, true)}
+                            className={`font-mono text-sm font-extrabold ${
+                              plan.guaranteedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
+                            }`}
+                          />
+                        </div>
 
-                          <div>
-                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                              Quota Tot
-                            </div>
-                            <div className="font-mono text-base font-extrabold text-blue-300">
-                              {formatOdds(plan.boostedBackOdds)}
-                            </div>
+                        <div>
+                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Quota Tot
                           </div>
-
-                          <div>
-                            <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                              Resp. Max
-                            </div>
-                            <div className="font-mono text-base font-extrabold text-rose-300">
-                              {formatEuro(plan.maxCumulativeLiability)}
-                            </div>
+                          <div className="font-mono text-sm font-extrabold text-blue-300">
+                            {formatOdds(plan.boostedBackOdds)}
                           </div>
                         </div>
 
-                        <RadialRatingGauge
-                          value={plan.rating}
-                          mode={mode}
-                          size={48}
-                          strokeWidth={3.5}
-                          className="hidden sm:inline-flex"
-                        />
-                      </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2 text-[10px]">
-                        {plan.nonOverlapping ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
-                            <ShieldCheck className="h-3 w-3" />
-                            Sequenza valida • Gap min {formatGap(plan.minGapMinutes)}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-200">
-                            <AlertTriangle className="h-3 w-3" />
-                            Gap attuale {formatGap(plan.minGapMinutes)} (&lt; {formatGap(minGapMinutes)})
-                          </span>
-                        )}
-
-                        {uniqueExchanges.length > 1 && (
-                          <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300">
-                            {uniqueExchanges.length} Exchange
-                          </span>
-                        )}
-                      </div>
-
-                      {liquidityWarnings.length > 0 && (
-                        <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[10px] text-amber-200">
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                          <span>
-                            Liquidità inferiore alla bancata su Step{' '}
-                            {liquidityWarnings.map((w) => w.legIndex).join(', ')}.
-                          </span>
+                        <div>
+                          <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Resp. Max
+                          </div>
+                          <div className="font-mono text-sm font-extrabold text-rose-300">
+                            {formatEuro(plan.maxCumulativeLiability)}
+                          </div>
                         </div>
-                      )}
+                      </div>
 
                       {plan.rollover && (
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-400/25 bg-brand-500/[0.06] px-2.5 py-1.5 text-[10px]">
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-400/25 bg-brand-500/[0.06] px-2 py-1 text-[10px]">
                           <span className="font-semibold text-brand-200">
                             Rollover: €{plan.rollover.rolloverBefore.toFixed(0)} →{' '}
                             <strong className="text-white">
@@ -1885,32 +1856,23 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                             </strong>
                           </span>
                           <span className="text-slate-400">
-                            Match Rating:{' '}
+                            Match:{' '}
                             <strong className="font-mono text-emerald-300">
                               {plan.rollover.matchRating.toFixed(2)}%
                             </strong>
-                          </span>
-                          <span className="font-mono text-slate-400">
-                            Costo V/P: -{formatEuro(plan.rollover.futureRolloverCostIfWin)} /{' '}
-                            {plan.rollover.clearsRolloverOnLose
-                              ? '€0'
-                              : `-${formatEuro(plan.rollover.futureRolloverCostIfLose)}`}
                           </span>
                         </div>
                       )}
                     </div>
 
-                    {/* Chronological Step Cards with Animated Timeline Rail */}
-                    <div className="relative space-y-2 pl-4">
-                      <span
-                        aria-hidden="true"
-                        className="timeline-flow-rail pointer-events-none absolute bottom-3 left-[5px] top-3 w-[2px] rounded-full opacity-75"
-                      />
+                    {/* Chronological Compact Step Cards with Hover Expand & Accurate Timeline Connector */}
+                    <div className="space-y-1.5 pl-4">
                       {plan.legs.map((step, stepArrIdx) => {
                         const tm = formatEventTime(step.row.startTime);
                         const copyId = `manual_${step.row.id}`;
                         const lowLiq =
                           step.row.liquidity > 0 && step.layStake > step.row.liquidity;
+                        const hasNextStep = stepArrIdx < plan.legs.length - 1;
 
                         return (
                           <motion.div
@@ -1919,27 +1881,40 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.18, delay: Math.min(stepArrIdx * 0.03, 0.15) }}
                             data-testid={`manual-step-${step.legIndex}`}
-                            className="relative rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 transition hover:border-brand-400/35"
+                            className="group relative rounded-xl border border-slate-800 bg-slate-900/75 px-2.5 py-2 transition-colors hover:border-brand-400/45 hover:bg-slate-900/95"
                           >
+                            {/* Connector segment strictly between current dot center (18px) and next dot center */}
+                            {hasNextStep && (
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  animationDelay: stepArrIdx % 2 === 1 ? '-1.3s' : '0s',
+                                }}
+                                className="timeline-flow-rail pointer-events-none absolute -left-[11px] top-[18px] -bottom-[24px] w-[2px] rounded-full opacity-75"
+                              />
+                            )}
+                            {/* Timeline step node dot (centered at x=-10px, y=18px) */}
                             <span
                               aria-hidden="true"
-                              className={`pointer-events-none absolute -left-[15px] top-4 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg-modal-solid)] ${
+                              className={`pointer-events-none absolute -left-[15px] top-[13px] z-10 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg-modal-solid)] ${
                                 step.legIndex === 1
                                   ? 'bg-brand-300 shadow-[0_0_8px_rgb(var(--brand-300))]'
                                   : 'bg-accent-400'
                               }`}
                             />
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <span className="rounded-md border border-accent-400/35 bg-accent-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-200">
+
+                            {/* Compact Row 1: Step, time, gap, back odds, remove */}
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="shrink-0 rounded-md border border-accent-400/35 bg-accent-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-accent-200">
                                   STEP {step.legIndex}
                                 </span>
-                                <span className="font-mono text-[10px] text-slate-400">
+                                <span className="shrink-0 font-mono text-[10px] text-slate-400">
                                   {tm.date} <strong className="text-brand-300">{tm.time}</strong>
                                 </span>
                                 {step.gapMinutesFromPrev !== null && (
                                   <span
-                                    className={`font-mono text-[10px] font-bold ${
+                                    className={`shrink-0 font-mono text-[10px] font-bold ${
                                       step.gapMinutesFromPrev >= minGapMinutes
                                         ? 'text-emerald-400'
                                         : 'text-rose-400'
@@ -1948,93 +1923,115 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                                     (+{formatGap(step.gapMinutesFromPrev)})
                                   </span>
                                 )}
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => removeLeg(step.row.id)}
-                                aria-label={`Rimuovi Step ${step.legIndex}`}
-                                className="rounded p-1 text-slate-500 transition hover:bg-slate-800 hover:text-rose-300"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-
-                            <div className="mt-1 truncate text-xs font-bold text-white">
-                              {step.row.eventName}
-                            </div>
-                            <div className="flex items-center justify-between text-[10px] text-slate-400">
-                              <span className="truncate font-medium text-brand-200">
-                                {step.row.selectionLabel}
-                              </span>
-                              <span className="shrink-0 font-mono text-blue-300">
-                                Punta @{formatOdds(step.backOdds)}
-                              </span>
-                            </div>
-
-                            <div className="mt-2 flex items-center justify-between rounded-lg bg-slate-950/85 px-2.5 py-1.5">
-                              <div>
-                                <div className="text-[10px] text-slate-500">
-                                  Banca su {step.row.exchangeName} @{formatOdds(step.layOdds)}
-                                </div>
-                                <div className="font-mono text-sm font-extrabold text-white">
-                                  {formatEuro(step.layStake)}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => void copyLayStake(copyId, step.layStake)}
-                                className="flex items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/15 px-2 py-1 text-[10px] font-bold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950"
-                              >
-                                {copiedKey === copyId ? (
-                                  <Check className="h-3 w-3" />
-                                ) : (
-                                  <Copy className="h-3 w-3" />
+                                {lowLiq && (
+                                  <span
+                                    title={`Liquidità ${formatEuro(step.row.liquidity)} < bancata ${formatEuro(step.layStake)}`}
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                                  />
                                 )}
-                                {copiedKey === copyId ? 'OK' : 'Copia'}
-                              </button>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span className="font-mono text-[10px] font-semibold text-blue-300">
+                                  P @{formatOdds(step.backOdds)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => removeLeg(step.row.id)}
+                                  aria-label={`Rimuovi Step ${step.legIndex}`}
+                                  className="rounded p-0.5 text-slate-500 transition hover:bg-slate-800 hover:text-rose-300"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </div>
 
-                            <div className="mt-1.5 flex items-center justify-between text-[10px]">
-                              <span className="text-slate-400">
-                                Resp:{' '}
-                                <strong className="font-mono text-rose-300">
-                                  {formatEuro(step.liability)}
-                                </strong>
-                              </span>
-                              <span className={lowLiq ? 'font-bold text-amber-300' : 'text-slate-400'}>
-                                Liq:{' '}
-                                <strong className="font-mono">
-                                  {formatEuro(step.row.liquidity)}
-                                </strong>
-                              </span>
-                              <span className="text-slate-400">
-                                Se perde:{' '}
-                                <strong
-                                  className={`font-mono ${
-                                    step.profitIfLostHere >= -0.005
-                                      ? 'text-emerald-400'
-                                      : 'text-rose-400'
-                                  }`}
+                            {/* Compact Row 2: Event + Selection on left, Lay stake + Copy on right */}
+                            <div className="mt-1 flex items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[11px] font-bold text-white" title={step.row.eventName}>
+                                  {step.row.eventName}
+                                </div>
+                                <div className="truncate text-[10px] font-medium text-brand-200">
+                                  {step.row.selectionLabel}
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-800/80 bg-slate-950/85 px-2 py-1">
+                                <div className="text-right leading-tight">
+                                  <div className="font-mono text-xs font-extrabold text-white">
+                                    {formatEuro(step.layStake)}
+                                  </div>
+                                  <div className="font-mono text-[9px] text-rose-300">
+                                    B @{formatOdds(step.layOdds)}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void copyLayStake(copyId, step.layStake)}
+                                  className="flex items-center gap-1 rounded-md border border-brand-400/35 bg-brand-500/15 px-1.5 py-1 text-[10px] font-bold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950"
                                 >
-                                  {formatEuro(step.profitIfLostHere, true)}
-                                </strong>
-                              </span>
+                                  {copiedKey === copyId ? (
+                                    <Check className="h-3 w-3" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                  {copiedKey === copyId ? 'OK' : 'Copia'}
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Hover-Expandable Secondary Telemetry (Exchange, Resp, Liq, Se perde) */}
+                            <div className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity,margin-top] duration-200 ease-out group-hover:mt-1.5 group-hover:grid-rows-[1fr] group-hover:opacity-100 group-focus-within:mt-1.5 group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100">
+                              <div className="overflow-hidden">
+                                <div className="space-y-1 border-t border-slate-800/80 pt-1.5 text-[10px]">
+                                  <div className="flex items-center justify-between text-slate-400">
+                                    <span className="truncate">{step.row.league}</span>
+                                    <span className="shrink-0 font-medium text-slate-300">
+                                      {step.row.exchangeName}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-slate-400">
+                                      Resp:{' '}
+                                      <strong className="font-mono text-rose-300">
+                                        {formatEuro(step.liability)}
+                                      </strong>
+                                    </span>
+                                    <span className={lowLiq ? 'font-bold text-amber-300' : 'text-slate-400'}>
+                                      Liq:{' '}
+                                      <strong className="font-mono">
+                                        {formatEuro(step.row.liquidity)}
+                                      </strong>
+                                    </span>
+                                    <span className="text-slate-400">
+                                      Se perde:{' '}
+                                      <strong
+                                        className={`font-mono ${
+                                          step.profitIfLostHere >= -0.005
+                                            ? 'text-emerald-400'
+                                            : 'text-rose-400'
+                                        }`}
+                                      >
+                                        {formatEuro(step.profitIfLostHere, true)}
+                                      </strong>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
                             </div>
                           </motion.div>
                         );
                       })}
                     </div>
 
-                    {/* Neutrality Outcome Proof Strip */}
-                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[10px] text-slate-300">
-                      <div className="font-semibold text-emerald-300 mb-1">
-                        Esiti Sequenziali Bilanciati:
-                      </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono">
+                    {/* Compact Neutrality Outcome Proof Strip */}
+                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-2.5 py-1.5 text-[10px] text-slate-300">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono">
+                        <span className="font-sans font-semibold text-emerald-300">Esiti:</span>
                         {plan.legs.map((s) => (
                           <span key={s.legIndex}>
-                            Persa S{s.legIndex}:{' '}
+                            P.S{s.legIndex}:{' '}
                             <strong
                               className={
                                 s.profitIfLostHere >= -0.005 ? 'text-emerald-400' : 'text-rose-300'
@@ -2045,7 +2042,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                           </span>
                         ))}
                         <span>
-                          Tutte vinte:{' '}
+                          Vinte:{' '}
                           <strong
                             className={
                               plan.profitIfAllWin >= -0.005 ? 'text-emerald-400' : 'text-rose-300'
@@ -2063,7 +2060,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
 
             {/* Sticky Slip Footer Actions */}
             {plan && (
-              <div className="space-y-2 border-t border-slate-800/80 bg-slate-950/75 px-3.5 py-2.5">
+              <div className="space-y-1.5 border-t border-slate-800/80 bg-slate-950/75 px-3.5 py-2">
                 <input
                   type="text"
                   data-testid="manual-plan-name-input"

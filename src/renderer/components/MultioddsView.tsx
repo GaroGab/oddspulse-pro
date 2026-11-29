@@ -72,7 +72,6 @@ import {
   ManualMultioddsBuilder,
   type ManualMultioddsState,
 } from './ManualMultioddsBuilder';
-import { RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { QuickPresetsMenu, type QuickPresetItem } from './QuickPresetsMenu';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
@@ -2050,17 +2049,9 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                             }`}
                           />
                         </div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                            {plans.length} comb. trovate
-                          </span>
-                          <RadialRatingGauge
-                            value={topPlan.rating}
-                            mode={mode}
-                            size={50}
-                            strokeWidth={4.5}
-                          />
-                        </div>
+                        <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
+                          {plans.length} comb. trovate
+                        </span>
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-300">

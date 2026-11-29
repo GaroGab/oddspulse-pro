@@ -60,7 +60,7 @@ import { BookmakerIcon } from './BookmakerIcon';
 import { ConnectionAlert } from './ConnectionAlert';
 import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import { DateRangeCalendar } from './DateRangeCalendar';
-import { RadialRatingGauge, SpotlightCard } from './MotionPrimitives';
+import { SpotlightCard } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { SlidingPillTrack } from './SlidingPillTrack';
 import { buildBookmakerSourceOptions, SourceMultiSelect } from './SourceSelect';
@@ -518,34 +518,27 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="overflow-hidden"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 px-0.5 py-1 sm:grid-cols-2 lg:grid-cols-4">
               <SpotlightCard className="rounded-2xl border-brand-400/30 bg-gradient-to-br from-brand-500/15 via-slate-900/90 to-slate-950 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-200/80">
-                      Miglior Rating ({mode.toUpperCase()})
-                    </span>
-                    <div
-                      className="mt-2 text-2xl font-extrabold tabular-nums text-brand-300"
-                      data-testid="pp-kpi-best-rating"
-                    >
-                      <AnimatedNumber
-                        value={stats.bestRating}
-                        flashOnChange
-                        formatter={(v) => formatPct(v)}
-                      />
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      Su {rawGroups.length} mercati multi-bookmaker
-                    </p>
-                  </div>
-                  <RadialRatingGauge
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-200/80">
+                    Miglior Rating ({mode.toUpperCase()})
+                  </span>
+                  <Sparkles className="h-4 w-4 text-brand-400" />
+                </div>
+                <div
+                  className="mt-2 text-2xl font-extrabold tabular-nums text-brand-300"
+                  data-testid="pp-kpi-best-rating"
+                >
+                  <AnimatedNumber
                     value={stats.bestRating}
-                    mode={mode}
-                    size={52}
-                    strokeWidth={4.5}
+                    flashOnChange
+                    formatter={(v) => formatPct(v)}
                   />
                 </div>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Su {rawGroups.length} mercati multi-bookmaker
+                </p>
               </SpotlightCard>
 
               <SpotlightCard className="rounded-2xl p-4">

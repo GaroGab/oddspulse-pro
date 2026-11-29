@@ -40,7 +40,6 @@ import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomSelect } from './CustomSelect';
-import { RadialRatingGauge } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -776,83 +775,74 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
               )}
 
               {/* Hero KPI Summary */}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-brand-400/30 bg-gradient-to-r from-brand-500/10 via-slate-900/70 to-accent-500/10 px-3.5 py-2">
-                <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div>
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                      Rating Attuale
-                    </div>
-                    <div className="flex items-baseline gap-1.5">
-                      <AnimatedNumber
-                        value={selectedEval.rating}
-                        durationMs={200}
-                        flashOnChange
-                        formatter={(v) => formatPct(v)}
-                        className={`font-mono text-base font-extrabold ${
-                          selectedEval.rating >= 100
-                            ? 'text-brand-300'
-                            : selectedEval.rating >= 90
-                            ? 'text-emerald-400'
-                            : 'text-amber-300'
-                        }`}
-                      />
-                      {Math.abs(selectedEval.ratingDelta) >= 0.01 && (
-                        <span
-                          data-testid="saved-plan-rating-delta"
-                          className={`font-mono text-[10px] font-bold ${
-                            selectedEval.ratingDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
-                          }`}
-                        >
-                          ({selectedEval.ratingDelta > 0 ? '+' : ''}
-                          {selectedEval.ratingDelta.toFixed(2)}%)
-                        </span>
-                      )}
-                    </div>
+              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-brand-400/30 bg-gradient-to-r from-brand-500/10 via-slate-900/70 to-accent-500/10 px-3.5 py-2 sm:grid-cols-4">
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                    Rating Attuale
                   </div>
-
-                  <div>
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                      {selectedPlan.status === 'completed' ? 'Profitto Finale' : 'Profitto Proiettato'}
-                    </div>
+                  <div className="flex items-baseline gap-1.5">
                     <AnimatedNumber
-                      value={selectedEval.projectedProfit}
+                      value={selectedEval.rating}
                       durationMs={200}
                       flashOnChange
-                      formatter={(v) => formatEuro(v, true)}
+                      formatter={(v) => formatPct(v)}
                       className={`font-mono text-base font-extrabold ${
-                        selectedEval.projectedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
+                        selectedEval.rating >= 95
+                          ? 'text-emerald-400'
+                          : selectedEval.rating >= 90
+                          ? 'text-amber-300'
+                          : 'text-rose-400'
                       }`}
                     />
-                  </div>
-
-                  <div>
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                      Quota Multipla
-                    </div>
-                    <div className="font-mono text-base font-extrabold text-blue-300">
-                      {formatOdds(selectedEval.boostedBackOdds)}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                      Resp. Impegnata / Max
-                    </div>
-                    <div className="font-mono text-xs font-extrabold text-rose-300">
-                      {formatEuro(selectedEval.committedLiability)}{' '}
-                      <span className="text-slate-500 font-normal">
-                        / {formatEuro(selectedEval.maxCumulativeLiability)}
+                    {Math.abs(selectedEval.ratingDelta) >= 0.01 && (
+                      <span
+                        data-testid="saved-plan-rating-delta"
+                        className={`font-mono text-[10px] font-bold ${
+                          selectedEval.ratingDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        ({selectedEval.ratingDelta > 0 ? '+' : ''}
+                        {selectedEval.ratingDelta.toFixed(2)}%)
                       </span>
-                    </div>
+                    )}
                   </div>
                 </div>
-                <RadialRatingGauge
-                  value={selectedEval.rating}
-                  mode={selectedPlan.mode}
-                  size={48}
-                  strokeWidth={3.5}
-                  className="hidden sm:inline-flex"
-                />
+
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                    {selectedPlan.status === 'completed' ? 'Profitto Finale' : 'Profitto Proiettato'}
+                  </div>
+                  <AnimatedNumber
+                    value={selectedEval.projectedProfit}
+                    durationMs={200}
+                    flashOnChange
+                    formatter={(v) => formatEuro(v, true)}
+                    className={`font-mono text-base font-extrabold ${
+                      selectedEval.projectedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                    Quota Multipla
+                  </div>
+                  <div className="font-mono text-base font-extrabold text-blue-300">
+                    {formatOdds(selectedEval.boostedBackOdds)}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                    Resp. Impegnata / Max
+                  </div>
+                  <div className="font-mono text-xs font-extrabold text-rose-300">
+                    {formatEuro(selectedEval.committedLiability)}{' '}
+                    <span className="text-slate-500 font-normal">
+                      / {formatEuro(selectedEval.maxCumulativeLiability)}
+                    </span>
+                  </div>
+                </div>
               </div>
 
               {selectedEval.rollover && (

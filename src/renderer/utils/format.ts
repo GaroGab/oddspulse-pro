@@ -108,14 +108,13 @@ export function ratingTone(
   mode: 'normal' | 'snr' | 'sr' | 'rf' | 'rollover' = 'normal'
 ): string {
   if (mode === 'snr' || mode === 'rollover') {
-    if (rating >= 75) return 'text-brand-300';
+    if (rating >= 75) return 'text-emerald-400';
     if (rating >= 60) return 'text-emerald-400';
     if (rating >= 40) return 'text-amber-300';
-    return 'text-slate-400';
+    return 'text-rose-400';
   }
-  if (rating >= 100) return 'text-brand-200';
-  if (rating >= 96) return 'text-emerald-400';
-  if (rating >= 92) return 'text-amber-300';
+  if (rating >= 95) return 'text-emerald-400';
+  if (rating >= 90) return 'text-amber-300';
   return 'text-rose-400';
 }
 

@@ -6,11 +6,13 @@ import {
   BookmarkPlus,
   Calculator,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   Layers,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -28,11 +30,12 @@ import {
   formatOdds,
   formatPct,
   formatQuoteAge,
+  ratingTone,
 } from '../utils/format';
 import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
-import { PayoffEquilibriumBar, RadialRatingGauge } from './MotionPrimitives';
+import { PayoffEquilibriumBar } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -84,6 +87,7 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
   const [manualEstimatedRating, setManualEstimatedRating] = useState(96);
   const [rolloverWalletRule, setRolloverWalletRule] = useState<RolloverWalletRule>('mixed');
   const [balanceBias, setBalanceBias] = useState(0);
+  const [showBalance, setShowBalance] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [liveLiquidity, setLiveLiquidity] = useState(row?.liquidity ?? 0);
@@ -173,6 +177,7 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
     setCommissionPct(Math.round(row.commission * 1000) / 10);
     setRefundAmount(initialStake);
     setBalanceBias(0);
+    setShowBalance(false);
     setSaved(false);
     setVerifyResult(null);
     setVerifyError(null);
@@ -319,8 +324,35 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
   );
   const rowFreshness = row ? formatQuoteAge(row.updatedAt) : null;
 
-  const safeWidth = Number.isFinite(drawerWidth) ? drawerWidth : 520;
+  const safeWidth = Number.isFinite(drawerWidth) ? drawerWidth : 760;
   const modalMaxWidth = Math.round(Math.max(460, Math.min(760, safeWidth)) / 2) * 2;
+
+  const verifyChangeDetails = verifyResult
+    ? [
+        verifyResult.bookmaker.status === 'changed' &&
+        verifyResult.bookmaker.liveOdds &&
+        Math.abs(verifyResult.bookmaker.liveOdds - verifyResult.bookmaker.previousOdds) >= 0.005
+          ? `Punta ${formatOdds(verifyResult.bookmaker.previousOdds)}→${formatOdds(
+              verifyResult.bookmaker.liveOdds
+            )}`
+          : null,
+        verifyResult.exchange.status === 'changed' &&
+        verifyResult.exchange.liveOdds &&
+        Math.abs(verifyResult.exchange.liveOdds - verifyResult.exchange.previousOdds) >= 0.005
+          ? `Banca ${formatOdds(verifyResult.exchange.previousOdds)}→${formatOdds(
+              verifyResult.exchange.liveOdds
+            )}`
+          : verifyResult.exchange.status === 'changed' &&
+            verifyResult.exchange.liveLiquidity !== undefined &&
+            verifyResult.exchange.previousLiquidity !== undefined
+          ? `Liq ${formatEuro(verifyResult.exchange.previousLiquidity)}→${formatEuro(
+              verifyResult.exchange.liveLiquidity
+            )}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
   return (
     <AnimatePresence>
@@ -349,39 +381,155 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
             >
               {/* Luminous top hairline */}
               <div className="aurora-bar h-[2px] w-full shrink-0" />
-            {/* Header */}
-            <div className="flex items-start justify-between border-b border-slate-800/80 px-5 py-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-400/15 text-brand-300 border border-brand-400/30">
+            {/* Header with Integrated Live Verification Status */}
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800/80 px-5 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-brand-400/30 bg-brand-400/15 text-brand-300">
                     <Calculator className="h-4 w-4" />
                   </div>
                   <h2 className="font-display text-base font-bold text-white">
                     Calcolatore Punta-Banca Pro
                   </h2>
                   {calc.rating >= 100 && mode === 'normal' && (
-                    <span className="surebet-badge rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-brand-200">
+                    <span className="surebet-badge rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
                       SUREBET
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-xs font-medium text-slate-300">{row.eventName}</p>
-                <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
-                  <span>{row.league}</span>
+                <p className="mt-1 truncate text-xs font-medium text-slate-300">{row.eventName}</p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                  <span className="truncate">{row.league}</span>
                   <span>•</span>
-                  <span className="text-brand-300 font-medium">{row.marketLabel}</span>
+                  <span className="font-medium text-brand-300">{row.marketLabel}</span>
                   <span>•</span>
-                  <span>{formatEventTime(row.startTime).date} {formatEventTime(row.startTime).time}</span>
+                  <span className="whitespace-nowrap">
+                    {formatEventTime(row.startTime).date} {formatEventTime(row.startTime).time}
+                  </span>
                 </div>
               </div>
-              <button
-                onClick={onClose}
-                aria-label="Chiudi calcolatore"
-                data-testid="close-calculator"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+
+              <div className="flex shrink-0 items-start gap-2">
+                {/* Compact Live Quote Verification Pill integrated into header */}
+                <div
+                  data-testid="calc-live-verify-bar"
+                  title={
+                    verifySuspended
+                      ? `Mercato sospeso o quota non disponibile (${verifyResult?.bookmaker.status === 'suspended' ? row.bookmakerName : ''}${verifyResult?.bookmaker.status === 'suspended' && verifyResult?.exchange.status === 'suspended' ? ' e ' : ''}${verifyResult?.exchange.status === 'suspended' ? row.exchangeName : ''})`
+                      : verifyChanged && verifyChangeDetails
+                      ? `Quote aggiornate live (${verifyResult?.durationMs ?? 0}ms): ${verifyChangeDetails}`
+                      : verifyConfirmed && verifyResult
+                      ? `Quote confermate live (${verifyResult.durationMs}ms)${effectiveCacheAgeSec >= 60 ? ` · Feed cache ~${Math.round(effectiveCacheAgeSec / 60)}m` : ''}`
+                      : verifyError
+                      ? `Verifica live non disponibile (${verifyError})`
+                      : `Aggiornamento quota: ${rowFreshness?.label ?? '--'}`
+                  }
+                  className={`flex max-w-[330px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[10px] ${
+                    verifySuspended
+                      ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                      : verifyChanged
+                      ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                      : verifyConfirmed
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                      : 'border-slate-800/90 bg-slate-900/75 text-slate-300'
+                  }`}
+                >
+                  {verifying ? (
+                    <>
+                      <RefreshCw className="h-3 w-3 shrink-0 animate-spin text-brand-300" />
+                      <span className="truncate font-semibold text-brand-200">Verifica live...</span>
+                    </>
+                  ) : verifySuspended ? (
+                    <>
+                      <AlertTriangle className="h-3 w-3 shrink-0 text-rose-400" />
+                      <span className="truncate font-semibold">Mercato sospeso</span>
+                    </>
+                  ) : verifyChanged && verifyResult ? (
+                    <>
+                      <RefreshCw className="h-3 w-3 shrink-0 text-amber-300" />
+                      <span className="truncate font-semibold">
+                        {verifyChangeDetails || 'Quote aggiornate'}
+                      </span>
+                    </>
+                  ) : verifyConfirmed && verifyResult ? (
+                    <>
+                      <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-400" />
+                      <span className="truncate font-semibold">
+                        Confermate{' '}
+                        <span className="font-mono font-normal opacity-80">
+                          {verifyResult.durationMs}ms
+                        </span>
+                      </span>
+                      {effectiveCacheAgeSec >= 60 && (
+                        <span className="shrink-0 rounded bg-amber-500/20 px-1 py-px font-mono text-[9px] text-amber-200">
+                          ~{Math.round(effectiveCacheAgeSec / 60)}m
+                        </span>
+                      )}
+                    </>
+                  ) : verifyError ? (
+                    <>
+                      <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+                      <span className="truncate text-amber-200">Verifica N/D</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-3 w-3 shrink-0 text-slate-400" />
+                      <span className="truncate text-slate-400">
+                        {rowFreshness?.label ?? '--'}
+                      </span>
+                    </>
+                  )}
+
+                  {verifyHasPendingManualSync && verifyResult && (
+                    <button
+                      type="button"
+                      data-testid="calc-apply-live-btn"
+                      onClick={() => {
+                        if (verifyResult.bookmaker.liveOdds) {
+                          setBackOdds(verifyResult.bookmaker.liveOdds);
+                          userEditedBackRef.current = false;
+                        }
+                        if (verifyResult.exchange.liveOdds) {
+                          setLayOdds(verifyResult.exchange.liveOdds);
+                          userEditedLayRef.current = false;
+                        }
+                      }}
+                      className="shrink-0 rounded-md border border-amber-400/50 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-100 transition hover:bg-amber-400/35"
+                    >
+                      Applica
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="calc-reverify-btn"
+                    disabled={verifying}
+                    onClick={() => {
+                      const target = rowRef.current;
+                      if (target) {
+                        void runLiveVerify(
+                          { ...target, backOdds, layOdds, liquidity: effectiveLiquidity },
+                          true
+                        );
+                      }
+                    }}
+                    title="Ricontrolla subito le quote attuali su bookmaker ed exchange"
+                    className="ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950/75 px-1.5 py-0.5 text-[9px] font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-brand-200 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-2.5 w-2.5 ${verifying ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline">Ricontrolla</span>
+                  </button>
+                </div>
+
+                <button
+                  onClick={onClose}
+                  aria-label="Chiudi calcolatore"
+                  data-testid="close-calculator"
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {/* Body */}
@@ -410,155 +558,6 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                     <BookmakerIcon sourceId={row.exchangeId} size={20} className="rounded-[5px]" />
                     {row.exchangeName}
                   </span>
-                </div>
-              </div>
-
-              {/* Instant Live Verification Status Bar */}
-              <div
-                data-testid="calc-live-verify-bar"
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
-                  verifySuspended
-                    ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
-                    : verifyChanged
-                    ? 'border-amber-400/40 bg-amber-500/10 text-amber-200'
-                    : verifyConfirmed
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                    : 'border-slate-800/90 bg-slate-900/60 text-slate-300'
-                }`}
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  {verifying ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-300" />
-                      <span className="truncate font-medium text-brand-200">
-                        Verifica quote live in corso su {row.bookmakerName} e {row.exchangeName}...
-                      </span>
-                    </>
-                  ) : verifySuspended ? (
-                    <>
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                      <span className="font-semibold">
-                        Mercato sospeso o quota non più disponibile (
-                        {verifyResult?.bookmaker.status === 'suspended' ? row.bookmakerName : ''}
-                        {verifyResult?.bookmaker.status === 'suspended' &&
-                        verifyResult?.exchange.status === 'suspended'
-                          ? ' e '
-                          : ''}
-                        {verifyResult?.exchange.status === 'suspended' ? row.exchangeName : ''}) — controlla sul sito prima di puntare!
-                      </span>
-                    </>
-                  ) : verifyChanged && verifyResult ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                      <span className="truncate">
-                        <strong className="font-semibold">Quote aggiornate live</strong> (
-                        {verifyResult.durationMs}ms):{' '}
-                        {[
-                          verifyResult.bookmaker.status === 'changed' &&
-                          verifyResult.bookmaker.liveOdds &&
-                          Math.abs(
-                            verifyResult.bookmaker.liveOdds - verifyResult.bookmaker.previousOdds
-                          ) >= 0.005
-                            ? `Punta ${formatOdds(verifyResult.bookmaker.previousOdds)} → ${formatOdds(
-                                verifyResult.bookmaker.liveOdds
-                              )}`
-                            : null,
-                          verifyResult.exchange.status === 'changed' &&
-                          verifyResult.exchange.liveOdds &&
-                          Math.abs(
-                            verifyResult.exchange.liveOdds - verifyResult.exchange.previousOdds
-                          ) >= 0.005
-                            ? `Banca ${formatOdds(verifyResult.exchange.previousOdds)} → ${formatOdds(
-                                verifyResult.exchange.liveOdds
-                              )}`
-                            : verifyResult.exchange.status === 'changed' &&
-                              verifyResult.exchange.liveLiquidity !== undefined &&
-                              verifyResult.exchange.previousLiquidity !== undefined
-                            ? `Liq ${formatEuro(verifyResult.exchange.previousLiquidity)} → ${formatEuro(
-                                verifyResult.exchange.liveLiquidity
-                              )}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </>
-                  ) : verifyConfirmed && verifyResult ? (
-                    <>
-                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                      <span className="truncate">
-                        <strong className="font-semibold">Quote confermate live</strong>{' '}
-                        <span className="font-mono text-[10px] opacity-80">
-                          ({verifyResult.durationMs}ms)
-                        </span>
-                        {effectiveCacheAgeSec >= 60 && (
-                          <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
-                            Feed cache ~{Math.round(effectiveCacheAgeSec / 60)}m
-                          </span>
-                        )}
-                        {effectiveCacheAgeSec < 60 && row.bookmakerIsAggregator && (
-                          <span className="ml-1.5 text-[10px] text-slate-400">
-                            • ADM aggregatore live
-                          </span>
-                        )}
-                      </span>
-                    </>
-                  ) : verifyError ? (
-                    <>
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                      <span className="truncate text-amber-200">
-                        Verifica live non disponibile ({verifyError})
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span className="truncate text-slate-400">
-                        Aggiornamento quota: {rowFreshness?.label ?? '--'}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {verifyHasPendingManualSync && verifyResult && (
-                    <button
-                      type="button"
-                      data-testid="calc-apply-live-btn"
-                      onClick={() => {
-                        if (verifyResult.bookmaker.liveOdds) {
-                          setBackOdds(verifyResult.bookmaker.liveOdds);
-                          userEditedBackRef.current = false;
-                        }
-                        if (verifyResult.exchange.liveOdds) {
-                          setLayOdds(verifyResult.exchange.liveOdds);
-                          userEditedLayRef.current = false;
-                        }
-                      }}
-                      className="rounded-lg border border-amber-400/50 bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-100 transition hover:bg-amber-400/35"
-                    >
-                      Applica live
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="calc-reverify-btn"
-                    disabled={verifying}
-                    onClick={() => {
-                      const target = rowRef.current;
-                      if (target) {
-                        void runLiveVerify(
-                          { ...target, backOdds, layOdds, liquidity: effectiveLiquidity },
-                          true
-                        );
-                      }
-                    }}
-                    title="Ricontrolla subito le quote attuali su bookmaker ed exchange"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-brand-200 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${verifying ? 'animate-spin' : ''}`} />
-                    Ricontrolla
-                  </button>
                 </div>
               </div>
 
@@ -817,32 +816,23 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <RadialRatingGauge
-                      value={calc.rating}
-                      mode={mode}
-                      size={52}
-                      strokeWidth={4.5}
-                      label="RATING"
-                    />
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.94 }}
-                      onClick={handleCopyLay}
-                      className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                        copied
-                          ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                          : 'border-brand-400/40 bg-brand-400/20 text-brand-100 hover:bg-brand-400/30'
-                      }`}
-                    >
-                      {copied ? (
-                        <Check className="h-3.5 w-3.5 animate-pop-check text-emerald-300" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copied ? 'Copiato!' : 'Copia'}
-                    </motion.button>
-                  </div>
+                  <motion.button
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.94 }}
+                    onClick={handleCopyLay}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      copied
+                        ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                        : 'border-brand-400/40 bg-brand-400/20 text-brand-100 hover:bg-brand-400/30'
+                    }`}
+                  >
+                    {copied ? (
+                      <Check className="h-3.5 w-3.5 animate-pop-check text-emerald-300" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    {copied ? 'Copiato!' : 'Copia'}
+                  </motion.button>
                 </div>
 
                 {/* Operational 2-Step Execution Guide */}
@@ -887,13 +877,7 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                     <AnimatedNumber
                       value={calc.rating}
                       formatter={(v) => formatPct(v)}
-                      className={`font-mono text-sm font-bold ${
-                        calc.rating >= 100
-                          ? 'text-brand-300'
-                          : calc.rating >= 95 || (mode === 'rollover' && calc.rating >= 60)
-                          ? 'text-emerald-400'
-                          : 'text-amber-300'
-                      }`}
+                      className={`font-mono text-sm font-bold ${ratingTone(calc.rating, mode)}`}
                     />
                   </div>
                   <div>
@@ -931,53 +915,103 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                 </AnimatePresence>
               </div>
 
-              {/* Underlay / Balanced / Overlay Interactive Slider */}
-              <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 p-3">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-200">
+              {/* Collapsible Underlay / Balanced / Overlay Accordion */}
+              <div>
+                <button
+                  type="button"
+                  data-testid="drawer-balance-toggle"
+                  aria-expanded={showBalance}
+                  onClick={() => setShowBalance((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/65 px-3 py-2.5 text-left transition hover:border-brand-400/40"
+                >
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-brand-300" />
                     Bilanciamento (Underlay / Overlay)
                   </span>
-                  <div className="flex gap-1">
-                    {[
-                      { label: 'Underlay', val: -1 },
-                      { label: 'Bilanciato', val: 0 },
-                      { label: 'Overlay', val: 1 },
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        onClick={() => setBalanceBias(preset.val)}
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
-                          Math.abs(balanceBias - preset.val) < 0.05
-                            ? 'bg-brand-400/25 text-brand-200 border border-brand-400/40'
-                            : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min={-1}
-                  max={1}
-                  step={0.05}
-                  value={balanceBias}
-                  onChange={(e) => setBalanceBias(parseFloat(e.target.value))}
-                  className="pulse-slider w-full"
-                />
-                <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-                  <span>Più profitto su Bookmaker</span>
-                  <span>Equilibrato</span>
-                  <span>Più profitto su Exchange</span>
-                </div>
-                <PayoffEquilibriumBar
-                  className="mt-2.5"
-                  leftLabel="Bookmaker"
-                  leftProfit={calc.bookieWinProfit}
-                  rightLabel="Exchange"
-                  rightProfit={calc.exchangeWinProfit}
-                />
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                        balanceBias === 0
+                          ? 'border-slate-700/80 bg-slate-950/80 text-slate-300'
+                          : 'border-brand-400/45 bg-brand-500/15 text-brand-200'
+                      }`}
+                    >
+                      {balanceBias === 0
+                        ? 'Bilanciato (0%)'
+                        : balanceBias < 0
+                        ? `Underlay ${Math.round(Math.abs(balanceBias) * 100)}%`
+                        : `Overlay ${Math.round(balanceBias * 100)}%`}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                        showBalance ? 'rotate-180 text-brand-300' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {showBalance && (
+                    <motion.div
+                      key="drawer-balance-content"
+                      data-testid="drawer-balance-content"
+                      initial={{ opacity: 0, height: 0, y: -6 }}
+                      animate={{ opacity: 1, height: 'auto', y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-2 rounded-xl border border-slate-800/90 bg-slate-900/65 p-3">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            Sposta il profitto verso Bookmaker o Exchange
+                          </span>
+                          <div className="flex shrink-0 gap-1">
+                            {[
+                              { label: 'Underlay', val: -1 },
+                              { label: 'Bilanciato', val: 0 },
+                              { label: 'Overlay', val: 1 },
+                            ].map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setBalanceBias(preset.val)}
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                                  Math.abs(balanceBias - preset.val) < 0.05
+                                    ? 'bg-brand-400/25 text-brand-200 border border-brand-400/40'
+                                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={-1}
+                          max={1}
+                          step={0.05}
+                          value={balanceBias}
+                          onChange={(e) => setBalanceBias(parseFloat(e.target.value))}
+                          className="pulse-slider w-full"
+                        />
+                        <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                          <span>Più profitto su Bookmaker</span>
+                          <span>Equilibrato</span>
+                          <span>Più profitto su Exchange</span>
+                        </div>
+                        <PayoffEquilibriumBar
+                          className="mt-2.5"
+                          leftLabel="Bookmaker"
+                          leftProfit={calc.bookieWinProfit}
+                          rightLabel="Exchange"
+                          rightProfit={calc.exchangeWinProfit}
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Payoff Breakdown Visualization */}
