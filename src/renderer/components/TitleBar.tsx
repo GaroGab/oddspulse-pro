@@ -10,16 +10,24 @@ import {
   RefreshCw,
   Search,
   Square,
+  TrendingUp,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
 import { formatScrapeDateWindowLabel } from '../../shared/dateRange';
-import { THEME_CATALOG, type ScrapeSnapshot, type ThemeId } from '../../shared/types';
+import {
+  THEME_CATALOG,
+  type ScrapeSnapshot,
+  type TerminalWorkspace,
+  type ThemeId,
+} from '../../shared/types';
 import { LiveTelemetryWave } from './MotionPrimitives';
 
 interface TitleBarProps {
+  workspace: TerminalWorkspace;
+  valueOpportunitiesCount?: number;
   snapshot: ScrapeSnapshot;
   theme: ThemeId;
   isBrowserOnline: boolean;
@@ -35,6 +43,8 @@ interface TitleBarProps {
 }
 
 export const TitleBar: React.FC<TitleBarProps> = React.memo(({
+  workspace,
+  valueOpportunitiesCount = 0,
   snapshot,
   theme,
   isBrowserOnline,
@@ -142,6 +152,23 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             <span className="rounded bg-brand-400/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-brand-300 border border-brand-400/30">
               PRO
             </span>
+            <span
+              data-testid="titlebar-workspace-badge"
+              className={`hidden items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider md:inline-flex ${
+                workspace === 'value'
+                  ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                  : 'border-slate-700/80 bg-slate-900/80 text-slate-300'
+              }`}
+            >
+              {workspace === 'value' ? (
+                <>
+                  <TrendingUp className="h-2.5 w-2.5" />
+                  VALUE BETTING
+                </>
+              ) : (
+                'MATCHED BETTING'
+              )}
+            </span>
           </div>
 
           <div className="mx-1 hidden h-4 w-px bg-slate-800 sm:block" />
@@ -207,11 +234,20 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 </span>
               </>
             )}
-            {snapshot.stats.surebetsCount > 0 && (
-              <span className="surebet-badge ml-1 flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-brand-200">
-                <Activity className="h-2.5 w-2.5" />
-                {snapshot.stats.surebetsCount} SUREBET
-              </span>
+            {workspace === 'value' ? (
+              valueOpportunitiesCount > 0 && (
+                <span className="ml-1 flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                  <TrendingUp className="h-2.5 w-2.5" />
+                  {valueOpportunitiesCount} VALUE +EV
+                </span>
+              )
+            ) : (
+              snapshot.stats.surebetsCount > 0 && (
+                <span className="surebet-badge ml-1 flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-brand-200">
+                  <Activity className="h-2.5 w-2.5" />
+                  {snapshot.stats.surebetsCount} SUREBET
+                </span>
+              )
             )}
           </div>
         </div>

@@ -23,6 +23,9 @@ import {
   type ScrapeDateWindow,
   type ScrapeSnapshot,
   type TrackedBet,
+  type ValueBetRecord,
+  type ValueGuideProgressEntry,
+  type ValueGuideProgressMap,
   type VerifyPuntaPuntaRequest,
   type VerifyRowQuotesRequest,
   type WelcomeBonusProgressEntry,
@@ -32,6 +35,12 @@ import {
   normalizeTrackedBet,
   sortTrackedBetsNewestFirst,
 } from '../src/shared/profitTracker';
+import {
+  computeValueBetRealizedProfit,
+  normalizeValueBetRecord,
+  sortValueBetsNewestFirst,
+  type ValueBetInput,
+} from '../src/shared/valueTracker';
 import { ScraperEngine } from './scrapers/scraperEngine';
 import {
   createTrackedBetRecord,
@@ -39,6 +48,12 @@ import {
   loadTrackedBetsSafe,
   saveTrackedBetsAtomic,
 } from './trackerStore';
+import {
+  createValueBetRecordSafe,
+  importValueTrackerJsonIntoList,
+  loadValueBetsSafe,
+  saveValueBetsAtomic,
+} from './valueTrackerStore';
 
 let mainWindow: BrowserWindow | null = null;
 let scraperEngine: ScraperEngine;
@@ -47,9 +62,11 @@ let bootScrapeTimer: NodeJS.Timeout | null = null;
 let watchTimer: NodeJS.Timeout | null = null;
 let currentSettings: AppSettings = { ...DEFAULT_SETTINGS };
 let trackedBets: TrackedBet[] = [];
+let valueBets: ValueBetRecord[] = [];
 let savedMultiples: SavedMultiplePlan[] = [];
 let ratingWatches: RatingWatch[] = [];
 let welcomeBonusProgress: WelcomeBonusProgressMap = {};
+let valueGuideProgress: ValueGuideProgressMap = {};
 let watchBackoffMultiplier = 1;
 let lastEvaluatedFullCycleAt: number | null = null;
 let watchStatus: RatingWatchEngineStatus = {
@@ -178,6 +195,42 @@ function loadWelcomeBonusProgress(): WelcomeBonusProgressMap {
 function saveWelcomeBonusProgress(progress: WelcomeBonusProgressMap): void {
   try {
     const filePath = getStorePath('oddspulse-welcome-bonuses.json');
+    fs.writeFileSync(filePath, JSON.stringify(progress, null, 2), 'utf-8');
+  } catch {
+    // Ignore
+  }
+}
+
+function loadValueBets(): ValueBetRecord[] {
+  return loadValueBetsSafe(getStorePath('oddspulse-value-bets.json'));
+}
+
+function saveValueBets(bets: ValueBetRecord[]): void {
+  try {
+    saveValueBetsAtomic(getStorePath('oddspulse-value-bets.json'), bets);
+  } catch (error) {
+    console.error('[ValueTrackerStore] Salvataggio fallito:', error);
+  }
+}
+
+function loadValueGuideProgress(): ValueGuideProgressMap {
+  try {
+    const filePath = getStorePath('oddspulse-value-guides.json');
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as ValueGuideProgressMap;
+      }
+    }
+  } catch {
+    // Fallback to empty map
+  }
+  return {};
+}
+
+function saveValueGuideProgress(progress: ValueGuideProgressMap): void {
+  try {
+    const filePath = getStorePath('oddspulse-value-guides.json');
     fs.writeFileSync(filePath, JSON.stringify(progress, null, 2), 'utf-8');
   } catch {
     // Ignore
@@ -596,9 +649,11 @@ function createWindow() {
 app.whenReady().then(() => {
   currentSettings = loadSettings();
   trackedBets = loadTrackedBets();
+  valueBets = loadValueBets();
   savedMultiples = loadSavedMultiples();
   ratingWatches = loadRatingWatches();
   welcomeBonusProgress = loadWelcomeBonusProgress();
+  valueGuideProgress = loadValueGuideProgress();
 
   scraperEngine = new ScraperEngine(
     (snapshot) => {
@@ -914,6 +969,92 @@ app.whenReady().then(() => {
     };
     saveWelcomeBonusProgress(welcomeBonusProgress);
     return welcomeBonusProgress;
+  });
+
+  // Value Betting Tracker IPC (archivio completamente separato dal Profit Tracker MB)
+  ipcMain.handle('valueTracker:list', () => valueBets);
+  ipcMain.handle('valueTracker:add', (_ev, input: ValueBetInput) => {
+    const created = createValueBetRecordSafe(input);
+    valueBets = [created, ...valueBets.filter((b) => b.id !== created.id)].sort(
+      sortValueBetsNewestFirst
+    );
+    saveValueBets(valueBets);
+    return valueBets;
+  });
+  ipcMain.handle(
+    'valueTracker:update',
+    (_ev, payload: { id: string; patch: Partial<ValueBetRecord> }) => {
+      valueBets = valueBets
+        .map((b) => {
+          if (b.id !== payload.id) return b;
+          const merged: ValueBetRecord = {
+            ...b,
+            ...payload.patch,
+            id: b.id,
+            createdAt: b.createdAt,
+          };
+          if (
+            payload.patch.status !== undefined &&
+            payload.patch.realizedProfit === undefined
+          ) {
+            merged.realizedProfit = computeValueBetRealizedProfit(
+              merged.stake,
+              merged.odds,
+              merged.status
+            );
+          }
+          return normalizeValueBetRecord(merged) ?? merged;
+        })
+        .sort(sortValueBetsNewestFirst);
+      saveValueBets(valueBets);
+      return valueBets;
+    }
+  );
+  ipcMain.handle('valueTracker:delete', (_ev, id: string) => {
+    valueBets = valueBets.filter((b) => b.id !== id);
+    saveValueBets(valueBets);
+    return valueBets;
+  });
+  ipcMain.handle('valueTracker:restore', (_ev, bet: ValueBetRecord) => {
+    const normalized = normalizeValueBetRecord(bet) ?? bet;
+    if (!valueBets.some((b) => b.id === normalized.id)) {
+      valueBets = [normalized, ...valueBets].sort(sortValueBetsNewestFirst);
+      saveValueBets(valueBets);
+    }
+    return valueBets;
+  });
+  ipcMain.handle('valueTracker:importJson', (_ev, jsonText: string) => {
+    const result = importValueTrackerJsonIntoList(valueBets, jsonText);
+    if (result.added > 0) {
+      valueBets = result.bets;
+      saveValueBets(valueBets);
+    }
+    return {
+      bets: valueBets,
+      added: result.added,
+      skipped: result.skipped,
+    };
+  });
+
+  // Value Betting Guides Progress IPC
+  ipcMain.handle('valueGuides:getProgress', () => valueGuideProgress);
+  ipcMain.handle('valueGuides:saveProgress', (_ev, entry: ValueGuideProgressEntry) => {
+    if (!entry || typeof entry.guideId !== 'string' || !entry.guideId.trim()) {
+      return valueGuideProgress;
+    }
+    valueGuideProgress = {
+      ...valueGuideProgress,
+      [entry.guideId]: {
+        guideId: entry.guideId,
+        completed: Boolean(entry.completed),
+        completedChecklistIds: Array.isArray(entry.completedChecklistIds)
+          ? entry.completedChecklistIds
+          : [],
+        updatedAt: Date.now(),
+      },
+    };
+    saveValueGuideProgress(valueGuideProgress);
+    return valueGuideProgress;
   });
 
   function normalizeWatchDateRange(raw: DateRangeValue | undefined): DateRangeValue | undefined {

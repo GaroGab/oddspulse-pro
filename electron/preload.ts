@@ -12,6 +12,10 @@ import type {
   ScrapeSnapshot,
   TrackedBet,
   TrackerImportResult,
+  ValueBetRecord,
+  ValueGuideProgressEntry,
+  ValueGuideProgressMap,
+  ValueTrackerImportResult,
   VerifyPuntaPuntaRequest,
   VerifyPuntaPuntaResult,
   VerifyRowQuotesRequest,
@@ -19,6 +23,7 @@ import type {
   WelcomeBonusProgressEntry,
   WelcomeBonusProgressMap,
 } from '../src/shared/types';
+import type { ValueBetInput } from '../src/shared/valueTracker';
 
 export interface OddsPulseAPI {
   minimize: () => Promise<void>;
@@ -77,6 +82,19 @@ export interface OddsPulseAPI {
 
   getWelcomeBonusProgress: () => Promise<WelcomeBonusProgressMap>;
   saveWelcomeBonusProgress: (entry: WelcomeBonusProgressEntry) => Promise<WelcomeBonusProgressMap>;
+
+  listValueBets: () => Promise<ValueBetRecord[]>;
+  addValueBet: (bet: ValueBetInput) => Promise<ValueBetRecord[]>;
+  updateValueBet: (payload: {
+    id: string;
+    patch: Partial<ValueBetRecord>;
+  }) => Promise<ValueBetRecord[]>;
+  deleteValueBet: (id: string) => Promise<ValueBetRecord[]>;
+  restoreValueBet: (bet: ValueBetRecord) => Promise<ValueBetRecord[]>;
+  importValueBetsJson: (jsonText: string) => Promise<ValueTrackerImportResult>;
+
+  getValueGuideProgress: () => Promise<ValueGuideProgressMap>;
+  saveValueGuideProgress: (entry: ValueGuideProgressEntry) => Promise<ValueGuideProgressMap>;
 
   listWatches: () => Promise<RatingWatch[]>;
   getWatchStatus: () => Promise<RatingWatchEngineStatus>;
@@ -151,6 +169,16 @@ const api: OddsPulseAPI = {
 
   getWelcomeBonusProgress: () => ipcRenderer.invoke('bonuses:getProgress'),
   saveWelcomeBonusProgress: (entry) => ipcRenderer.invoke('bonuses:saveProgress', entry),
+
+  listValueBets: () => ipcRenderer.invoke('valueTracker:list'),
+  addValueBet: (bet) => ipcRenderer.invoke('valueTracker:add', bet),
+  updateValueBet: (payload) => ipcRenderer.invoke('valueTracker:update', payload),
+  deleteValueBet: (id) => ipcRenderer.invoke('valueTracker:delete', id),
+  restoreValueBet: (bet) => ipcRenderer.invoke('valueTracker:restore', bet),
+  importValueBetsJson: (jsonText) => ipcRenderer.invoke('valueTracker:importJson', jsonText),
+
+  getValueGuideProgress: () => ipcRenderer.invoke('valueGuides:getProgress'),
+  saveValueGuideProgress: (entry) => ipcRenderer.invoke('valueGuides:saveProgress', entry),
 
   listWatches: () => ipcRenderer.invoke('watches:list'),
   getWatchStatus: () => ipcRenderer.invoke('watches:getStatus'),

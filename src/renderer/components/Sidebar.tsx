@@ -1,7 +1,9 @@
 import React from 'react';
 import {
+  Activity,
   BarChart3,
   BellRing,
+  BookOpen,
   Calculator,
   ChevronLeft,
   Gift,
@@ -11,10 +13,18 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Target,
+  TrendingUp,
 } from 'lucide-react';
-import type { ScrapeSnapshot, TrackedBet } from '../../shared/types';
+import type {
+  ScrapeSnapshot,
+  TerminalWorkspace,
+  TrackedBet,
+  ValueBetRecord,
+} from '../../shared/types';
 import { formatEuro } from '../utils/format';
 import { LiveTelemetryWave } from './MotionPrimitives';
+import { SlidingPillTrack } from './SlidingPillTrack';
 
 export type NavTab =
   | 'oddsmatcher'
@@ -23,17 +33,42 @@ export type NavTab =
   | 'calculator'
   | 'bonuses'
   | 'watches'
-  | 'scrapers'
   | 'tracker'
+  | 'vb_scanner'
+  | 'vb_calculator'
+  | 'vb_simulator'
+  | 'vb_tracker'
+  | 'vb_guides'
+  | 'scrapers'
   | 'settings';
 
+export function isValueTab(tab: NavTab): boolean {
+  return (
+    tab === 'vb_scanner' ||
+    tab === 'vb_calculator' ||
+    tab === 'vb_simulator' ||
+    tab === 'vb_tracker' ||
+    tab === 'vb_guides'
+  );
+}
+
+export function isSharedTab(tab: NavTab): boolean {
+  return tab === 'scrapers' || tab === 'settings';
+}
+
 interface SidebarProps {
+  workspace: TerminalWorkspace;
   activeTab: NavTab;
   compact: boolean;
   onToggleCompact: () => void;
+  onSelectWorkspace: (ws: TerminalWorkspace) => void;
   onSelectTab: (tab: NavTab) => void;
   snapshot: ScrapeSnapshot;
   trackedBets: TrackedBet[];
+  valueBets: ValueBetRecord[];
+  valueOpportunitiesCount?: number;
+  valueGuidesCompleted?: number;
+  valueGuidesTotal?: number;
   lockedMultiCount: number;
   activeWatchesCount?: number;
   activeAlertsCount?: number;
@@ -41,20 +76,36 @@ interface SidebarProps {
   welcomeBonusesTotal?: number;
 }
 
-const SIDEBAR_OPEN_WIDTH = 244;
+const SIDEBAR_OPEN_WIDTH = 248;
 const SIDEBAR_COMPACT_WIDTH = 80;
-const NAV_ITEM_HEIGHT = 46;
+const NAV_ITEM_HEIGHT = 42;
 const NAV_ITEM_GAP = 4;
 const NAV_ITEM_STEP = NAV_ITEM_HEIGHT + NAV_ITEM_GAP;
 
+interface NavItemDef {
+  id: NavTab;
+  label: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  badge?: React.ReactNode;
+  badgeText?: string;
+  dotColor?: string;
+}
+
 export const Sidebar: React.FC<SidebarProps> = React.memo(
   ({
+    workspace,
     activeTab,
     compact,
     onToggleCompact,
+    onSelectWorkspace,
     onSelectTab,
     snapshot,
     trackedBets,
+    valueBets,
+    valueOpportunitiesCount = 0,
+    valueGuidesCompleted = 0,
+    valueGuidesTotal = 0,
     lockedMultiCount,
     activeWatchesCount = 0,
     activeAlertsCount = 0,
@@ -65,20 +116,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       (sum, b) => sum + (b.status === 'pending' ? 0 : b.realizedProfit),
       0
     );
+    const totalValueProfit = valueBets.reduce(
+      (sum, b) => sum + (b.status === 'pending' || b.status === 'void' ? 0 : b.realizedProfit),
+      0
+    );
     const okSources = snapshot.sources.filter((s) => s.state === 'ok').length;
     const enabledSources = snapshot.sources.filter((s) => s.enabled).length;
     const failedSources = snapshot.sources.filter((s) => s.enabled && s.state === 'error').length;
     const dutcherSurebets = snapshot.dutcherRows.filter((d) => d.isSurebet).length;
 
-    const items: Array<{
-      id: NavTab;
-      label: string;
-      subtitle: string;
-      icon: React.ReactNode;
-      badge?: React.ReactNode;
-      badgeText?: string;
-      dotColor?: string;
-    }> = [
+    const matchedItems: NavItemDef[] = [
       {
         id: 'oddsmatcher',
         label: 'Oddsmatcher',
@@ -101,7 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         dotColor: lockedMultiCount > 0 ? 'bg-accent-400' : undefined,
         badge:
           lockedMultiCount > 0 ? (
-            <span className="rounded-md bg-accent-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-200 border border-accent-400/40">
+            <span className="rounded-md border border-accent-400/40 bg-accent-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-200">
               {lockedMultiCount} LOCK
             </span>
           ) : (
@@ -200,6 +247,122 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           ) : undefined,
       },
       {
+        id: 'tracker',
+        label: 'Profit Tracker',
+        subtitle: 'Calendario & Analytics',
+        icon: <BarChart3 className="h-4 w-4" />,
+        badgeText: trackedBets.length > 0 ? formatEuro(totalProfit, true) : undefined,
+        badge:
+          trackedBets.length > 0 ? (
+            <span
+              className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                totalProfit >= 0
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {formatEuro(totalProfit, true)}
+            </span>
+          ) : undefined,
+      },
+    ];
+
+    const valueItems: NavItemDef[] = [
+      {
+        id: 'vb_scanner',
+        label: 'Scanner Value +EV',
+        subtitle: 'Quote Sharp vs Soft Live',
+        icon: <Target className="h-4 w-4" />,
+        badgeText: valueOpportunitiesCount > 0 ? `${valueOpportunitiesCount} +EV` : 'LIVE',
+        dotColor: valueOpportunitiesCount > 0 ? 'bg-emerald-400' : 'bg-sky-400',
+        badge:
+          valueOpportunitiesCount > 0 ? (
+            <span className="rounded-md border border-emerald-400/35 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+              {valueOpportunitiesCount} +EV
+            </span>
+          ) : (
+            <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+              LIVE
+            </span>
+          ),
+      },
+      {
+        id: 'vb_calculator',
+        label: 'Calcolatore +EV',
+        subtitle: 'Devig, Kelly, CLV, p-Val',
+        icon: <Calculator className="h-4 w-4" />,
+        badgeText: '5 MOD',
+        badge: (
+          <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+            5 MOD
+          </span>
+        ),
+      },
+      {
+        id: 'vb_simulator',
+        label: 'Simulatore Varianza',
+        subtitle: 'Monte Carlo & Drawdown',
+        icon: <Activity className="h-4 w-4" />,
+        badgeText: 'MC',
+        badge: (
+          <span className="rounded-md bg-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-violet-300">
+            MC
+          </span>
+        ),
+      },
+      {
+        id: 'vb_tracker',
+        label: 'Tracker Value',
+        subtitle: 'Diario, CLV & ADM',
+        icon: <BarChart3 className="h-4 w-4" />,
+        badgeText: valueBets.length > 0 ? formatEuro(totalValueProfit, true) : undefined,
+        dotColor:
+          valueBets.length > 0
+            ? totalValueProfit >= 0
+              ? 'bg-emerald-400'
+              : 'bg-rose-400'
+            : undefined,
+        badge:
+          valueBets.length > 0 ? (
+            <span
+              className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                totalValueProfit >= 0
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {formatEuro(totalValueProfit, true)}
+            </span>
+          ) : undefined,
+      },
+      {
+        id: 'vb_guides',
+        label: 'Guide Value Betting',
+        subtitle: 'Accademia & Manuale +EV',
+        icon: <BookOpen className="h-4 w-4" />,
+        badgeText:
+          valueGuidesTotal > 0 ? `${valueGuidesCompleted}/${valueGuidesTotal}` : undefined,
+        dotColor:
+          valueGuidesTotal > 0 && valueGuidesCompleted === valueGuidesTotal
+            ? 'bg-emerald-400'
+            : 'bg-sky-400',
+        badge:
+          valueGuidesTotal > 0 ? (
+            <span
+              className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                valueGuidesCompleted === valueGuidesTotal
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-sky-500/15 text-sky-300'
+              }`}
+            >
+              {valueGuidesCompleted}/{valueGuidesTotal}
+            </span>
+          ) : undefined,
+      },
+    ];
+
+    const sharedItems: NavItemDef[] = [
+      {
         id: 'scrapers',
         label: 'Motore Scraping',
         subtitle: 'Fonti & Telemetria',
@@ -221,25 +384,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         ),
       },
       {
-        id: 'tracker',
-        label: 'Profit Tracker',
-        subtitle: 'Calendario & Analytics',
-        icon: <BarChart3 className="h-4 w-4" />,
-        badgeText: trackedBets.length > 0 ? formatEuro(totalProfit, true) : undefined,
-        badge:
-          trackedBets.length > 0 ? (
-            <span
-              className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                totalProfit >= 0
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-rose-500/15 text-rose-300'
-              }`}
-            >
-              {formatEuro(totalProfit, true)}
-            </span>
-          ) : undefined,
-      },
-      {
         id: 'settings',
         label: 'Impostazioni',
         subtitle: 'Schermata & Layout',
@@ -247,18 +391,104 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       },
     ];
 
-    const exchangeSources = snapshot.sources.filter((s) => s.kind === 'exchange');
-    const activeIndex = Math.max(
-      0,
-      items.findIndex((item) => item.id === activeTab)
-    );
+    const primaryItems = workspace === 'value' ? valueItems : matchedItems;
+    const primaryActiveIdx = primaryItems.findIndex((i) => i.id === activeTab);
+    const sharedActiveIdx = sharedItems.findIndex((i) => i.id === activeTab);
+
+    const isValueMode = workspace === 'value';
+    const telemetrySources = isValueMode
+      ? snapshot.sources.filter(
+          (s) =>
+            s.id === 'pinnacle' ||
+            s.id === 'betfair_exchange' ||
+            s.id === 'smarkets_exchange'
+        )
+      : snapshot.sources.filter((s) => s.kind === 'exchange');
+
+    const renderNavButton = (item: NavItemDef, shortcutNum: number) => {
+      const isActive = activeTab === item.id;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          data-testid={`nav-tab-${item.id}`}
+          onClick={() => onSelectTab(item.id)}
+          aria-label={item.label}
+          className={`group relative z-10 flex h-[42px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 ${
+            isActive
+              ? 'text-white'
+              : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+          }`}
+        >
+          <div className="relative z-10 flex w-full items-center">
+            <div
+              className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
+                isActive
+                  ? isValueMode && !isSharedTab(item.id)
+                    ? 'scale-105 border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_14px_-4px_rgba(16,185,129,0.55)]'
+                    : 'scale-105 border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
+                  : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:scale-105 group-hover:border-slate-700 group-hover:text-slate-200'
+              }`}
+            >
+              {item.icon}
+              {item.dotColor && (
+                <span
+                  className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#0b090e] transition-all duration-150 ${
+                    item.dotColor
+                  } ${compact ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
+                />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div
+                aria-hidden={compact}
+                className={`sidebar-label ml-2.5 flex items-center justify-between gap-2 whitespace-nowrap ${
+                  compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-[12.5px] font-semibold leading-tight">
+                    {item.label}
+                  </div>
+                  <div className="truncate text-[10px] text-slate-500">{item.subtitle}</div>
+                </div>
+                {item.badge && <div className="shrink-0">{item.badge}</div>}
+              </div>
+            </div>
+          </div>
+
+          {compact && (
+            <div
+              data-testid={`sidebar-tooltip-${item.id}`}
+              className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.85)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
+            >
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                  <span>{item.label}</span>
+                  <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-400">
+                    Alt+{shortcutNum}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400">{item.subtitle}</div>
+              </div>
+              {item.badgeText && (
+                <span className="rounded-md bg-brand-400/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-300">
+                  {item.badgeText}
+                </span>
+              )}
+            </div>
+          )}
+        </button>
+      );
+    };
 
     return (
       <aside
         style={{ width: compact ? SIDEBAR_COMPACT_WIDTH : SIDEBAR_OPEN_WIDTH }}
-        className="sidebar-rail relative z-40 flex shrink-0 flex-col justify-between border-r border-slate-800/80 bg-[var(--bg-modal-solid)] py-3 pl-3 pr-[11px]"
+        className="sidebar-rail relative z-40 flex shrink-0 flex-col justify-between border-r border-slate-800/80 bg-[var(--bg-modal-solid)] py-2.5 pl-3 pr-[11px]"
       >
-        {/* Floating Edge Collapse/Expand Handle (pure CSS transform) */}
+        {/* Floating Edge Collapse/Expand Handle */}
         <button
           type="button"
           onClick={onToggleCompact}
@@ -278,118 +508,144 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           />
         </button>
 
-        {/* Top Section Header + Navigation List */}
-        <div>
-          {/* Fixed-height header label that fades cleanly without layout shift */}
-          <div className="mb-1 h-5 overflow-hidden px-2">
+        {/* Top: Workspace Mode Switcher + Dedicated & Shared Nav */}
+        <div className="flex min-h-0 flex-col">
+          {/* Workspace Switcher: Matched Betting vs Value Betting */}
+          <div className="mb-2">
+            {compact ? (
+              <button
+                type="button"
+                data-testid="workspace-switch-compact"
+                onClick={() => onSelectWorkspace(isValueMode ? 'matched' : 'value')}
+                title={
+                  isValueMode
+                    ? 'Modalità Value Betting attiva — Clicca per passare a Matched Betting'
+                    : 'Modalità Matched Betting attiva — Clicca per passare a Value Betting'
+                }
+                className={`group relative flex h-10 w-full flex-col items-center justify-center rounded-xl border transition-all ${
+                  isValueMode
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'border-brand-400/45 bg-brand-500/15 text-brand-300 hover:bg-brand-500/25'
+                }`}
+              >
+                {isValueMode ? (
+                  <TrendingUp className="h-4 w-4" />
+                ) : (
+                  <SlidersHorizontal className="h-4 w-4" />
+                )}
+                <span className="mt-0.5 font-mono text-[8px] font-extrabold tracking-wider">
+                  {isValueMode ? 'VALUE' : 'MATCH'}
+                </span>
+              </button>
+            ) : (
+              <SlidingPillTrack
+                activeKey={workspace}
+                className="grid grid-cols-2 rounded-xl border border-slate-800/90 bg-slate-950/90 p-1"
+                pillClassName={
+                  isValueMode
+                    ? 'rounded-lg border border-emerald-400/50 bg-gradient-to-r from-emerald-500/25 to-teal-500/20 shadow-[0_0_18px_-6px_rgba(16,185,129,0.6)]'
+                    : 'rounded-lg border border-brand-400/45 bg-gradient-to-r from-brand-500/22 to-accent-500/18 shadow-[0_0_18px_-6px_rgb(var(--brand-400)/0.55)]'
+                }
+              >
+                <button
+                  type="button"
+                  data-pill-key="matched"
+                  data-testid="workspace-switch-matched"
+                  onClick={() => onSelectWorkspace('matched')}
+                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                    !isValueMode ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>Matched</span>
+                </button>
+                <button
+                  type="button"
+                  data-pill-key="value"
+                  data-testid="workspace-switch-value"
+                  onClick={() => onSelectWorkspace('value')}
+                  className={`relative z-10 flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                    isValueMode ? 'text-emerald-200' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  <span>Value +EV</span>
+                </button>
+              </SlidingPillTrack>
+            )}
+          </div>
+
+          {/* Section Title Label */}
+          <div className="mb-1 h-4 overflow-hidden px-2">
             <div
-              className={`sidebar-label whitespace-nowrap pt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 ${
-                compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'
-              }`}
+              className={`sidebar-label whitespace-nowrap text-[9.5px] font-bold uppercase tracking-[0.16em] ${
+                isValueMode ? 'text-emerald-400/80' : 'text-slate-500'
+              } ${compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'}`}
             >
-              Terminale Matched Betting
+              {isValueMode ? 'Terminale Value Betting' : 'Terminale Matched Betting'}
             </div>
           </div>
 
-          {/* Navigation Section Buttons + GPU-composited sliding active highlight pill */}
+          {/* Primary Dedicated Navigation Group */}
           <div className="relative flex flex-col gap-1">
-            <div
-              aria-hidden="true"
-              data-testid="sidebar-active-pill"
-              style={{ transform: `translate3d(0, ${activeIndex * NAV_ITEM_STEP}px, 0)` }}
-              className="sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[46px] overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/22 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]"
-            >
-              <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-300))]" />
-            </div>
-
-            {items.map((item, idx) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectTab(item.id)}
-                  aria-label={item.label}
-                  className={`group relative z-10 flex h-[46px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 ${
-                    isActive
-                      ? 'text-white'
-                      : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+            {primaryActiveIdx >= 0 && (
+              <div
+                aria-hidden="true"
+                data-testid="sidebar-active-pill"
+                style={{ transform: `translate3d(0, ${primaryActiveIdx * NAV_ITEM_STEP}px, 0)` }}
+                className={`sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[42px] overflow-hidden rounded-xl border ${
+                  isValueMode
+                    ? 'border-emerald-400/45 bg-gradient-to-r from-emerald-500/22 via-emerald-500/10 to-sky-500/15 shadow-[0_0_24px_-8px_rgba(16,185,129,0.5)]'
+                    : 'border-brand-400/40 bg-gradient-to-r from-brand-500/22 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]'
+                }`}
+              >
+                <span
+                  className={`absolute inset-y-2 left-0 w-[3px] rounded-r-full ${
+                    isValueMode
+                      ? 'bg-gradient-to-b from-emerald-300 to-sky-400 shadow-[0_0_8px_#34d399]'
+                      : 'bg-gradient-to-b from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-300))]'
                   }`}
-                >
-                {/* Unclipped icon box + clipped flex-1 label slot */}
-                <div className="relative z-10 flex w-full items-center">
-                  <div
-                    className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
-                      isActive
-                        ? 'scale-105 border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
-                        : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:scale-105 group-hover:border-slate-700 group-hover:text-slate-200'
-                    }`}
-                  >
-                    {item.icon}
-                    {item.dotColor && (
-                      <span
-                        className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#0b090e] transition-all duration-150 ${
-                          item.dotColor
-                        } ${compact ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
-                      />
-                    )}
-                  </div>
+                />
+              </div>
+            )}
+            {primaryItems.map((item, idx) => renderNavButton(item, idx + 1))}
+          </div>
 
-                  {/* Label + Badge: clipped slot shrinks smoothly to 0px */}
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    <div
-                      aria-hidden={compact}
-                      className={`sidebar-label ml-3 flex items-center justify-between gap-2 whitespace-nowrap ${
-                        compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-semibold leading-tight">
-                          {item.label}
-                        </div>
-                        <div className="truncate text-[10px] text-slate-500">{item.subtitle}</div>
-                      </div>
-                      {item.badge && <div className="shrink-0">{item.badge}</div>}
-                    </div>
-                  </div>
-                </div>
+          {/* Shared Tools Divider */}
+          <div className="my-2 flex items-center gap-2 px-2">
+            <div className="h-px flex-1 bg-slate-800/85" />
+            {!compact && (
+              <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                Condivisi
+              </span>
+            )}
+            <div className="h-px flex-1 bg-slate-800/85" />
+          </div>
 
-                {/* Floating hover tooltip only when collapsed to icons-only */}
-                {compact && (
-                  <div
-                    data-testid={`sidebar-tooltip-${item.id}`}
-                    className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.85)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
-                  >
-                    <div>
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                        <span>{item.label}</span>
-                        <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-400">
-                          Alt+{idx + 1}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-400">{item.subtitle}</div>
-                    </div>
-                    {item.badgeText && (
-                      <span className="rounded-md bg-brand-400/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-300">
-                        {item.badgeText}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </button>
-            );
-          })}
+          {/* Shared Navigation Group (Scrapers + Settings) */}
+          <div className="relative flex flex-col gap-1">
+            {sharedActiveIdx >= 0 && (
+              <div
+                aria-hidden="true"
+                data-testid="sidebar-active-pill-shared"
+                style={{ transform: `translate3d(0, ${sharedActiveIdx * NAV_ITEM_STEP}px, 0)` }}
+                className="sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[42px] overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/22 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]"
+              >
+                <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-300))]" />
+              </div>
+            )}
+            {sharedItems.map((item, idx) => renderNavButton(item, primaryItems.length + idx + 1))}
           </div>
         </div>
 
-        {/* Bottom Live Exchange Telemetry Card (no backdrop-blur, pure CSS transition) */}
+        {/* Bottom Live Telemetry Card */}
         <div
-          style={{ height: compact ? 50 : 148 }}
+          style={{ height: compact ? 48 : 138 }}
           className="sidebar-card-shell relative overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/75"
         >
           {/* Expanded view */}
           <div
-            className={`sidebar-label absolute inset-x-0 top-0 w-[218px] p-2 ${
+            className={`sidebar-label absolute inset-x-0 top-0 w-[222px] p-2 ${
               compact
                 ? 'pointer-events-none translate-y-1.5 opacity-0'
                 : 'pointer-events-auto translate-y-0 opacity-100'
@@ -401,7 +657,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   active={Boolean(snapshot.stats.isRunning || okSources > 0)}
                   tone={snapshot.stats.isRunning ? 'brand' : 'emerald'}
                 />
-                Exchange Live
+                {isValueMode ? 'Fonti Sharp Live' : 'Exchange Live'}
               </span>
               {snapshot.stats.lastCycleDurationMs > 0 && (
                 <span className="font-mono text-[10px] text-slate-400">
@@ -411,36 +667,40 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             </div>
 
             <div className="space-y-1">
-              {exchangeSources.map((ex) => (
+              {telemetrySources.map((src) => (
                 <div
-                  key={ex.id}
+                  key={src.id}
                   className="flex items-center justify-between rounded-lg bg-slate-900/80 px-2.5 py-1 text-[11px]"
                 >
                   <div className="flex items-center gap-2">
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
-                        ex.state === 'ok'
+                        src.state === 'ok'
                           ? 'bg-emerald-400 shadow-[0_0_6px_#10b981]'
-                          : ex.state === 'error'
+                          : src.state === 'error'
                           ? 'bg-rose-400 shadow-[0_0_6px_#f43f5e]'
-                          : ex.state === 'scraping'
+                          : src.state === 'scraping'
                           ? 'animate-ping bg-brand-400'
                           : 'bg-slate-600'
                       }`}
                     />
-                    <span className="font-medium text-slate-300">{ex.shortName}</span>
+                    <span className="font-medium text-slate-300">{src.shortName}</span>
                   </div>
                   <span className="font-mono text-[10px] text-slate-400">
-                    {ex.marketsCount} mkt
+                    {src.marketsCount} mkt
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between border-t border-slate-800/80 px-0.5 pt-1.5 text-[10px] text-slate-400">
-              <span>Eventi collegati</span>
-              <span className="font-mono font-semibold text-brand-300">
-                {snapshot.stats.linkedEventsCount}
+            <div className="mt-1 flex items-center justify-between border-t border-slate-800/80 px-0.5 pt-1 text-[10px] text-slate-400">
+              <span>{isValueMode ? 'Opportunità +EV' : 'Eventi collegati'}</span>
+              <span
+                className={`font-mono font-semibold ${
+                  isValueMode ? 'text-emerald-300' : 'text-brand-300'
+                }`}
+              >
+                {isValueMode ? valueOpportunitiesCount : snapshot.stats.linkedEventsCount}
               </span>
             </div>
           </div>

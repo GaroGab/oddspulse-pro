@@ -33,12 +33,28 @@ import {
   type SavedMultiplePlan,
   type SavedMultiplePlanInput,
   type ScrapeSnapshot,
+  type TerminalWorkspace,
   type TrackedBet,
   type TrackedBetStatus,
   type TrackerImportResult,
+  type ValueBetRecord,
+  type ValueGuideProgressEntry,
+  type ValueGuideProgressMap,
+  type ValueTrackerImportResult,
   type WelcomeBonusProgressEntry,
   type WelcomeBonusProgressMap,
 } from '../shared/types';
+import { VALUE_BETTING_GUIDES } from '../shared/valueBettingGuides';
+import { findValueBets } from '../shared/valueBettingMatcher';
+import {
+  computeValueBetRealizedProfit,
+  createValueBetRecord,
+  mergeValueBets,
+  normalizeValueBetRecord,
+  parseValueTrackerImportJson,
+  sortValueBetsNewestFirst,
+  type ValueBetInput,
+} from '../shared/valueTracker';
 import { WELCOME_BONUS_GUIDES } from '../shared/welcomeBonuses';
 import { CalculatorDrawer } from './components/CalculatorDrawer';
 import { CalculatorView } from './components/CalculatorView';
@@ -55,9 +71,14 @@ import { RatingAlertBanner } from './components/RatingAlertBanner';
 import { RatingWatchView } from './components/RatingWatchView';
 import { ScrapersView } from './components/ScrapersView';
 import { SettingsView } from './components/SettingsView';
-import { Sidebar, type NavTab } from './components/Sidebar';
+import { isSharedTab, isValueTab, Sidebar, type NavTab } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
 import { TrackerView } from './components/TrackerView';
+import { ValueCalculatorView } from './components/value/ValueCalculatorView';
+import { ValueGuidesView } from './components/value/ValueGuidesView';
+import { ValueScannerView } from './components/value/ValueScannerView';
+import { ValueSimulatorView } from './components/value/ValueSimulatorView';
+import { ValueTrackerView } from './components/value/ValueTrackerView';
 import { ViewErrorBoundary } from './components/ViewErrorBoundary';
 import { WelcomeBonusesView } from './components/WelcomeBonusesView';
 import {
@@ -132,10 +153,39 @@ interface ToastMsg {
 }
 
 export const App: React.FC = () => {
+  const [workspace, setWorkspace] = useState<TerminalWorkspace>('matched');
   const [activeTab, setActiveTab] = useState<NavTab>('oddsmatcher');
+  const lastMatchedTabRef = useRef<NavTab>('oddsmatcher');
+  const lastValueTabRef = useRef<NavTab>('vb_scanner');
   const [snapshot, setSnapshot] = useState<ScrapeSnapshot>(INITIAL_SNAPSHOT);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [trackedBets, setTrackedBets] = useState<TrackedBet[]>([]);
+  const [valueBets, setValueBets] = useState<ValueBetRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem('oddspulse_value_bets_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as ValueBetRecord[];
+      }
+    } catch {
+      // Ignore storage fallback error
+    }
+    return [];
+  });
+  const [valueGuideProgress, setValueGuideProgress] = useState<ValueGuideProgressMap>(() => {
+    try {
+      const raw = localStorage.getItem('oddspulse_value_guides_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as ValueGuideProgressMap;
+        }
+      }
+    } catch {
+      // Ignore storage fallback error
+    }
+    return {};
+  });
   const [savedMultiples, setSavedMultiples] = useState<SavedMultiplePlan[]>(() => {
     try {
       const raw = localStorage.getItem('oddspulse_saved_multiples_v1');
@@ -203,19 +253,30 @@ export const App: React.FC = () => {
     );
   }, [settings.theme, settings.animationsEnabled]);
 
-  // Global keyboard shortcuts: Ctrl+K Command Palette & Alt+1..9 Section Jump
+  // Global keyboard shortcuts: Ctrl+K Command Palette & Alt+1..9 Section Jump (scoped to active workspace)
   useEffect(() => {
-    const orderedTabs: NavTab[] = [
-      'oddsmatcher',
-      'multiodds',
-      'dutcher',
-      'calculator',
-      'bonuses',
-      'watches',
-      'scrapers',
-      'tracker',
-      'settings',
-    ];
+    const orderedTabs: NavTab[] =
+      workspace === 'value'
+        ? [
+            'vb_scanner',
+            'vb_calculator',
+            'vb_simulator',
+            'vb_tracker',
+            'vb_guides',
+            'scrapers',
+            'settings',
+          ]
+        : [
+            'oddsmatcher',
+            'multiodds',
+            'dutcher',
+            'calculator',
+            'bonuses',
+            'watches',
+            'tracker',
+            'scrapers',
+            'settings',
+          ];
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -230,13 +291,15 @@ export const App: React.FC = () => {
         const nextTab = orderedTabs[idx];
         if (nextTab) {
           setSelectedRow(null);
+          if (isValueTab(nextTab)) lastValueTabRef.current = nextTab;
+          else if (!isSharedTab(nextTab)) lastMatchedTabRef.current = nextTab;
           setActiveTab(nextTab);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [workspace]);
 
   const pushToast = useCallback((title: string, body: string, kind: 'info' | 'surebet' = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -279,9 +342,15 @@ export const App: React.FC = () => {
     api.getSettings().then((s) => {
       setSettings(s);
       setStake(s.defaultStake);
+      if (s.activeWorkspace === 'value') {
+        setWorkspace('value');
+        setActiveTab((prev) => (isValueTab(prev) || isSharedTab(prev) ? prev : 'vb_scanner'));
+      }
     }).catch(() => {});
 
     api.listTrackedBets().then(setTrackedBets).catch(() => {});
+    api.listValueBets?.().then(setValueBets).catch(() => {});
+    api.getValueGuideProgress?.().then(setValueGuideProgress).catch(() => {});
     api.listSavedMultiples?.().then(setSavedMultiples).catch(() => {});
     api.getWelcomeBonusProgress?.().then(setWelcomeBonusProgress).catch(() => {});
     api.getSnapshot().then(setSnapshot).catch(() => {});
@@ -480,8 +549,33 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const handleSelectWorkspace = useCallback((ws: TerminalWorkspace) => {
+    setSelectedRow(null);
+    setWorkspace(ws);
+    if (ws === 'value') {
+      const target = lastValueTabRef.current || 'vb_scanner';
+      setActiveTab(target);
+    } else {
+      const target = lastMatchedTabRef.current || 'oddsmatcher';
+      setActiveTab(target);
+    }
+    setSettings((prev) => ({ ...prev, activeWorkspace: ws }));
+    void window.oddspulse?.updateSettings({ activeWorkspace: ws });
+  }, []);
+
   const handleSelectTab = useCallback((t: NavTab) => {
     setSelectedRow(null);
+    if (isValueTab(t)) {
+      lastValueTabRef.current = t;
+      setWorkspace('value');
+      setSettings((prev) => ({ ...prev, activeWorkspace: 'value' }));
+      void window.oddspulse?.updateSettings({ activeWorkspace: 'value' });
+    } else if (!isSharedTab(t)) {
+      lastMatchedTabRef.current = t;
+      setWorkspace('matched');
+      setSettings((prev) => ({ ...prev, activeWorkspace: 'matched' }));
+      void window.oddspulse?.updateSettings({ activeWorkspace: 'matched' });
+    }
     setActiveTab(t);
   }, []);
 
@@ -704,6 +798,143 @@ export const App: React.FC = () => {
       });
       const updated = await window.oddspulse?.saveWelcomeBonusProgress?.(entry);
       if (updated) setWelcomeBonusProgress(updated);
+    },
+    []
+  );
+
+  // Value Betting Tracker & Guides handlers (strictly isolated from Matched Betting)
+  const handleAddValueBet = useCallback(
+    async (input: ValueBetInput) => {
+      const updated = await window.oddspulse?.addValueBet?.(input);
+      if (updated) {
+        setValueBets(updated);
+      } else {
+        const created = createValueBetRecord(input);
+        setValueBets((prev) => {
+          const next = [created, ...prev.filter((b) => b.id !== created.id)].sort(
+            sortValueBetsNewestFirst
+          );
+          try {
+            localStorage.setItem('oddspulse_value_bets_v1', JSON.stringify(next));
+          } catch {
+            // Ignore
+          }
+          return next;
+        });
+      }
+      pushToast(
+        'Value Bet Registrata',
+        `${input.eventName} (${input.bookmakerName} @${input.odds.toFixed(2)}) salvata nel Tracker Value.`
+      );
+    },
+    [pushToast]
+  );
+
+  const handleUpdateValueBet = useCallback(
+    async (id: string, patch: Partial<ValueBetRecord>) => {
+      const updated = await window.oddspulse?.updateValueBet?.({ id, patch });
+      if (updated) {
+        setValueBets(updated);
+      } else {
+        setValueBets((prev) => {
+          const next = prev
+            .map((b) => {
+              if (b.id !== id) return b;
+              const merged: ValueBetRecord = { ...b, ...patch, id: b.id, createdAt: b.createdAt };
+              if (patch.status !== undefined && patch.realizedProfit === undefined) {
+                merged.realizedProfit = computeValueBetRealizedProfit(
+                  merged.stake,
+                  merged.odds,
+                  merged.status
+                );
+              }
+              return normalizeValueBetRecord(merged) ?? merged;
+            })
+            .sort(sortValueBetsNewestFirst);
+          try {
+            localStorage.setItem('oddspulse_value_bets_v1', JSON.stringify(next));
+          } catch {
+            // Ignore
+          }
+          return next;
+        });
+      }
+    },
+    []
+  );
+
+  const handleDeleteValueBet = useCallback(async (id: string) => {
+    const updated = await window.oddspulse?.deleteValueBet?.(id);
+    if (updated) {
+      setValueBets(updated);
+    } else {
+      setValueBets((prev) => {
+        const next = prev.filter((b) => b.id !== id);
+        try {
+          localStorage.setItem('oddspulse_value_bets_v1', JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
+    }
+  }, []);
+
+  const handleRestoreValueBet = useCallback(async (bet: ValueBetRecord) => {
+    const updated = await window.oddspulse?.restoreValueBet?.(bet);
+    if (updated) {
+      setValueBets(updated);
+    } else {
+      setValueBets((prev) => {
+        if (prev.some((b) => b.id === bet.id)) return prev;
+        const next = [bet, ...prev].sort(sortValueBetsNewestFirst);
+        try {
+          localStorage.setItem('oddspulse_value_bets_v1', JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
+    }
+  }, []);
+
+  const handleImportValueBetsJson = useCallback(
+    async (jsonText: string): Promise<ValueTrackerImportResult> => {
+      if (window.oddspulse?.importValueBetsJson) {
+        const result = await window.oddspulse.importValueBetsJson(jsonText);
+        setValueBets(result.bets);
+        return result;
+      }
+      const { entries, invalid } = parseValueTrackerImportJson(jsonText);
+      let summary: ValueTrackerImportResult = { bets: [], added: 0, skipped: invalid };
+      setValueBets((prev) => {
+        const { merged, added, skipped } = mergeValueBets(prev, entries);
+        summary = { bets: merged, added, skipped: skipped + invalid };
+        try {
+          localStorage.setItem('oddspulse_value_bets_v1', JSON.stringify(merged));
+        } catch {
+          // Ignore
+        }
+        return merged;
+      });
+      return summary;
+    },
+    []
+  );
+
+  const handleSaveValueGuideProgress = useCallback(
+    async (entry: ValueGuideProgressEntry) => {
+      setValueGuideProgress((prev) => {
+        const next = { ...prev, [entry.guideId]: entry };
+        try {
+          localStorage.setItem('oddspulse_value_guides_v1', JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
+        return next;
+      });
+      const updated = await window.oddspulse?.saveValueGuideProgress?.(entry);
+      if (updated) setValueGuideProgress(updated);
     },
     []
   );
@@ -958,8 +1189,12 @@ export const App: React.FC = () => {
 
   // Delayed grace timer before surfacing ConnectionAlert banner so transient micro-drops or active scrapes never trigger false alarms
   const suppressedByViewEmptyState =
-    (activeTab === 'oddsmatcher' || activeTab === 'multiodds' || activeTab === 'dutcher') &&
+    (activeTab === 'oddsmatcher' ||
+      activeTab === 'multiodds' ||
+      activeTab === 'dutcher' ||
+      activeTab === 'vb_scanner') &&
     snapshot.rows.length === 0 &&
+    (snapshot.backMarketGroups?.length ?? 0) === 0 &&
     !snapshot.stats.isRunning &&
     (!isBrowserOnline || snapshot.connection.health === 'offline');
 
@@ -1002,6 +1237,45 @@ export const App: React.FC = () => {
         .length,
     [welcomeBonusProgress]
   );
+  const valueGuidesCompleted = useMemo(
+    () => VALUE_BETTING_GUIDES.filter((g) => valueGuideProgress[g.id]?.completed).length,
+    [valueGuideProgress]
+  );
+  const valueOpportunitiesCount = useMemo(() => {
+    if ((snapshot.backMarketGroups?.length ?? 0) === 0 && snapshot.rows.length === 0) return 0;
+    return findValueBets(snapshot, {
+      benchmarkMode: settings.valueDefaultBenchmark || 'sharp_blend',
+      devigMethod: settings.valueDefaultDevig || 'shin',
+      bankroll: settings.valueBankroll || 1000,
+      kellyFraction: settings.valueKellyFraction || 0.25,
+      maxStakePct: settings.valueMaxStakePct || 3,
+      stealthRounding: settings.valueStealthRounding ?? 5,
+      sport: 'ALL',
+      market: 'ALL',
+      softBookmakers: [],
+      minOdds: 1.35,
+      maxOdds: 4.5,
+      minEvPct: settings.valueMinEvPct ?? 2,
+      maxEvPct: settings.valueMaxEvPct ?? 18,
+      minBookmakers: settings.valueMinBookmakers || 4,
+      minExchangeLiquidity: 15,
+      maxExchangeSpreadPct: 4.5,
+      excludeSharpAsSoft: true,
+      dateRange: { mode: 'all', startDate: null, endDate: null },
+      search: '',
+    }).stats.totalOpportunities;
+  }, [
+    snapshot,
+    settings.valueDefaultBenchmark,
+    settings.valueDefaultDevig,
+    settings.valueBankroll,
+    settings.valueKellyFraction,
+    settings.valueMaxStakePct,
+    settings.valueStealthRounding,
+    settings.valueMinEvPct,
+    settings.valueMaxEvPct,
+    settings.valueMinBookmakers,
+  ]);
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-base)] text-slate-100">
@@ -1017,6 +1291,8 @@ export const App: React.FC = () => {
 
       {/* Custom Frameless Titlebar */}
       <TitleBar
+        workspace={workspace}
+        valueOpportunitiesCount={valueOpportunitiesCount}
         snapshot={snapshot}
         theme={settings.theme}
         isBrowserOnline={isBrowserOnline}
@@ -1034,12 +1310,18 @@ export const App: React.FC = () => {
       {/* Main Layout */}
       <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
+          workspace={workspace}
           activeTab={activeTab}
           compact={settings.sidebarCompact}
           onToggleCompact={handleToggleSidebarCompact}
+          onSelectWorkspace={handleSelectWorkspace}
           onSelectTab={handleSelectTab}
           snapshot={snapshot}
           trackedBets={trackedBets}
+          valueBets={valueBets}
+          valueOpportunitiesCount={valueOpportunitiesCount}
+          valueGuidesCompleted={valueGuidesCompleted}
+          valueGuidesTotal={VALUE_BETTING_GUIDES.length}
           lockedMultiCount={lockedRows.length}
           activeWatchesCount={watchStatus.activeCount}
           activeAlertsCount={activeWatchAlerts.length}
@@ -1071,7 +1353,9 @@ export const App: React.FC = () => {
           >
             <ViewErrorBoundary
               resetKey={activeTab}
-              onFallbackHome={() => setActiveTab('oddsmatcher')}
+              onFallbackHome={() =>
+                setActiveTab(workspace === 'value' ? 'vb_scanner' : 'oddsmatcher')
+              }
             >
               {activeTab === 'oddsmatcher' && (
                 <OddsmatcherView
@@ -1207,6 +1491,55 @@ export const App: React.FC = () => {
                 />
               )}
 
+              {activeTab === 'vb_scanner' && (
+                <ValueScannerView
+                  snapshot={snapshot}
+                  settings={settings}
+                  isBrowserOnline={isBrowserOnline}
+                  autoScrapeActive={autoScrapeActive}
+                  tableDensity={settings.tableDensity}
+                  onUpdateSettings={(p) => void handleUpdateSettings(p)}
+                  onSaveValueBet={handleAddValueBet}
+                  onDateRangeFilterChange={handleDateRangeFilterChange}
+                  onRetryScrape={handleRunScrape}
+                  onRestartAutoScrape={() => void handleStartAutoScrape()}
+                  onOpenScrapers={handleOpenScrapers}
+                  onOpenGuides={() => handleSelectTab('vb_guides')}
+                />
+              )}
+
+              {activeTab === 'vb_calculator' && (
+                <ValueCalculatorView
+                  settings={settings}
+                  valueBets={valueBets}
+                  soundEnabled={settings.soundEnabled}
+                />
+              )}
+
+              {activeTab === 'vb_simulator' && <ValueSimulatorView settings={settings} />}
+
+              {activeTab === 'vb_tracker' && (
+                <ValueTrackerView
+                  bets={valueBets}
+                  settings={settings}
+                  onUpdateSettings={(p) => void handleUpdateSettings(p)}
+                  onAddBet={handleAddValueBet}
+                  onUpdateBet={handleUpdateValueBet}
+                  onDeleteBet={handleDeleteValueBet}
+                  onRestoreBet={handleRestoreValueBet}
+                  onImportJson={handleImportValueBetsJson}
+                  onNotify={(title, body) => pushToast(title, body, 'info')}
+                />
+              )}
+
+              {activeTab === 'vb_guides' && (
+                <ValueGuidesView
+                  progressMap={valueGuideProgress}
+                  onSaveProgress={(entry) => void handleSaveValueGuideProgress(entry)}
+                  onOpenTool={(target) => handleSelectTab(target)}
+                />
+              )}
+
               {activeTab === 'settings' && (
                 <SettingsView
                   settings={settings}
@@ -1247,6 +1580,7 @@ export const App: React.FC = () => {
       {/* Global Command Palette (Ctrl+K) */}
       <CommandPalette
         open={commandPaletteOpen}
+        workspace={workspace}
         snapshot={snapshot}
         activeTab={activeTab}
         theme={settings.theme}
@@ -1254,6 +1588,7 @@ export const App: React.FC = () => {
         sidebarCompact={settings.sidebarCompact}
         autoScrapeActive={autoScrapeActive}
         onClose={() => setCommandPaletteOpen(false)}
+        onSelectWorkspace={handleSelectWorkspace}
         onSelectTab={handleSelectTab}
         onSelectRow={(row) => setSelectedRow(row)}
         onRunScrape={handleRunScrape}

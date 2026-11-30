@@ -13,6 +13,7 @@ import {
   type BackOutcomeQuote,
   type DutcherLeg,
   type DutcherRow,
+  type ExchangeOutcomeQuote,
   type LiveVerifySideResult,
   type MarketType,
   type OddsmatcherRow,
@@ -883,7 +884,11 @@ export class ScraperEngine {
           const bestLegs: DutcherLeg[] = [];
           const groupQuotes: BackOutcomeQuote[] = [];
           const dedupQuotes = new Map<string, BackOutcomeQuote>();
+          const dedupExchangeQuotes = new Map<string, ExchangeOutcomeQuote>();
           const coveredKeys = new Set<string>();
+          const allExchangeSources = entries.filter(
+            (e) => e.market.sourceKind === 'exchange' && e.selections.length >= 2
+          );
 
           for (const key of requiredKeys) {
             let best: DutcherLeg | null = null;
@@ -931,11 +936,54 @@ export class ScraperEngine {
                 };
               }
             }
+
+            // Capture Exchange order-book Back & Lay quotes for Value Betting sharp pricing
+            for (const ex of allExchangeSources) {
+              const sel = ex.selections.find((s) => s.canonicalKey === key);
+              const hasBack = Boolean(sel?.backOdds && sel.backOdds > 1.01);
+              const hasLay = Boolean(sel?.layOdds && sel.layOdds > 1.01);
+              if (!sel || (!hasBack && !hasLay)) continue;
+              const exMeta = SOURCE_META.get(ex.market.sourceId);
+              const commission =
+                ex.market.sourceId === 'betfair_exchange'
+                  ? settings.betfairCommission
+                  : ex.market.sourceId === 'smarkets_exchange'
+                  ? settings.smarketsCommission
+                  : ex.market.sourceId === 'betflag_exchange'
+                  ? settings.betflagCommission
+                  : exMeta?.defaultCommission ?? 0.05;
+              const exKey = `${key}|${ex.market.sourceId}`;
+              const existingEx = dedupExchangeQuotes.get(exKey);
+              const scrapedAt = ex.market.scrapedAt || nowCycle;
+              if (!existingEx || scrapedAt >= existingEx.updatedAt) {
+                dedupExchangeQuotes.set(exKey, {
+                  selectionKey: key,
+                  selectionLabel: selLabel,
+                  exchangeId: ex.market.sourceId,
+                  exchangeName: ex.market.sourceName,
+                  backOdds: hasBack ? sel.backOdds : undefined,
+                  backLiquidity:
+                    sel.backLiquidity !== undefined ? round2(sel.backLiquidity) : undefined,
+                  layOdds: hasLay ? sel.layOdds : undefined,
+                  layLiquidity:
+                    sel.layLiquidity !== undefined ? round2(sel.layLiquidity) : undefined,
+                  commission,
+                  eventUrl: ex.market.eventUrl ?? exMeta?.url,
+                  eventId: ex.market.eventId,
+                  marketId: ex.market.sourceMarketId,
+                  sourceMetadata: ex.market.sourceMetadata,
+                  swapped: ex.swapped,
+                  cacheAgeSec: ex.market.cacheAgeSec ?? 0,
+                  updatedAt: scrapedAt,
+                });
+              }
+            }
             if (best) bestLegs.push(best);
           }
 
           if (coveredKeys.size === requiredKeys.length) {
             groupQuotes.push(...dedupQuotes.values());
+            const exchangeQuotes = Array.from(dedupExchangeQuotes.values());
             const groupUpdatedAt =
               groupQuotes.length > 0
                 ? Math.min(...groupQuotes.map((q) => q.updatedAt))
@@ -956,6 +1004,7 @@ export class ScraperEngine {
                 label: formatSelLabel(key, g.homeTeam, g.awayTeam),
               })),
               quotes: groupQuotes,
+              exchangeQuotes: exchangeQuotes.length > 0 ? exchangeQuotes : undefined,
               updatedAt: groupUpdatedAt,
             });
           }

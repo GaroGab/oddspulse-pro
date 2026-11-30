@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Activity,
   ArrowRight,
   BarChart3,
   BellRing,
+  BookOpen,
   Calculator,
   Command,
   Flame,
@@ -20,6 +22,8 @@ import {
   Settings,
   SlidersHorizontal,
   Square,
+  Target,
+  TrendingUp,
   Volume2,
   VolumeX,
   X,
@@ -28,6 +32,7 @@ import {
   THEME_CATALOG,
   type OddsmatcherRow,
   type ScrapeSnapshot,
+  type TerminalWorkspace,
   type ThemeId,
 } from '../../shared/types';
 import { formatOdds, formatPct } from '../utils/format';
@@ -36,6 +41,7 @@ import type { NavTab } from './Sidebar';
 
 interface CommandPaletteProps {
   open: boolean;
+  workspace: TerminalWorkspace;
   snapshot: ScrapeSnapshot;
   activeTab: NavTab;
   theme: ThemeId;
@@ -43,6 +49,7 @@ interface CommandPaletteProps {
   sidebarCompact: boolean;
   autoScrapeActive: boolean;
   onClose: () => void;
+  onSelectWorkspace: (ws: TerminalWorkspace) => void;
   onSelectTab: (tab: NavTab) => void;
   onSelectRow: (row: OddsmatcherRow) => void;
   onRunScrape: () => void;
@@ -54,7 +61,13 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  group: 'Eventi Live' | 'Sezioni Terminale' | 'Azioni Rapide' | 'Temi Colore';
+  group:
+    | 'Eventi Live'
+    | 'Value Betting (+EV)'
+    | 'Matched Betting'
+    | 'Strumenti Condivisi'
+    | 'Azioni Rapide'
+    | 'Temi Colore';
   title: string;
   subtitle: string;
   keywords: string;
@@ -66,6 +79,7 @@ interface PaletteItem {
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
+  workspace,
   snapshot,
   activeTab,
   theme,
@@ -73,6 +87,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   sidebarCompact,
   autoScrapeActive,
   onClose,
+  onSelectWorkspace,
   onSelectTab,
   onSelectRow,
   onRunScrape,
@@ -98,15 +113,98 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const items = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
 
-    const navItems: PaletteItem[] = [
+    const valueNavItems: PaletteItem[] = [
+      {
+        id: 'nav-vb-scanner',
+        group: 'Value Betting (+EV)',
+        title: 'Scanner Value +EV Live',
+        subtitle: 'Quote Soft vs Sharp (Pinnacle, Exchange, Consenso), Devig Shin & Kelly',
+        keywords: 'value betting scanner ev +ev pinnacle devig shin fair odds kelly',
+        icon: <Target className="h-4 w-4 text-emerald-300" />,
+        shortcut: workspace === 'value' ? 'Alt+1' : undefined,
+        badge:
+          activeTab === 'vb_scanner' ? (
+            <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('vb_scanner'),
+      },
+      {
+        id: 'nav-vb-calculator',
+        group: 'Value Betting (+EV)',
+        title: 'Calcolatore EV, Devig, Kelly & CLV',
+        subtitle: '5 modelli No-Vig, Kelly Frazionario/Simultaneo, CLV e Buchdahl p-Value',
+        keywords: 'calcolatore ev devig shin power odds ratio kelly clv z-score p-value buchdahl',
+        icon: <Calculator className="h-4 w-4 text-sky-300" />,
+        shortcut: workspace === 'value' ? 'Alt+2' : undefined,
+        badge:
+          activeTab === 'vb_calculator' ? (
+            <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('vb_calculator'),
+      },
+      {
+        id: 'nav-vb-simulator',
+        group: 'Value Betting (+EV)',
+        title: 'Simulatore Varianza Monte Carlo',
+        subtitle: 'Stress-test bankroll, drawdown P95, Risk of Ruin e serie negative',
+        keywords: 'simulatore varianza monte carlo drawdown risk of ruin bankroll downswing',
+        icon: <Activity className="h-4 w-4 text-violet-300" />,
+        shortcut: workspace === 'value' ? 'Alt+3' : undefined,
+        badge:
+          activeTab === 'vb_simulator' ? (
+            <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('vb_simulator'),
+      },
+      {
+        id: 'nav-vb-tracker',
+        group: 'Value Betting (+EV)',
+        title: 'Tracker Value Bets & CLV',
+        subtitle: 'Diario isolato dal Matched Betting, EV vs Reale, CLV medio e Salute ADM',
+        keywords: 'tracker value bets clv closing line diario salute bookmaker adm gubbing',
+        icon: <BarChart3 className="h-4 w-4 text-emerald-300" />,
+        shortcut: workspace === 'value' ? 'Alt+4' : undefined,
+        badge:
+          activeTab === 'vb_tracker' ? (
+            <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('vb_tracker'),
+      },
+      {
+        id: 'nav-vb-guides',
+        group: 'Value Betting (+EV)',
+        title: 'Guide Value Betting (Accademia +EV)',
+        subtitle: '8 manuali operativi: Devig, Kelly, CLV, Varianza, Stealth ADM e Workflow',
+        keywords: 'guide manuale accademia value betting stealth adm devig kelly clv',
+        icon: <BookOpen className="h-4 w-4 text-sky-300" />,
+        shortcut: workspace === 'value' ? 'Alt+5' : undefined,
+        badge:
+          activeTab === 'vb_guides' ? (
+            <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('vb_guides'),
+      },
+    ];
+
+    const matchedNavItems: PaletteItem[] = [
       {
         id: 'nav-oddsmatcher',
-        group: 'Sezioni Terminale',
+        group: 'Matched Betting',
         title: 'Oddsmatcher Live',
         subtitle: 'Tabella Punta & Banca in tempo reale, filtri e preset',
         keywords: 'oddsmatcher punta banca quote live surebet',
         icon: <SlidersHorizontal className="h-4 w-4 text-brand-300" />,
-        shortcut: 'Alt+1',
+        shortcut: workspace === 'matched' ? 'Alt+1' : undefined,
         badge:
           activeTab === 'oddsmatcher' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -117,12 +215,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'nav-multiodds',
-        group: 'Sezioni Terminale',
+        group: 'Matched Betting',
         title: 'Multiodds Pro',
         subtitle: 'Costruttore manuale multiple, piani salvati e ottimizzatore sequenziale',
         keywords: 'multiodds multipla sequenziale gambe salvate',
         icon: <Layers className="h-4 w-4 text-accent-300" />,
-        shortcut: 'Alt+2',
+        shortcut: workspace === 'matched' ? 'Alt+2' : undefined,
         badge:
           activeTab === 'multiodds' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -133,12 +231,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'nav-dutcher',
-        group: 'Sezioni Terminale',
+        group: 'Matched Betting',
         title: 'Dutcher & Oddsmatcher Punta-Punta',
         subtitle: 'Copertura Bookmaker vs Bookmaker senza Exchange',
         keywords: 'dutcher punta arbs surebet bookmaker lavagna',
         icon: <Scale className="h-4 w-4 text-emerald-300" />,
-        shortcut: 'Alt+3',
+        shortcut: workspace === 'matched' ? 'Alt+3' : undefined,
         badge:
           activeTab === 'dutcher' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -149,12 +247,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'nav-calculator',
-        group: 'Sezioni Terminale',
+        group: 'Matched Betting',
         title: 'Calcolatore Bonus & Quote Libere',
         subtitle: 'Normale, Freebet SNR, Bonus SR, Rimborso RF, Rollover e Underlay/Overlay',
         keywords: 'calcolatore freebet snr sr rollover rimborso rf underlay overlay',
         icon: <Calculator className="h-4 w-4 text-brand-300" />,
-        shortcut: 'Alt+4',
+        shortcut: workspace === 'matched' ? 'Alt+4' : undefined,
         badge:
           activeTab === 'calculator' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -165,12 +263,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'nav-bonuses',
-        group: 'Sezioni Terminale',
+        group: 'Matched Betting',
         title: 'Bonus Benvenuto',
         subtitle: 'Guide step-by-step ADM, checklist avanzamento e simulatore profittabilità',
         keywords: 'bonus benvenuto welcome guide simulatore benvenuto offerte adm promo',
         icon: <Gift className="h-4 w-4 text-brand-300" />,
-        shortcut: 'Alt+5',
+        shortcut: workspace === 'matched' ? 'Alt+5' : undefined,
         badge:
           activeTab === 'bonuses' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -181,12 +279,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'nav-watches',
-        group: 'Sezioni Terminale',
+        group: 'Matched Betting',
         title: 'Radar Rating',
         subtitle: 'Monitoraggio automatico soglie rating con allarme sonoro',
         keywords: 'radar rating alert avvisi tracking campanella',
         icon: <BellRing className="h-4 w-4 text-amber-300" />,
-        shortcut: 'Alt+6',
+        shortcut: workspace === 'matched' ? 'Alt+6' : undefined,
         badge:
           activeTab === 'watches' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -196,13 +294,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         onRun: () => onSelectTab('watches'),
       },
       {
+        id: 'nav-tracker',
+        group: 'Matched Betting',
+        title: 'Profit Tracker & Analytics (MB)',
+        subtitle: 'Calendario profitti giornalieri, KPI, registro giocate e analytics bookmaker',
+        keywords: 'tracker profit profitti calendario storico bilancio grafici guadagno',
+        icon: <BarChart3 className="h-4 w-4 text-emerald-300" />,
+        shortcut: workspace === 'matched' ? 'Alt+7' : undefined,
+        badge:
+          activeTab === 'tracker' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectTab('tracker'),
+      },
+    ];
+
+    const sharedNavItems: PaletteItem[] = [
+      {
         id: 'nav-scrapers',
-        group: 'Sezioni Terminale',
+        group: 'Strumenti Condivisi',
         title: 'Motore Scraping & Telemetria',
-        subtitle: 'Stato fonti ADM/Exchange, latenze, log e commissioni',
-        keywords: 'scraper fonti bookmaker exchange telemetria log connessione',
+        subtitle: 'Stato fonti Pinnacle/Exchange/ADM, latenze, log e commissioni',
+        keywords: 'scraper fonti bookmaker exchange pinnacle telemetria log connessione',
         icon: <Radar className="h-4 w-4 text-sky-300" />,
-        shortcut: 'Alt+7',
+        shortcut: workspace === 'value' ? 'Alt+6' : 'Alt+8',
         badge:
           activeTab === 'scrapers' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -212,29 +329,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         onRun: () => onSelectTab('scrapers'),
       },
       {
-        id: 'nav-tracker',
-        group: 'Sezioni Terminale',
-        title: 'Profit Tracker & Analytics',
-        subtitle: 'Calendario profitti giornalieri, KPI, registro giocate e analytics bookmaker',
-        keywords: 'tracker profit profitti calendario storico bilancio grafici guadagno',
-        icon: <BarChart3 className="h-4 w-4 text-emerald-300" />,
-        shortcut: 'Alt+8',
-        badge:
-          activeTab === 'tracker' ? (
-            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
-              ATTIVA
-            </span>
-          ) : undefined,
-        onRun: () => onSelectTab('tracker'),
-      },
-      {
         id: 'nav-settings',
-        group: 'Sezioni Terminale',
+        group: 'Strumenti Condivisi',
         title: 'Impostazioni Schermata & Layout',
         subtitle: 'Temi colore, split-screen, zoom, densità tabella e stake predefinito',
         keywords: 'impostazioni tema colori finestra zoom layout densita',
         icon: <Settings className="h-4 w-4 text-slate-300" />,
-        shortcut: 'Alt+9',
+        shortcut: workspace === 'value' ? 'Alt+7' : 'Alt+9',
         badge:
           activeTab === 'settings' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
@@ -245,7 +346,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
     ];
 
+    const navItems: PaletteItem[] =
+      workspace === 'value'
+        ? [...valueNavItems, ...sharedNavItems, ...matchedNavItems]
+        : [...matchedNavItems, ...sharedNavItems, ...valueNavItems];
+
     const quickActions: PaletteItem[] = [
+      {
+        id: 'act-switch-workspace',
+        group: 'Azioni Rapide',
+        title:
+          workspace === 'value'
+            ? 'Passa al Terminale Matched Betting'
+            : 'Passa al Terminale Value Betting (+EV)',
+        subtitle:
+          workspace === 'value'
+            ? 'Apre Oddsmatcher, Multiodds, Dutcher, Bonus Benvenuto e Tracker MB'
+            : 'Apre Scanner Value +EV, Calcolatore Devig/Kelly, Simulatore Varianza, Tracker CLV e Guide',
+        keywords: 'cambia modalita workspace matched value betting +ev',
+        icon:
+          workspace === 'value' ? (
+            <SlidersHorizontal className="h-4 w-4 text-brand-300" />
+          ) : (
+            <TrendingUp className="h-4 w-4 text-emerald-300" />
+          ),
+        onRun: () => onSelectWorkspace(workspace === 'value' ? 'matched' : 'value'),
+      },
       {
         id: 'act-scrape-now',
         group: 'Azioni Rapide',
@@ -372,12 +498,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     ];
   }, [
     query,
+    workspace,
     snapshot.rows,
     activeTab,
     theme,
     soundEnabled,
     sidebarCompact,
     autoScrapeActive,
+    onSelectWorkspace,
     onSelectTab,
     onSelectRow,
     onRunScrape,

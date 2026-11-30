@@ -182,6 +182,25 @@ export interface BackOutcomeQuote {
   updatedAt: number;
 }
 
+export interface ExchangeOutcomeQuote {
+  selectionKey: string;
+  selectionLabel: string;
+  exchangeId: SourceId;
+  exchangeName: string;
+  backOdds?: number;
+  backLiquidity?: number;
+  layOdds?: number;
+  layLiquidity?: number;
+  commission: number;
+  eventUrl?: string;
+  eventId?: string;
+  marketId?: string;
+  sourceMetadata?: Record<string, string>;
+  swapped?: boolean;
+  cacheAgeSec?: number;
+  updatedAt: number;
+}
+
 export interface BackMarketGroup {
   id: string;
   eventKey: string;
@@ -195,6 +214,8 @@ export interface BackMarketGroup {
   marketLabel: string;
   outcomes: { key: string; label: string }[];
   quotes: BackOutcomeQuote[];
+  /** Optional Exchange order-book quotes (Back/Lay + liquidity) for sharp Value Betting pricing */
+  exchangeQuotes?: ExchangeOutcomeQuote[];
   updatedAt: number;
 }
 
@@ -569,6 +590,89 @@ export interface WelcomeBonusProgressEntry {
 }
 
 export type WelcomeBonusProgressMap = Record<string, WelcomeBonusProgressEntry>;
+
+/* =========================================================================
+   VALUE BETTING TYPES (Sezione completamente separata dal Matched Betting)
+   ========================================================================= */
+
+export type TerminalWorkspace = 'matched' | 'value';
+
+export type DevigMethod = 'shin' | 'power' | 'odds_ratio' | 'multiplicative' | 'additive';
+
+export type ValueBenchmarkMode = 'sharp_blend' | 'pinnacle' | 'exchange' | 'market_consensus';
+
+export type StealthRoundingStep = 0 | 1 | 5 | 10;
+
+export type ValueBetStatus = 'pending' | 'won' | 'lost' | 'void' | 'half_won' | 'half_lost';
+
+export type BookmakerAccountStatus = 'healthy' | 'warning' | 'limited';
+
+export interface BookmakerAccountHealthEntry {
+  status: BookmakerAccountStatus;
+  maxStakeHint?: number;
+  notes?: string;
+  updatedAt: number;
+}
+
+export type ValueBookmakerHealthMap = Record<string, BookmakerAccountHealthEntry>;
+
+export interface ValueBetRecord {
+  id: string;
+  createdAt: number;
+  /** Data locale contabile YYYY-MM-DD */
+  date: string;
+  eventKey?: string;
+  eventName: string;
+  league: string;
+  sport: SportKey;
+  startTime?: string;
+  marketType: MarketType;
+  marketLabel: string;
+  selectionKey?: string;
+  selectionLabel: string;
+  bookmakerId?: SourceId;
+  bookmakerName: string;
+  /** Quota piazzata sul bookmaker soft */
+  odds: number;
+  /** Fair odds no-vig stimate al momento della giocata */
+  fairOdds: number;
+  /** Descrizione del benchmark sharp utilizzato (es. "Pinnacle + Exchange") */
+  benchmarkSource: string;
+  devigMethod: DevigMethod;
+  /** Expected Value % all'ingresso: ((odds / fairOdds) - 1) * 100 */
+  evPct: number;
+  /** Importo reale puntato (€) */
+  stake: number;
+  /** Profitto atteso matematico (€): stake * (evPct / 100) */
+  expectedProfit: number;
+  kellyFractionUsed?: number;
+  /** Quota di chiusura grezza sul benchmark sharp (es. Pinnacle closing) */
+  closingOdds?: number | null;
+  /** Quota fair no-vig alla chiusura (per CLV no-vig) */
+  closingFairOdds?: number | null;
+  /** Closing Line Value % = ((odds / closingFairOdds) - 1) * 100 */
+  clvPct?: number | null;
+  status: ValueBetStatus;
+  /** Profitto/perdita netto realizzato (€) */
+  realizedProfit: number;
+  notes?: string;
+}
+
+export interface ValueTrackerImportResult {
+  bets: ValueBetRecord[];
+  added: number;
+  skipped: number;
+}
+
+export interface ValueGuideProgressEntry {
+  guideId: string;
+  completed: boolean;
+  completedChecklistIds: string[];
+  updatedAt: number;
+}
+
+export type ValueGuideProgressMap = Record<string, ValueGuideProgressEntry>;
+
 export interface TargetedScrapeFilter {
   sports?: SportKey[];
   dateWindow?: ScrapeDateWindow;
@@ -785,6 +889,18 @@ export interface AppSettings {
   drawerWidth: number; // 460..760 px
   animationsEnabled: boolean;
   theme: ThemeId;
+  // Value Betting dedicated preferences (isolated from Matched Betting)
+  activeWorkspace?: TerminalWorkspace;
+  valueBankroll: number;
+  valueKellyFraction: number;
+  valueMaxStakePct: number;
+  valueStealthRounding: StealthRoundingStep;
+  valueDefaultDevig: DevigMethod;
+  valueDefaultBenchmark: ValueBenchmarkMode;
+  valueMinEvPct: number;
+  valueMaxEvPct: number;
+  valueMinBookmakers: number;
+  valueBookmakerHealth?: ValueBookmakerHealthMap;
 }
 
 export const SOURCE_CATALOG: SourceConfig[] = [
@@ -1153,4 +1269,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   drawerWidth: 760,
   animationsEnabled: true,
   theme: 'gold',
+  activeWorkspace: 'matched',
+  valueBankroll: 1000,
+  valueKellyFraction: 0.25,
+  valueMaxStakePct: 3,
+  valueStealthRounding: 5,
+  valueDefaultDevig: 'shin',
+  valueDefaultBenchmark: 'sharp_blend',
+  valueMinEvPct: 2,
+  valueMaxEvPct: 18,
+  valueMinBookmakers: 4,
+  valueBookmakerHealth: {},
 };
