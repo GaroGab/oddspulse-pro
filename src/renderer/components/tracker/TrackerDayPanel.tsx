@@ -79,9 +79,9 @@ export const TrackerDayPanel: React.FC<TrackerDayPanelProps> = React.memo(
       <section
         aria-labelledby="tracker-day-panel-title"
         data-testid="tracker-day-panel"
-        className="glass-panel flex flex-col gap-3 rounded-2xl p-4"
+        className="glass-panel flex flex-col gap-2.5 rounded-2xl p-3.5"
       >
-        <header className="flex items-start justify-between gap-2.5 border-b border-slate-800/80 pb-3">
+        <header className="flex items-start justify-between gap-2.5 border-b border-slate-800/80 pb-2.5">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-brand-300">
               {isToday ? 'Oggi' : 'Giorno selezionato'}
@@ -119,7 +119,7 @@ export const TrackerDayPanel: React.FC<TrackerDayPanelProps> = React.memo(
             Nessun movimento in questa data.
           </p>
         ) : (
-          <ul className="flex max-h-[340px] flex-col gap-2 overflow-y-auto pr-0.5">
+          <ul className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-0.5">
             {entries.map((entry) => {
               const manual = isManualEntry(entry);
               const pending = isPendingBet(entry);

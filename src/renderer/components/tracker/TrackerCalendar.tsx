@@ -126,19 +126,19 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
       <section
         aria-label="Calendario dei movimenti"
         data-testid="tracker-calendar"
-        className="glass-panel flex min-w-0 flex-col gap-3.5 rounded-2xl p-4"
+        className="glass-panel flex min-w-0 flex-col gap-2.5 rounded-2xl p-3"
       >
         {/* Header calendario */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => handleShift(-1)}
               aria-label="Mese precedente"
               title="Mese precedente"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/70 text-slate-300 transition hover:border-brand-400/50 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/70 text-slate-300 transition hover:border-brand-400/50 hover:text-white"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3.5 w-3.5" />
             </button>
 
             <div className="relative">
@@ -152,11 +152,11 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
                 aria-haspopup="dialog"
                 title="Scegli mese e anno"
                 data-testid="tracker-month-picker-btn"
-                className="inline-flex h-9 min-w-[196px] items-center justify-center gap-2 rounded-xl border border-transparent px-3 font-display text-base font-bold text-white transition hover:border-slate-700/80 hover:bg-slate-900/70"
+                className="inline-flex h-8 min-w-[172px] items-center justify-center gap-1.5 rounded-xl border border-transparent px-2.5 font-display text-sm font-bold text-white transition hover:border-slate-700/80 hover:bg-slate-900/70"
               >
                 <span>{title}</span>
                 <ChevronDown
-                  className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${
+                  className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
                     pickerOpen ? 'rotate-180 text-brand-300' : ''
                   }`}
                 />
@@ -233,17 +233,17 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
               onClick={() => handleShift(1)}
               aria-label="Mese successivo"
               title="Mese successivo"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/70 text-slate-300 transition hover:border-brand-400/50 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-800 bg-slate-950/70 text-slate-300 transition hover:border-brand-400/50 hover:text-white"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-baseline gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-baseline gap-1.5">
               <span className="text-[11px] font-medium text-slate-400">Totale mese</span>
               <span
-                className={`font-mono text-sm font-extrabold tabular-nums ${
+                className={`font-mono text-xs font-extrabold tabular-nums ${
                   monthTotal > 0
                     ? 'text-emerald-400'
                     : monthTotal < 0
@@ -257,7 +257,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
             <button
               type="button"
               onClick={handleGoToday}
-              className="rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-brand-200"
+              className="rounded-lg border border-slate-700/80 bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-brand-200"
             >
               Oggi
             </button>
@@ -265,7 +265,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
         </header>
 
         {/* Giorni della settimana */}
-        <div className="grid grid-cols-7 gap-1.5" aria-hidden="true">
+        <div className="grid grid-cols-7 gap-1" aria-hidden="true">
           {weekdays.map((wd) => (
             <span
               key={wd}
@@ -277,7 +277,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
         </div>
 
         {/* Griglia 42 giorni */}
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1">
           {cells.map((cell) => {
             const isToday = cell.iso === today;
             const isSelected = cell.iso === selectedDate;
@@ -314,7 +314,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
                 aria-current={isToday ? 'date' : undefined}
                 aria-label={describeCell(cell)}
                 data-testid={`tracker-day-${cell.iso}`}
-                className={`group relative flex min-h-[64px] flex-col items-start justify-between rounded-xl border p-1.5 text-left transition duration-150 hover:-translate-y-[1px] ${
+                className={`group relative flex min-h-[46px] flex-col items-start justify-between rounded-lg border p-1 text-left transition duration-150 hover:-translate-y-[1px] ${
                   isSelected
                     ? 'border-brand-400 ring-2 ring-brand-400/25 shadow-glow'
                     : isGain
@@ -328,7 +328,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
               >
                 <div className="flex w-full items-start justify-between gap-1">
                   <span
-                    className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-xs tabular-nums ${
+                    className={`flex h-5 w-5 items-center justify-center rounded-full font-mono text-[11px] tabular-nums ${
                       isToday
                         ? 'bg-gradient-to-br from-brand-300 to-accent-400 font-extrabold text-slate-950 shadow-glow'
                         : isSelected
@@ -348,13 +348,13 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
                               cell.totalCount === 1 ? 'movimento' : 'movimenti'
                             }`
                       }
-                      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center gap-0.5 rounded-full border px-1 font-mono text-[10px] font-bold tabular-nums ${
+                      className={`inline-flex h-[15px] min-w-[15px] items-center justify-center gap-0.5 rounded-full border px-1 font-mono text-[9px] font-bold tabular-nums ${
                         cell.pendingCount > 0
                           ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
                           : 'border-slate-700/80 bg-slate-950/70 text-slate-300'
                       }`}
                     >
-                      {cell.pendingCount > 0 && <Clock className="h-2.5 w-2.5" />}
+                      {cell.pendingCount > 0 && <Clock className="h-2 w-2" />}
                       {cell.totalCount}
                     </span>
                   )}
@@ -362,7 +362,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
 
                 {cell.settledCount > 0 ? (
                   <span
-                    className={`mt-auto w-full truncate font-mono text-xs font-extrabold tracking-tight tabular-nums ${
+                    className={`mt-auto w-full truncate font-mono text-[11px] font-extrabold tracking-tight tabular-nums ${
                       isGain
                         ? 'text-emerald-200'
                         : isLoss
@@ -373,7 +373,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
                     {formatSignedEuro(cell.total, false)}
                   </span>
                 ) : cell.pendingCount > 0 ? (
-                  <span className="mt-auto w-full truncate font-mono text-[11px] font-bold tracking-tight tabular-nums text-amber-300/90">
+                  <span className="mt-auto w-full truncate font-mono text-[10px] font-bold tracking-tight tabular-nums text-amber-300/90">
                     {formatSignedEuro(cell.pendingExpected, false)}
                   </span>
                 ) : null}
@@ -385,7 +385,7 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
         {/* Legenda */}
         <footer
           aria-hidden="true"
-          className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-800/80 pt-3 text-[11px] text-slate-400"
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-slate-800/80 pt-2 text-[10px] text-slate-400"
         >
           <span className="inline-flex items-center gap-1.5">
             <i className="inline-block h-2.5 w-2.5 rounded-[3px] bg-emerald-400" />

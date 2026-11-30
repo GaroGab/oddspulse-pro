@@ -124,9 +124,8 @@ export const TrackerSummaryCards: React.FC<TrackerSummaryCardsProps> = React.mem
       >
         {/* 1. Guadagno mensile */}
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-          <SpotlightCard className="relative h-full rounded-2xl p-4">
-            <div className="aurora-bar absolute inset-x-0 top-0 h-[2px] opacity-85" />
-            <div className="flex h-full flex-col gap-2">
+          <SpotlightCard className="relative h-full rounded-2xl p-3.5">
+            <div className="flex h-full flex-col gap-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -183,10 +182,9 @@ export const TrackerSummaryCards: React.FC<TrackerSummaryCardsProps> = React.mem
           transition={{ delay: 0.04 }}
           className="md:col-span-2 md:order-3 xl:order-2 xl:col-span-1"
         >
-          <SpotlightCard className="relative h-full rounded-2xl p-4">
-            <div className="aurora-bar absolute inset-x-0 top-0 h-[2px] opacity-90" />
+          <SpotlightCard className="relative h-full rounded-2xl p-3.5">
             <div className="grid h-full grid-cols-1 gap-4 sm:grid-cols-[minmax(190px,1fr)_minmax(0,1.55fr)]">
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -239,7 +237,7 @@ export const TrackerSummaryCards: React.FC<TrackerSummaryCardsProps> = React.mem
                 <div
                   role="group"
                   aria-label={`Andamento mensile ${year}`}
-                  className="grid h-full min-h-[108px] grid-cols-12 items-end gap-1.5"
+                  className="grid h-full min-h-[96px] grid-cols-12 items-end gap-1.5"
                 >
                   {bars.map((bar) => {
                     const isActive = bar.index === month;
@@ -302,9 +300,8 @@ export const TrackerSummaryCards: React.FC<TrackerSummaryCardsProps> = React.mem
           transition={{ delay: 0.08 }}
           className="md:order-2 xl:order-3"
         >
-          <SpotlightCard className="relative h-full rounded-2xl p-4">
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-slate-700 via-slate-400/70 to-slate-700" />
-            <div className="flex h-full flex-col gap-2">
+          <SpotlightCard className="relative h-full rounded-2xl p-3.5">
+            <div className="flex h-full flex-col gap-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">

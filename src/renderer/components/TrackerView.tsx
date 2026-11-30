@@ -406,7 +406,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
 
       {/* Corpo principale: Calendario + Pannello Giorno & Cronologia oppure Registro & Grafici */}
       {subTab === 'calendar' ? (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
+        <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,0.9fr)]">
           <TrackerCalendar
             aggregates={aggregates}
             year={viewYear}
@@ -418,7 +418,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
 
           <aside
             aria-label="Dettaglio del giorno e cronologia"
-            className="flex min-w-0 flex-col gap-4"
+            className="flex min-w-0 flex-col gap-3.5"
           >
             <TrackerDayPanel
               aggregates={aggregates}
