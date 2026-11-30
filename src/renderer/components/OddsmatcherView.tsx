@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowDown,
@@ -7,6 +7,10 @@ import {
   Ban,
   BellPlus,
   Calculator,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Coins,
   Filter,
   Flame,
@@ -30,6 +34,12 @@ import {
   resolveScrapeDateWindow,
 } from '../../shared/dateRange';
 import { calculateSingleMatch } from '../../shared/math';
+import {
+  buildPaginationItems,
+  computePaginationWindow,
+  ODDSMATCHER_DEFAULT_PAGE_SIZE,
+  ODDSMATCHER_PAGE_SIZE_OPTIONS,
+} from '../../shared/pagination';
 import {
   buildCompetitionOptions,
   formatFittingListSummary,
@@ -148,7 +158,9 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
   const [showFilters, setShowFilters] = useState(true);
   const [sortBy, setSortBy] = useState<SortKey>('rating');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
-  const [pageSize, setPageSize] = useState(60);
+  const [pageSize, setPageSize] = useState<number>(ODDSMATCHER_DEFAULT_PAGE_SIZE);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [verifyingRowIds, setVerifyingRowIds] = useState<Record<string, boolean>>({});
 
@@ -385,7 +397,56 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     return top.reduce((s, x) => s + x.row.liquidity, 0) / top.length;
   }, [enriched]);
 
-  const visibleRows = enriched.slice(0, pageSize);
+  const pagination = useMemo(
+    () => computePaginationWindow(enriched.length, currentPage, pageSize),
+    [enriched.length, currentPage, pageSize]
+  );
+
+  // Evita di rimanere oltre l'ultima pagina se un aggiornamento live riduce i risultati
+  useEffect(() => {
+    if (currentPage > pagination.totalPages) {
+      setCurrentPage(pagination.totalPages);
+    }
+  }, [currentPage, pagination.totalPages]);
+
+  // Riporta alla prima pagina quando cambiano filtri, ordinamento, modalità o righe per pagina
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    search,
+    sport,
+    leagues,
+    market,
+    bookmakers,
+    exchanges,
+    minBack,
+    maxBack,
+    minRating,
+    minLiquidity,
+    dateRange,
+    onlySurebets,
+    noSurebets,
+    mode,
+    sortBy,
+    sortDir,
+    pageSize,
+  ]);
+
+  const paginationItems = useMemo(
+    () => buildPaginationItems(pagination.currentPage, pagination.totalPages, 1),
+    [pagination.currentPage, pagination.totalPages]
+  );
+
+  const visibleRows = useMemo(
+    () => enriched.slice(pagination.startIndex, pagination.endIndex),
+    [enriched, pagination.startIndex, pagination.endIndex]
+  );
+
+  const goToPage = (page: number) => {
+    const next = Math.min(Math.max(1, page), pagination.totalPages);
+    setCurrentPage(next);
+    tableScrollRef.current?.scrollTo({ top: 0 });
+  };
 
   const hasConnectionIssue =
     !isBrowserOnline ||
@@ -1248,7 +1309,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             </span>
           </div>
         )}
-        <div className="flex-1 overflow-auto">
+        <div ref={tableScrollRef} className="flex-1 overflow-auto">
           {enriched.length === 0 && isDateRangeScraping && isFutureDateSelected ? (
             <div
               data-testid="oddsmatcher-date-scrape-loading"
@@ -1733,18 +1794,144 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
         </div>
 
         {/* Footer / Pagination */}
-        {enriched.length > visibleRows.length && (
-          <div className="flex items-center justify-between border-t border-slate-800/80 bg-slate-950/80 px-4 py-2 text-xs">
-            <span className="text-slate-400">
-              Visualizzati <strong className="text-white">{visibleRows.length}</strong> di{' '}
-              <strong className="text-brand-300">{enriched.length}</strong> match
-            </span>
-            <button
-              onClick={() => setPageSize((s) => s + 80)}
-              className="rounded-lg border border-brand-400/30 bg-brand-500/10 px-3 py-1 font-semibold text-brand-200 hover:bg-brand-500/20"
-            >
-              Carica altri 80 match
-            </button>
+        {enriched.length > 0 && (
+          <div
+            data-testid="oddsmatcher-pagination"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 bg-slate-950/85 px-4 py-2 text-xs"
+          >
+            {/* Left: range summary + page size selector */}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-slate-400">
+                Mostrando{' '}
+                <strong className="font-mono text-white tabular-nums">
+                  {pagination.rangeStart.toLocaleString('it-IT')}–
+                  {pagination.rangeEnd.toLocaleString('it-IT')}
+                </strong>{' '}
+                di{' '}
+                <strong className="font-mono text-brand-300 tabular-nums">
+                  {pagination.totalItems.toLocaleString('it-IT')}
+                </strong>{' '}
+                {pagination.totalItems === 1 ? 'evento' : 'eventi'}
+              </span>
+
+              <div className="flex items-center gap-1.5 border-l border-slate-800 pl-3">
+                <span className="text-[11px] text-slate-500">Per pagina:</span>
+                <div
+                  role="group"
+                  aria-label="Eventi per pagina"
+                  className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900/80 p-0.5"
+                >
+                  {ODDSMATCHER_PAGE_SIZE_OPTIONS.map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      data-testid={`om-page-size-${size}`}
+                      onClick={() => {
+                        setPageSize(size);
+                        setCurrentPage(1);
+                        tableScrollRef.current?.scrollTo({ top: 0 });
+                      }}
+                      className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                        pageSize === size
+                          ? 'bg-brand-500/20 text-brand-200 shadow-inner'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right: page navigation controls */}
+            <div className="flex items-center gap-1.5">
+              <span className="mr-1 hidden font-mono text-[11px] text-slate-500 sm:inline tabular-nums">
+                Pag. {pagination.currentPage}/{pagination.totalPages}
+              </span>
+
+              <button
+                type="button"
+                data-testid="om-page-first"
+                disabled={pagination.currentPage <= 1}
+                onClick={() => goToPage(1)}
+                title="Prima pagina"
+                aria-label="Prima pagina"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <ChevronsLeft className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="om-page-prev"
+                disabled={pagination.currentPage <= 1}
+                onClick={() => goToPage(pagination.currentPage - 1)}
+                title="Pagina precedente"
+                aria-label="Pagina precedente"
+                className="flex h-7 items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 text-[11px] font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Prec</span>
+              </button>
+
+              <nav
+                aria-label="Selezione pagina"
+                className="flex items-center gap-1"
+              >
+                {paginationItems.map((item) =>
+                  typeof item === 'number' ? (
+                    <button
+                      key={item}
+                      type="button"
+                      data-testid={`om-page-${item}`}
+                      aria-current={item === pagination.currentPage ? 'page' : undefined}
+                      onClick={() => goToPage(item)}
+                      className={`flex h-7 min-w-[28px] items-center justify-center rounded-lg border px-2 font-mono text-[11px] font-semibold tabular-nums transition ${
+                        item === pagination.currentPage
+                          ? 'border-brand-400/60 bg-brand-500/20 text-brand-100 shadow-[0_0_12px_-4px_rgb(var(--brand-400)/0.6)]'
+                          : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  ) : (
+                    <span
+                      key={item}
+                      aria-hidden="true"
+                      className="flex h-7 w-5 items-center justify-center font-mono text-xs text-slate-500"
+                    >
+                      …
+                    </span>
+                  )
+                )}
+              </nav>
+
+              <button
+                type="button"
+                data-testid="om-page-next"
+                disabled={pagination.currentPage >= pagination.totalPages}
+                onClick={() => goToPage(pagination.currentPage + 1)}
+                title="Pagina successiva"
+                aria-label="Pagina successiva"
+                className="flex h-7 items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 text-[11px] font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <span className="hidden md:inline">Succ</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="om-page-last"
+                disabled={pagination.currentPage >= pagination.totalPages}
+                onClick={() => goToPage(pagination.totalPages)}
+                title="Ultima pagina"
+                aria-label="Ultima pagina"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <ChevronsRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>
