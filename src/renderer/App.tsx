@@ -233,7 +233,7 @@ export const App: React.FC = () => {
   const [isBrowserOnline, setIsBrowserOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [dismissedDegradedAt, setDismissedDegradedAt] = useState<number | null>(null);
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
   const [showConnectionBanner, setShowConnectionBanner] = useState<boolean>(false);
   const [isTogglingAutoScrape, setIsTogglingAutoScrape] = useState<boolean>(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
@@ -313,7 +313,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleOnline = () => {
       setIsBrowserOnline(true);
-      setDismissedDegradedAt(null);
+      setDismissedBannerKey(null);
       if (isAutoScrapeActive(settingsRef.current)) {
         pushToast('Connessione Ripristinata', 'Avvio aggiornamento automatico delle quote live...');
         void window.oddspulse?.runScrapeNow();
@@ -1204,14 +1204,16 @@ export const App: React.FC = () => {
     ? null
     : snapshot.connection.health === 'offline'
     ? 'offline'
-    : snapshot.connection.health === 'degraded' &&
-      snapshot.connection.failedSourcesCount >= 2 &&
-      dismissedDegradedAt !== snapshot.stats.lastCompletedAt
+    : snapshot.connection.health === 'degraded' && snapshot.connection.failedSourcesCount >= 2
     ? 'degraded'
     : null;
 
+  const activeBannerKey = rawBannerKind
+    ? `${rawBannerKind}:${snapshot.stats.lastCompletedAt ?? 'init'}`
+    : null;
+
   useEffect(() => {
-    if (!rawBannerKind || suppressedByViewEmptyState) {
+    if (!rawBannerKind || suppressedByViewEmptyState || activeBannerKey === dismissedBannerKey) {
       setShowConnectionBanner(false);
       return;
     }
@@ -1228,7 +1230,7 @@ export const App: React.FC = () => {
     }, graceMs);
 
     return () => clearTimeout(timer);
-  }, [rawBannerKind, suppressedByViewEmptyState, snapshot.stats.lastCompletedAt]);
+  }, [rawBannerKind, suppressedByViewEmptyState, activeBannerKey, dismissedBannerKey]);
 
   const autoScrapeActive = isAutoScrapeActive(settings);
   const welcomeBonusesCompleted = useMemo(
@@ -1330,7 +1332,7 @@ export const App: React.FC = () => {
         />
 
         <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden p-4">
-          {/* Global Live Connection Alert Banner (debounced to avoid false transient alerts) */}
+          {/* Global Live Connection Alert Pop-up (closable with X, never shifts page layout) */}
           <AnimatePresence>
             {showConnectionBanner && (
               <ConnectionAlert
@@ -1338,10 +1340,13 @@ export const App: React.FC = () => {
                 isBrowserOnline={isBrowserOnline}
                 variant="banner"
                 onRetry={handleRunScrape}
-                onOpenScrapers={() => setActiveTab('scrapers')}
+                onOpenScrapers={() => {
+                  setShowConnectionBanner(false);
+                  setActiveTab('scrapers');
+                }}
                 onDismiss={() => {
                   setShowConnectionBanner(false);
-                  setDismissedDegradedAt(snapshot.stats.lastCompletedAt);
+                  if (activeBannerKey) setDismissedBannerKey(activeBannerKey);
                 }}
               />
             )}

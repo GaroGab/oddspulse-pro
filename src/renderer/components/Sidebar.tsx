@@ -78,9 +78,6 @@ interface SidebarProps {
 
 const SIDEBAR_OPEN_WIDTH = 248;
 const SIDEBAR_COMPACT_WIDTH = 80;
-const NAV_ITEM_HEIGHT = 42;
-const NAV_ITEM_GAP = 4;
-const NAV_ITEM_STEP = NAV_ITEM_HEIGHT + NAV_ITEM_GAP;
 
 interface NavItemDef {
   id: NavTab;
@@ -392,10 +389,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     ];
 
     const primaryItems = workspace === 'value' ? valueItems : matchedItems;
-    const primaryActiveIdx = primaryItems.findIndex((i) => i.id === activeTab);
-    const sharedActiveIdx = sharedItems.findIndex((i) => i.id === activeTab);
+    const allItems = [...primaryItems, ...sharedItems];
 
     const isValueMode = workspace === 'value';
+    const isActiveShared = isSharedTab(activeTab);
     const telemetrySources = isValueMode
       ? snapshot.sources.filter(
           (s) =>
@@ -411,10 +408,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         <button
           key={item.id}
           type="button"
+          data-pill-key={item.id}
           data-testid={`nav-tab-${item.id}`}
           onClick={() => onSelectTab(item.id)}
           aria-label={item.label}
-          className={`group relative z-10 flex h-[42px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 ${
+          className={`group relative z-10 flex h-[45px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 ${
             isActive
               ? 'text-white'
               : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
@@ -422,12 +420,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         >
           <div className="relative z-10 flex w-full items-center">
             <div
-              className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
+              className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
                 isActive
                   ? isValueMode && !isSharedTab(item.id)
-                    ? 'scale-105 border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_14px_-4px_rgba(16,185,129,0.55)]'
-                    : 'scale-105 border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
-                  : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:scale-105 group-hover:border-slate-700 group-hover:text-slate-200'
+                    ? 'border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_12px_-4px_rgba(16,185,129,0.55)]'
+                    : 'border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_12px_-4px_rgb(var(--brand-400)/0.55)]'
+                  : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:border-slate-700 group-hover:text-slate-200'
               }`}
             >
               {item.icon}
@@ -448,7 +446,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="truncate text-[12.5px] font-semibold leading-tight">
+                  <div className="truncate text-[13px] font-semibold leading-tight">
                     {item.label}
                   </div>
                   <div className="truncate text-[10px] text-slate-500">{item.subtitle}</div>
@@ -575,67 +573,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             )}
           </div>
 
-          {/* Section Title Label */}
-          <div className="mb-1 h-4 overflow-hidden px-2">
-            <div
-              className={`sidebar-label whitespace-nowrap text-[9.5px] font-bold uppercase tracking-[0.16em] ${
-                isValueMode ? 'text-emerald-400/80' : 'text-slate-500'
-              } ${compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'}`}
-            >
-              {isValueMode ? 'Terminale Value Betting' : 'Terminale Matched Betting'}
-            </div>
-          </div>
-
-          {/* Primary Dedicated Navigation Group */}
-          <div className="relative flex flex-col gap-1">
-            {primaryActiveIdx >= 0 && (
-              <div
-                aria-hidden="true"
-                data-testid="sidebar-active-pill"
-                style={{ transform: `translate3d(0, ${primaryActiveIdx * NAV_ITEM_STEP}px, 0)` }}
-                className={`sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[42px] overflow-hidden rounded-xl border ${
-                  isValueMode
-                    ? 'border-emerald-400/45 bg-gradient-to-r from-emerald-500/22 via-emerald-500/10 to-sky-500/15 shadow-[0_0_24px_-8px_rgba(16,185,129,0.5)]'
-                    : 'border-brand-400/40 bg-gradient-to-r from-brand-500/22 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]'
-                }`}
-              >
-                <span
-                  className={`absolute inset-y-2 left-0 w-[3px] rounded-r-full ${
-                    isValueMode
-                      ? 'bg-gradient-to-b from-emerald-300 to-sky-400 shadow-[0_0_8px_#34d399]'
-                      : 'bg-gradient-to-b from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-300))]'
-                  }`}
-                />
-              </div>
-            )}
-            {primaryItems.map((item, idx) => renderNavButton(item, idx + 1))}
-          </div>
-
-          {/* Shared Tools Divider */}
-          <div className="my-2 flex items-center gap-2 px-2">
-            <div className="h-px flex-1 bg-slate-800/85" />
-            {!compact && (
-              <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
-                Condivisi
-              </span>
-            )}
-            <div className="h-px flex-1 bg-slate-800/85" />
-          </div>
-
-          {/* Shared Navigation Group (Scrapers + Settings) */}
-          <div className="relative flex flex-col gap-1">
-            {sharedActiveIdx >= 0 && (
-              <div
-                aria-hidden="true"
-                data-testid="sidebar-active-pill-shared"
-                style={{ transform: `translate3d(0, ${sharedActiveIdx * NAV_ITEM_STEP}px, 0)` }}
-                className="sidebar-active-pill pointer-events-none absolute inset-x-0 top-0 z-0 h-[42px] overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/22 via-brand-500/10 to-accent-500/15 shadow-[0_0_24px_-8px_rgb(var(--brand-400)/0.45)]"
-              >
-                <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-brand-300 to-accent-400 shadow-[0_0_8px_rgb(var(--brand-300))]" />
-              </div>
-            )}
-            {sharedItems.map((item, idx) => renderNavButton(item, primaryItems.length + idx + 1))}
-          </div>
+          {/* Unified Navigation List with pixel-accurate DOM-measured sliding pill */}
+          <SlidingPillTrack
+            activeKey={activeTab}
+            measureDep={`${workspace}_${compact ? 'c' : 'o'}_${allItems.length}`}
+            className="flex flex-col gap-1"
+            pillClassName={
+              isValueMode && !isActiveShared
+                ? 'rounded-xl border border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-sky-500/12 shadow-[inset_3px_0_0_rgba(52,211,153,0.9),0_0_20px_-8px_rgba(16,185,129,0.5)]'
+                : 'rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/20 via-brand-500/10 to-accent-500/12 shadow-[inset_3px_0_0_rgb(var(--brand-300)),0_0_20px_-8px_rgb(var(--brand-400)/0.45)]'
+            }
+          >
+            {allItems.map((item, idx) => renderNavButton(item, idx + 1))}
+          </SlidingPillTrack>
         </div>
 
         {/* Bottom Live Telemetry Card */}

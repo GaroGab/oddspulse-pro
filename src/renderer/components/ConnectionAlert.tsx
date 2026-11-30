@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Radar, RefreshCw, WifiOff, X } from 'lucide-react';
 import type { ScrapeSnapshot } from '../../shared/types';
@@ -38,84 +39,107 @@ export const ConnectionAlert: React.FC<ConnectionAlertProps> = ({
       'Impossibile scaricare le quote dai bookmaker o dagli exchange. Potrebbe trattarsi di un problema di rete temporaneo, blocco DNS o firewall.';
 
   if (variant === 'banner') {
-    return (
+    const popupContent = (
       <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -12 }}
-        transition={{ duration: 0.2 }}
+        initial={{ opacity: 0, y: 18, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 14, scale: 0.96 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         role="alert"
-        className={`mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 backdrop-blur-xl ${
+        data-testid="connection-alert-popup"
+        className={`fixed bottom-5 right-5 z-[110] w-[min(420px,calc(100vw-2rem))] overflow-hidden rounded-2xl border bg-[var(--bg-modal-solid)] shadow-[0_22px_60px_rgba(0,0,0,0.85)] ${
           isOffline
-            ? 'border-rose-500/45 bg-rose-500/12 shadow-[0_8px_28px_-10px_rgba(244,63,94,0.35)]'
-            : 'border-amber-400/40 bg-amber-500/10'
+            ? 'border-rose-500/55 shadow-[0_22px_60px_rgba(0,0,0,0.85),0_0_30px_-10px_rgba(244,63,94,0.45)]'
+            : 'border-amber-400/50 shadow-[0_22px_60px_rgba(0,0,0,0.85),0_0_28px_-10px_rgba(245,158,11,0.35)]'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <div
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-              isOffline
-                ? 'border-rose-400/45 bg-rose-500/20 text-rose-300'
-                : 'border-amber-400/40 bg-amber-500/20 text-amber-300'
-            }`}
-          >
-            {isOffline ? (
-              <WifiOff className="h-4 w-4 animate-pulse" />
-            ) : (
-              <AlertTriangle className="h-4 w-4" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`text-xs font-bold ${
-                  isOffline ? 'text-rose-200' : 'text-amber-200'
-                }`}
-              >
-                {headline}
-              </span>
-              {conn.failedSourcesCount > 0 && (
-                <span className="rounded-md bg-black/30 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
-                  {conn.failedSourcesCount}/{conn.enabledSourcesCount} fonti offline
-                </span>
+        <div
+          className={`h-[2px] w-full ${
+            isOffline
+              ? 'bg-gradient-to-r from-rose-500 via-rose-400 to-orange-400'
+              : 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400'
+          }`}
+        />
+
+        <div className="p-4">
+          <div className="flex items-start gap-3">
+            <div
+              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                isOffline
+                  ? 'border-rose-400/45 bg-rose-500/20 text-rose-300'
+                  : 'border-amber-400/45 bg-amber-500/20 text-amber-300'
+              }`}
+            >
+              {isOffline ? (
+                <WifiOff className="h-4 w-4 animate-pulse" />
+              ) : (
+                <AlertTriangle className="h-4 w-4" />
               )}
             </div>
-            <p className="truncate text-[11px] text-slate-300/90">{description}</p>
-          </div>
-        </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            onClick={onRetry}
-            disabled={snapshot.stats.isRunning}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
-              isOffline
-                ? 'border-rose-400/50 bg-rose-500/25 text-rose-100 hover:bg-rose-500/35'
-                : 'border-amber-400/45 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
-            }`}
-          >
-            <RefreshCw className={`h-3 w-3 ${snapshot.stats.isRunning ? 'animate-spin' : ''}`} />
-            Riprova
-          </button>
-          <button
-            onClick={onOpenScrapers}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/75 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-white"
-          >
-            <Radar className="h-3 w-3 text-brand-300" />
-            Diagnostica
-          </button>
-          {onDismiss && !isOffline && (
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 pr-6">
+                <span
+                  className={`text-xs font-bold leading-snug ${
+                    isOffline ? 'text-rose-200' : 'text-amber-200'
+                  }`}
+                >
+                  {headline}
+                </span>
+                {conn.failedSourcesCount > 0 && (
+                  <span className="rounded-md border border-slate-700/80 bg-slate-900/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                    {conn.failedSourcesCount}/{conn.enabledSourcesCount} fonti offline
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-300/90">{description}</p>
+            </div>
+
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={onDismiss}
+                data-testid="connection-alert-close"
+                aria-label="Chiudi avviso"
+                title="Chiudi avviso"
+                className="absolute right-3 top-3 rounded-lg border border-transparent p-1 text-slate-400 transition hover:border-slate-700 hover:bg-slate-800/90 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3.5 flex items-center justify-end gap-2">
             <button
-              onClick={onDismiss}
-              aria-label="Chiudi avviso"
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              type="button"
+              onClick={onOpenScrapers}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/85 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-white"
             >
-              <X className="h-3.5 w-3.5" />
+              <Radar className="h-3.5 w-3.5 text-brand-300" />
+              Diagnostica
             </button>
-          )}
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={snapshot.stats.isRunning}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                isOffline
+                  ? 'border-rose-400/50 bg-rose-500/25 text-rose-100 hover:bg-rose-500/35'
+                  : 'border-amber-400/45 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30'
+              }`}
+            >
+              <RefreshCw className={`h-3 w-3 ${snapshot.stats.isRunning ? 'animate-spin' : ''}`} />
+              Riprova
+            </button>
+          </div>
         </div>
       </motion.div>
     );
+
+    if (typeof document !== 'undefined') {
+      return createPortal(popupContent, document.body);
+    }
+    return popupContent;
   }
 
   // Full centered empty-state alert card
