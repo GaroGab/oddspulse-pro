@@ -138,10 +138,6 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
   onRestartAutoScrape,
   onOpenScrapers,
 }) => {
-  const rowPad =
-    tableDensity === 'compact' ? 'py-1.5' : tableDensity === 'spacious' ? 'py-3.5' : 'py-2.5';
-  const logoSize =
-    tableDensity === 'compact' ? 22 : tableDensity === 'spacious' ? 30 : 26;
   const [search, setSearch] = useState('');
   const [sport, setSport] = useState<SportKey | 'ALL'>('ALL');
   const [leagues, setLeagues] = useState<string[]>([]);
@@ -163,6 +159,85 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [verifyingRowIds, setVerifyingRowIds] = useState<Record<string, boolean>>({});
+
+  // Compattezza dinamica della tabella in base alle schede aperte:
+  // 0 = default iniziale (né Riepilogo né Filtri), 1 = una scheda aperta, 2 = Riepilogo + Filtri
+  const openPanelsCount = (showKpis ? 1 : 0) + (showFilters ? 1 : 0);
+  const tableLayout = useMemo(() => {
+    if (openPanelsCount === 0) {
+      return {
+        thPad: 'py-3',
+        rowPad:
+          tableDensity === 'compact' ? 'py-1.5' : tableDensity === 'spacious' ? 'py-3.5' : 'py-2.5',
+        logoSize:
+          tableDensity === 'compact' ? 22 : tableDensity === 'spacious' ? 30 : 26,
+        cellLeading: '',
+        timeText: 'text-xs',
+        subGap: 'mt-0.5',
+        marketSubGap: '',
+        sportBadge: 'px-1.5 py-0.5',
+        surebetBadge: 'rounded-lg px-2 py-1 text-xs',
+        ratingText: 'text-sm',
+        oddsCellPx: 'px-3',
+        oddsGap: 'gap-2.5',
+        oddsBadge: 'rounded-md px-2 py-0.5 text-xs',
+        oddsArrow: 'h-3 w-3',
+        oddsSubGap: 'mt-1',
+        liqBarGap: 'mt-1',
+        calcBtn: 'rounded-lg px-2 py-1 text-[11px]',
+        iconBtn: 'h-7 w-7 rounded-lg',
+      };
+    }
+
+    if (openPanelsCount === 1) {
+      return {
+        thPad: 'py-2',
+        rowPad:
+          tableDensity === 'compact' ? 'py-1' : tableDensity === 'spacious' ? 'py-2.5' : 'py-1.5',
+        logoSize:
+          tableDensity === 'compact' ? 20 : tableDensity === 'spacious' ? 26 : 22,
+        cellLeading: 'leading-tight',
+        timeText: 'text-[11px]',
+        subGap: 'mt-px',
+        marketSubGap: 'mt-px',
+        sportBadge: 'px-1 py-px',
+        surebetBadge: 'rounded-md px-1.5 py-0.5 text-xs',
+        ratingText: 'text-[13px]',
+        oddsCellPx: 'px-2.5',
+        oddsGap: 'gap-2',
+        oddsBadge: 'rounded px-1.5 py-px text-[11px]',
+        oddsArrow: 'h-2.5 w-2.5',
+        oddsSubGap: 'mt-px',
+        liqBarGap: 'mt-0.5',
+        calcBtn: 'h-6 rounded-md px-2 text-[11px]',
+        iconBtn: 'h-6 w-6 rounded-md',
+      };
+    }
+
+    return {
+      thPad: 'py-1.5',
+      rowPad:
+        tableDensity === 'compact' ? 'py-0.5' : tableDensity === 'spacious' ? 'py-2' : 'py-1',
+      logoSize:
+        tableDensity === 'compact' ? 18 : tableDensity === 'spacious' ? 24 : 20,
+      cellLeading: 'leading-tight',
+      timeText: 'text-[11px]',
+      subGap: 'mt-0',
+      marketSubGap: 'mt-0',
+      sportBadge: 'px-1 py-0',
+      surebetBadge: 'rounded-md px-1.5 py-px text-[11px]',
+      ratingText: 'text-xs',
+      oddsCellPx: 'px-2.5',
+      oddsGap: 'gap-1.5',
+      oddsBadge: 'rounded px-1.5 py-0 text-[11px]',
+      oddsArrow: 'h-2.5 w-2.5',
+      oddsSubGap: 'mt-0',
+      liqBarGap: 'mt-0.5',
+      calcBtn: 'h-6 rounded-md px-2 text-[11px]',
+      iconBtn: 'h-6 w-6 rounded-md',
+    };
+  }, [openPanelsCount, tableDensity]);
+  const { rowPad, logoSize } = tableLayout;
 
   useEffect(() => {
     const id = setInterval(() => setNowTick(Date.now()), 5000);
@@ -807,10 +882,10 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
       </div>
 
       {/* Control & Filter Panel */}
-      <div className="glass-panel relative z-30 mb-4 rounded-2xl p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="glass-panel relative z-30 mb-2.5 rounded-2xl p-2.5">
+        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
           {/* Mode + Stake quick selector */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:flex-nowrap">
             <SlidingPillTrack
               activeKey={mode}
               pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400"
@@ -829,7 +904,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                   type="button"
                   data-pill-key={m.id}
                   onClick={() => onChangeMode(m.id)}
-                  className={`relative z-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`relative z-10 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold transition xl:px-2.5 xl:text-xs ${
                     mode === m.id ? 'text-slate-950' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -838,15 +913,15 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               ))}
             </SlidingPillTrack>
 
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1">
-              <span className="text-[11px] text-slate-400">Puntata €</span>
+            <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/70 px-2 py-1">
+              <span className="whitespace-nowrap text-[11px] text-slate-400">Puntata €</span>
               <NumericInput
                 min={1}
                 value={stake}
                 onChange={onChangeStake}
                 placeholder="50"
                 aria-label="Puntata euro"
-                className="w-14 bg-transparent font-mono text-xs font-bold text-brand-200 focus:outline-none"
+                className="w-10 bg-transparent font-mono text-xs font-bold text-brand-200 focus:outline-none"
               />
               <div className="hidden items-center gap-1 border-l border-slate-800 pl-1.5 2xl:flex">
                 {[25, 50, 100].map((presetStake) => (
@@ -870,7 +945,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             <SlidingPillTrack
               activeKey={sport}
               pillClassName="rounded-lg bg-slate-800 shadow-inner"
-              className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/70 p-0.5"
+              className="flex items-center gap-0.5 rounded-xl border border-slate-800 bg-slate-950/70 p-0.5"
             >
               {(
                 [
@@ -885,7 +960,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                   type="button"
                   data-pill-key={sp.id}
                   onClick={() => setSport(sp.id)}
-                  className={`relative z-10 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  className={`relative z-10 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium transition xl:text-xs ${
                     sport === sp.id ? 'text-brand-300' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -895,16 +970,16 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             </SlidingPillTrack>
           </div>
 
-          {/* Search & Toggle Filters */}
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          {/* Search & Toggle Filters (sempre allineati sulla destra nella stessa riga) */}
+          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
+            <div className="relative min-w-[110px] max-w-[210px] flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cerca squadra, lega, esito..."
-                className="w-44 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 transition focus:border-brand-400/60 focus:outline-none xl:w-52 2xl:w-56"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-1 pl-7 pr-6 text-xs text-white placeholder-slate-500 transition focus:border-brand-400/60 focus:outline-none"
               />
               {search && (
                 <button
@@ -922,7 +997,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               data-testid="toggle-kpi-cards"
               onClick={onToggleKpis}
               title={showKpis ? 'Nascondi schede riepilogo KPI' : 'Mostra schede riepilogo KPI'}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 xl:text-xs ${
                 showKpis
                   ? 'border-brand-400/40 bg-brand-500/10 text-brand-200'
                   : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
@@ -935,7 +1010,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               type="button"
               data-testid="om-toggle-filters"
               onClick={() => setShowFilters((v) => !v)}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 xl:text-xs ${
                 showFilters
                   ? 'border-brand-400/40 bg-brand-500/10 text-brand-200'
                   : activeFilterChips.length > 0
@@ -1020,7 +1095,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden"
             >
-              <div className="mt-3 space-y-2.5 border-t border-slate-800/80 pt-3">
+              <div className="mt-2.5 space-y-2 border-t border-slate-800/80 pt-2.5">
             {/* Compact Filter Toolbar: Preset Rapidi popover trigger + No Surebet ON/OFF + Reset */}
             <div className="flex flex-wrap items-center gap-2">
               <QuickPresetsMenu
@@ -1472,11 +1547,15 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               </div>
             </div>
           ) : (
-            <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
+            <table
+              data-testid="oddsmatcher-table"
+              data-compact-level={openPanelsCount}
+              className="w-full min-w-[1040px] border-collapse text-left text-xs"
+            >
               <thead className="sticky top-0 z-20 border-b border-slate-800 bg-[var(--bg-modal-solid)]">
                 <tr className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 transition hover:text-brand-300 ${
+                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} transition hover:text-brand-300 ${
                       sortBy === 'startTime' ? 'text-brand-300' : ''
                     }`}
                     onClick={() => toggleSort('startTime')}
@@ -1485,10 +1564,10 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       Data/Ora {renderSortIcon('startTime')}
                     </span>
                   </th>
-                  <th className="whitespace-nowrap px-2.5 py-3">Evento & Campionato</th>
-                  <th className="whitespace-nowrap px-2.5 py-3">Mercato / Esito</th>
+                  <th className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}>Evento & Campionato</th>
+                  <th className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}>Mercato / Esito</th>
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
                       sortBy === 'rating' ? 'text-brand-300' : ''
                     }`}
                     onClick={() => toggleSort('rating')}
@@ -1498,7 +1577,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     </span>
                   </th>
                   <th
-                    className={`min-w-[132px] cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                    className={`min-w-[132px] cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
                       sortBy === 'backOdds' ? 'text-brand-300' : ''
                     }`}
                     onClick={() => toggleSort('backOdds')}
@@ -1508,7 +1587,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     </span>
                   </th>
                   <th
-                    className={`min-w-[172px] cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                    className={`min-w-[172px] cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
                       sortBy === 'layOdds' ? 'text-brand-300' : ''
                     }`}
                     onClick={() => toggleSort('layOdds')}
@@ -1518,7 +1597,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     </span>
                   </th>
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
                       sortBy === 'liquidity' ? 'text-brand-300' : ''
                     }`}
                     onClick={() => toggleSort('liquidity')}
@@ -1528,7 +1607,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     </span>
                   </th>
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 py-3 text-right transition hover:text-brand-300 ${
+                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
                       sortBy === 'profit' ? 'text-brand-300' : ''
                     }`}
                     onClick={() => toggleSort('profit')}
@@ -1537,7 +1616,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       Esito (€) {renderSortIcon('profit')}
                     </span>
                   </th>
-                  <th className="whitespace-nowrap px-2.5 py-3 text-center">Azioni</th>
+                  <th className={`whitespace-nowrap px-2.5 ${tableLayout.thPad} text-center`}>Azioni</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/55">
@@ -1570,11 +1649,11 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                           : 'hover:bg-brand-500/[0.065]'
                       }`}
                     >
-                      <td className={`whitespace-nowrap px-2.5 ${rowPad}`}>
-                        <div className="font-mono text-xs font-semibold text-slate-200">
+                      <td className={`whitespace-nowrap px-2.5 ${tableLayout.cellLeading} ${rowPad}`}>
+                        <div className={`font-mono ${tableLayout.timeText} font-semibold text-slate-200`}>
                           {tm.date} <span className="text-brand-300">{tm.time}</span>
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+                        <div className={`${tableLayout.subGap} flex items-center gap-1.5 text-[10px] text-slate-500`}>
                           <span>{tm.relative}</span>
                           <span
                             title={freshnessTitle}
@@ -1601,31 +1680,31 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                         </div>
                       </td>
 
-                      <td className={`max-w-[205px] px-2.5 ${rowPad}`}>
+                      <td className={`max-w-[205px] px-2.5 ${tableLayout.cellLeading} ${rowPad}`}>
                         <div className="truncate font-semibold text-slate-100 group-hover:text-brand-200">
                           {row.eventName}
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-                          <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-slate-300">
+                        <div className={`${tableLayout.subGap} flex items-center gap-1.5 text-[10px] text-slate-500`}>
+                          <span className={`rounded bg-slate-800/90 ${tableLayout.sportBadge} text-[9px] font-semibold uppercase text-slate-300`}>
                             {sportLabel(row.sport)}
                           </span>
                           <span className="truncate">{row.league}</span>
                         </div>
                       </td>
 
-                      <td className={`max-w-[160px] px-2.5 ${rowPad}`}>
+                      <td className={`max-w-[160px] px-2.5 ${tableLayout.cellLeading} ${rowPad}`}>
                         <div className="truncate font-semibold text-white">{row.selectionLabel}</div>
-                        <div className="truncate text-[10px] text-slate-400">{row.marketLabel}</div>
+                        <div className={`${tableLayout.marketSubGap} truncate text-[10px] text-slate-400`}>{row.marketLabel}</div>
                       </td>
 
                       <td className={`whitespace-nowrap px-2.5 ${rowPad} text-right`}>
                         {row.isSurebet && mode === 'normal' ? (
-                          <span className="surebet-badge inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold text-emerald-300">
+                          <span className={`surebet-badge inline-flex items-center gap-1 font-mono font-extrabold text-emerald-300 ${tableLayout.surebetBadge}`}>
                             {formatPct(rating)}
                           </span>
                         ) : (
                           <span
-                            className={`font-mono text-sm font-bold tabular-nums ${ratingTone(
+                            className={`font-mono ${tableLayout.ratingText} font-bold tabular-nums ${ratingTone(
                               rating,
                               mode
                             )}`}
@@ -1636,7 +1715,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       </td>
 
                       <td
-                        className={`whitespace-nowrap px-3 ${rowPad} text-right ${
+                        className={`whitespace-nowrap ${tableLayout.oddsCellPx} ${tableLayout.cellLeading} ${rowPad} text-right ${
                           row.backDelta === 'up'
                             ? 'odds-flash-up'
                             : row.backDelta === 'down'
@@ -1644,16 +1723,16 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                             : ''
                         }`}
                       >
-                        <div className="flex w-full min-w-0 items-center justify-end gap-2.5">
+                        <div className={`flex w-full min-w-0 items-center justify-end ${tableLayout.oddsGap}`}>
                           <div className="flex min-w-0 flex-1 flex-col items-end overflow-hidden">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-blue-500/35 bg-blue-500/15 px-2 py-0.5 font-mono text-xs font-bold text-blue-200">
-                              {row.backDelta === 'up' && <ArrowUp className="h-3 w-3 text-emerald-400" />}
-                              {row.backDelta === 'down' && <ArrowDown className="h-3 w-3 text-rose-400" />}
+                            <span className={`inline-flex items-center gap-1 border border-blue-500/35 bg-blue-500/15 font-mono font-bold text-blue-200 ${tableLayout.oddsBadge}`}>
+                              {row.backDelta === 'up' && <ArrowUp className={`${tableLayout.oddsArrow} text-emerald-400`} />}
+                              {row.backDelta === 'down' && <ArrowDown className={`${tableLayout.oddsArrow} text-rose-400`} />}
                               {formatOdds(row.backOdds)}
                             </span>
                             <span
                               title={row.bookmakerName}
-                              className="mt-1 max-w-full truncate text-[10px] font-medium text-slate-300"
+                              className={`${tableLayout.oddsSubGap} max-w-full truncate text-[10px] font-medium text-slate-300`}
                             >
                               {row.bookmakerName}
                             </span>
@@ -1667,7 +1746,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       </td>
 
                       <td
-                        className={`whitespace-nowrap px-3 ${rowPad} text-right ${
+                        className={`whitespace-nowrap ${tableLayout.oddsCellPx} ${tableLayout.cellLeading} ${rowPad} text-right ${
                           row.layDelta === 'up'
                             ? 'odds-flash-up'
                             : row.layDelta === 'down'
@@ -1675,16 +1754,16 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                             : ''
                         }`}
                       >
-                        <div className="flex w-full min-w-0 items-center justify-end gap-2.5">
+                        <div className={`flex w-full min-w-0 items-center justify-end ${tableLayout.oddsGap}`}>
                           <div className="flex min-w-0 flex-1 flex-col items-end overflow-hidden">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 font-mono text-xs font-bold text-rose-200">
-                              {row.layDelta === 'up' && <ArrowUp className="h-3 w-3 text-rose-400" />}
-                              {row.layDelta === 'down' && <ArrowDown className="h-3 w-3 text-emerald-400" />}
+                            <span className={`inline-flex items-center gap-1 border border-rose-500/35 bg-rose-500/15 font-mono font-bold text-rose-200 ${tableLayout.oddsBadge}`}>
+                              {row.layDelta === 'up' && <ArrowUp className={`${tableLayout.oddsArrow} text-rose-400`} />}
+                              {row.layDelta === 'down' && <ArrowDown className={`${tableLayout.oddsArrow} text-emerald-400`} />}
                               {formatOdds(row.layOdds)}
                             </span>
                             <span
                               title={`${row.exchangeName} (${(row.commission * 100).toFixed(1)}%)`}
-                              className="mt-1 max-w-full truncate text-[10px] font-medium text-slate-300"
+                              className={`${tableLayout.oddsSubGap} max-w-full truncate text-[10px] font-medium text-slate-300`}
                             >
                               {formatExchangeShortName(row.exchangeName)} ({(row.commission * 100).toFixed(1)}%)
                             </span>
@@ -1697,7 +1776,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                         </div>
                       </td>
 
-                      <td className={`whitespace-nowrap px-3 ${rowPad} text-right font-mono text-xs text-slate-300 tabular-nums`}>
+                      <td className={`whitespace-nowrap ${tableLayout.oddsCellPx} ${tableLayout.cellLeading} ${rowPad} text-right font-mono text-xs text-slate-300 tabular-nums`}>
                         <div
                           className="inline-flex flex-col items-end"
                           title={
@@ -1709,7 +1788,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                           <span className={!liqEnough && row.liquidity > 0 ? 'text-amber-300 font-semibold' : ''}>
                             {formatEuro(row.liquidity)}
                           </span>
-                          <span className="mt-1 h-1 w-12 overflow-hidden rounded-full bg-slate-800/90">
+                          <span className={`${tableLayout.liqBarGap} h-1 w-12 overflow-hidden rounded-full bg-slate-800/90`}>
                             <span
                               style={{ width: `${Math.max(12, Math.round(liqRatio * 100))}%` }}
                               className={`block h-full rounded-full ${
@@ -1724,7 +1803,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                         </div>
                       </td>
 
-                      <td className={`whitespace-nowrap px-3 ${rowPad} text-right`}>
+                      <td className={`whitespace-nowrap ${tableLayout.oddsCellPx} ${rowPad} text-right`}>
                         <span
                           className={`font-mono text-xs font-bold tabular-nums ${
                             profit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
@@ -1735,13 +1814,13 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       </td>
 
                       <td
-                        className={`whitespace-nowrap px-2.5 ${rowPad} text-center`}
+                        className={`whitespace-nowrap px-2 ${rowPad} text-center`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
                           <button
                             onClick={() => onSelectRow(row)}
-                            className="flex items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/15 px-2 py-1 text-[11px] font-semibold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950 active:scale-95"
+                            className={`flex items-center gap-1 border border-brand-400/35 bg-brand-500/15 font-semibold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950 active:scale-95 ${tableLayout.calcBtn}`}
                             title="Apri Calcolatore Punta-Banca (verifica live automatica)"
                           >
                             <Calculator className="h-3 w-3" />
@@ -1752,7 +1831,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                             data-testid="om-verify-row-btn"
                             disabled={isRowVerifying}
                             onClick={() => void handleQuickVerifyRow(row)}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300 active:scale-90 disabled:opacity-50"
+                            className={`flex items-center justify-center border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300 active:scale-90 disabled:opacity-50 ${tableLayout.iconBtn}`}
                             title="Verifica subito le quote live di questa riga su bookmaker ed exchange"
                           >
                             <RefreshCw className={`h-3 w-3 ${isRowVerifying ? 'animate-spin text-brand-300' : ''}`} />
@@ -1762,7 +1841,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                               type="button"
                               data-testid="om-watch-row-btn"
                               onClick={() => onCreateRatingWatch(row)}
-                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-brand-400/50 hover:text-brand-300 active:scale-90"
+                              className={`flex items-center justify-center border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-brand-400/50 hover:text-brand-300 active:scale-90 ${tableLayout.iconBtn}`}
                               title="Monitora rating di questo evento in Radar Rating"
                             >
                               <BellPlus className="h-3 w-3" />
@@ -1770,7 +1849,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                           )}
                           <button
                             onClick={() => onToggleLockMulti(row)}
-                            className={`flex h-7 w-7 items-center justify-center rounded-lg border transition active:scale-90 ${
+                            className={`flex items-center justify-center border transition active:scale-90 ${tableLayout.iconBtn} ${
                               isLocked
                                 ? 'border-accent-400 bg-accent-500/30 text-accent-100 shadow-glow-accent'
                                 : 'border-slate-700/80 bg-slate-900/80 text-slate-400 hover:border-accent-400/50 hover:text-accent-300'
@@ -1793,14 +1872,14 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
           )}
         </div>
 
-        {/* Footer / Pagination */}
+        {/* Footer / Pagination (compatto) */}
         {enriched.length > 0 && (
           <div
             data-testid="oddsmatcher-pagination"
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 bg-slate-950/85 px-4 py-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-950/85 px-3 py-1 text-[11px]"
           >
             {/* Left: range summary + page size selector */}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-slate-400">
                 Mostrando{' '}
                 <strong className="font-mono text-white tabular-nums">
@@ -1814,12 +1893,12 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 {pagination.totalItems === 1 ? 'evento' : 'eventi'}
               </span>
 
-              <div className="flex items-center gap-1.5 border-l border-slate-800 pl-3">
-                <span className="text-[11px] text-slate-500">Per pagina:</span>
+              <div className="flex items-center gap-1 border-l border-slate-800 pl-2.5">
+                <span className="text-[10px] text-slate-500">Per pagina:</span>
                 <div
                   role="group"
                   aria-label="Eventi per pagina"
-                  className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900/80 p-0.5"
+                  className="inline-flex items-center rounded-md border border-slate-800 bg-slate-900/80 p-px"
                 >
                   {ODDSMATCHER_PAGE_SIZE_OPTIONS.map((size) => (
                     <button
@@ -1831,7 +1910,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                         setCurrentPage(1);
                         tableScrollRef.current?.scrollTo({ top: 0 });
                       }}
-                      className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                      className={`rounded px-1.5 py-px font-mono text-[10px] font-semibold transition ${
                         pageSize === size
                           ? 'bg-brand-500/20 text-brand-200 shadow-inner'
                           : 'text-slate-400 hover:text-white'
@@ -1845,8 +1924,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             </div>
 
             {/* Right: page navigation controls */}
-            <div className="flex items-center gap-1.5">
-              <span className="mr-1 hidden font-mono text-[11px] text-slate-500 sm:inline tabular-nums">
+            <div className="flex items-center gap-1">
+              <span className="mr-1 hidden font-mono text-[10px] text-slate-500 sm:inline tabular-nums">
                 Pag. {pagination.currentPage}/{pagination.totalPages}
               </span>
 
@@ -1857,9 +1936,9 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 onClick={() => goToPage(1)}
                 title="Prima pagina"
                 aria-label="Prima pagina"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-800 bg-slate-900/90 text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <ChevronsLeft className="h-3.5 w-3.5" />
+                <ChevronsLeft className="h-3 w-3" />
               </button>
 
               <button
@@ -1869,9 +1948,9 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 onClick={() => goToPage(pagination.currentPage - 1)}
                 title="Pagina precedente"
                 aria-label="Pagina precedente"
-                className="flex h-7 items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 text-[11px] font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex h-6 items-center gap-0.5 rounded-md border border-slate-800 bg-slate-900/90 px-1.5 text-[10px] font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-3 w-3" />
                 <span className="hidden md:inline">Prec</span>
               </button>
 
@@ -1887,9 +1966,9 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       data-testid={`om-page-${item}`}
                       aria-current={item === pagination.currentPage ? 'page' : undefined}
                       onClick={() => goToPage(item)}
-                      className={`flex h-7 min-w-[28px] items-center justify-center rounded-lg border px-2 font-mono text-[11px] font-semibold tabular-nums transition ${
+                      className={`flex h-6 min-w-[24px] items-center justify-center rounded-md border px-1.5 font-mono text-[10px] font-semibold tabular-nums transition ${
                         item === pagination.currentPage
-                          ? 'border-brand-400/60 bg-brand-500/20 text-brand-100 shadow-[0_0_12px_-4px_rgb(var(--brand-400)/0.6)]'
+                          ? 'border-brand-400/60 bg-brand-500/20 text-brand-100 shadow-[0_0_10px_-3px_rgb(var(--brand-400)/0.6)]'
                           : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:border-slate-700 hover:text-white'
                       }`}
                     >
@@ -1899,7 +1978,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     <span
                       key={item}
                       aria-hidden="true"
-                      className="flex h-7 w-5 items-center justify-center font-mono text-xs text-slate-500"
+                      className="flex h-6 w-4 items-center justify-center font-mono text-[11px] text-slate-500"
                     >
                       …
                     </span>
@@ -1914,10 +1993,10 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 onClick={() => goToPage(pagination.currentPage + 1)}
                 title="Pagina successiva"
                 aria-label="Pagina successiva"
-                className="flex h-7 items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 px-2 text-[11px] font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex h-6 items-center gap-0.5 rounded-md border border-slate-800 bg-slate-900/90 px-1.5 text-[10px] font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <span className="hidden md:inline">Succ</span>
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3 w-3" />
               </button>
 
               <button
@@ -1927,9 +2006,9 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 onClick={() => goToPage(pagination.totalPages)}
                 title="Ultima pagina"
                 aria-label="Ultima pagina"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-800 bg-slate-900/90 text-slate-300 transition hover:border-brand-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <ChevronsRight className="h-3.5 w-3.5" />
+                <ChevronsRight className="h-3 w-3" />
               </button>
             </div>
           </div>
