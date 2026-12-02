@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import './RatingWatchForm.css';
 import {
   Activity,
   AlertTriangle,
@@ -164,6 +165,25 @@ function createEmptyForm(defaultMode: BetMode = 'normal'): WatchFormState {
     cooldownSec: 60,
   };
 }
+
+function hasCustomAdvancedFilters(form: WatchFormState): boolean {
+  return (
+    form.marketType !== 'ALL' ||
+    form.selectionKey !== 'ALL' ||
+    form.excludeSurebets ||
+    !form.autoPauseOnTrigger ||
+    Math.abs(form.minLiquidity - 20) > 0.005 ||
+    Math.abs(form.minBackOdds - 1.2) > 0.005 ||
+    Math.abs(form.maxBackOdds - 15) > 0.005
+  );
+}
+
+const BET_MODE_OPTIONS: ReadonlyArray<{ value: BetMode; label: string }> = [
+  { value: 'normal', label: 'Normale' },
+  { value: 'snr', label: 'Freebet SNR' },
+  { value: 'sr', label: 'Bonus SR' },
+  { value: 'rf', label: 'Rimborso RF' },
+];
 
 function formatWatchDateRangeLabel(range?: DateRangeValue): string | null {
   if (!range || range.mode === 'all') return null;
@@ -458,6 +478,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
   const [form, setForm] = useState<WatchFormState>(() => createEmptyForm('normal'));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [deleteConfirmWatch, setDeleteConfirmWatch] = useState<RatingWatch | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [filterTab, setFilterTab] = useState<'all' | 'active' | 'triggered' | 'paused'>('all');
@@ -465,6 +486,18 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
   const [testSoundPlaying, setTestSoundPlaying] = useState(false);
   const [nowSecTick, setNowSecTick] = useState(() => Date.now());
   const pickerRef = useRef<HTMLDivElement>(null);
+  const advancedDetailsRef = useRef<HTMLDetailsElement>(null);
+
+  const formIdPrefix = useId();
+  const eventInputId = `${formIdPrefix}-event`;
+  const modeGroupName = `${formIdPrefix}-mode`;
+  const targetRatingId = `${formIdPrefix}-target-rating`;
+  const refundRetentionId = `${formIdPrefix}-refund-retention`;
+  const minLiquidityId = `${formIdPrefix}-min-liquidity`;
+  const minOddsId = `${formIdPrefix}-min-odds`;
+  const maxOddsId = `${formIdPrefix}-max-odds`;
+  const autoPauseId = `${formIdPrefix}-auto-pause`;
+  const cooldownId = `${formIdPrefix}-cooldown`;
 
   // Close topmost dialog on Escape key
   useEffect(() => {
@@ -477,6 +510,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       }
       if (formModalOpen && !pickerOpen) {
         setFormModalOpen(false);
+        setAdvancedOpen(false);
         setEditingId(null);
         if (form.dateRange.mode !== 'all') {
           onDateRangeFilterChange?.(EMPTY_DATE_RANGE);
@@ -545,6 +579,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       cooldownSec: 60,
     });
     setFormModalOpen(true);
+    setAdvancedOpen(true);
     onConsumeDraftSeed?.();
   }, [draftSeed, onConsumeDraftSeed]);
 
@@ -905,15 +940,75 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       form.exchangeIds.length > 0
   );
 
+  const activeScopeFiltersCount = useMemo(() => {
+    let count = 0;
+    if (form.eventName.trim()) count += 1;
+    if (form.dateRange.mode !== 'all') count += 1;
+    if (form.sport) count += 1;
+    if (form.leagues.length > 0) count += 1;
+    if (form.bookmakerIds.length > 0) count += 1;
+    if (form.exchangeIds.length > 0) count += 1;
+    return count;
+  }, [
+    form.eventName,
+    form.dateRange.mode,
+    form.sport,
+    form.leagues.length,
+    form.bookmakerIds.length,
+    form.exchangeIds.length,
+  ]);
+
+  const activeAdvancedFiltersCount = useMemo(() => {
+    let count = 0;
+    if (form.marketType !== 'ALL') count += 1;
+    if (form.selectionKey !== 'ALL') count += 1;
+    if (form.excludeSurebets) count += 1;
+    if (!form.autoPauseOnTrigger) count += 1;
+    if (Math.abs(form.minLiquidity - 20) > 0.005) count += 1;
+    if (Math.abs(form.minBackOdds - 1.2) > 0.005 || Math.abs(form.maxBackOdds - 15) > 0.005) {
+      count += 1;
+    }
+    return count;
+  }, [
+    form.marketType,
+    form.selectionKey,
+    form.excludeSurebets,
+    form.autoPauseOnTrigger,
+    form.minLiquidity,
+    form.minBackOdds,
+    form.maxBackOdds,
+  ]);
+
+  const selectedSelectionLabel = useMemo(
+    () =>
+      selectionOptions.find((o) => o.value === form.selectionKey)?.label ?? form.selectionKey,
+    [selectionOptions, form.selectionKey]
+  );
+
+  const handleModeChange = (val: BetMode) => {
+    setForm((prev) => ({
+      ...prev,
+      mode: val,
+      targetRating:
+        val === 'snr' && prev.targetRating >= 90
+          ? 75
+          : val !== 'snr' && prev.targetRating < 85
+          ? 98
+          : prev.targetRating,
+    }));
+  };
+
   const openNewFormDialog = () => {
     setEditingId(null);
     setPickerOpen(false);
+    setAdvancedOpen(false);
     setForm(createEmptyForm('normal'));
     setFormModalOpen(true);
   };
 
   const closeFormDialog = () => {
     setFormModalOpen(false);
+    setAdvancedOpen(false);
     setPickerOpen(false);
     setEditingId(null);
     if (form.dateRange.mode !== 'all') {
@@ -958,6 +1053,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       await onCreateWatch(payload);
     }
     setFormModalOpen(false);
+    setAdvancedOpen(false);
     setPickerOpen(false);
     if (form.dateRange.mode !== 'all') {
       onDateRangeFilterChange?.(EMPTY_DATE_RANGE);
@@ -970,9 +1066,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       (lg) => resolveCanonicalCompetition(lg, w.sport) ?? lg
     );
     const nextDateRange = w.dateRange ?? EMPTY_DATE_RANGE;
-    setEditingId(w.id);
-    setPickerOpen(false);
-    setForm({
+    const nextForm: WatchFormState = {
       enabled: w.enabled,
       eventKey: w.eventKey,
       eventName: w.eventName,
@@ -994,7 +1088,11 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       excludeSurebets: Boolean(w.excludeSurebets),
       autoPauseOnTrigger: w.autoPauseOnTrigger,
       cooldownSec: w.cooldownSec,
-    });
+    };
+    setEditingId(w.id);
+    setPickerOpen(false);
+    setForm(nextForm);
+    setAdvancedOpen(hasCustomAdvancedFilters(nextForm));
     if (nextDateRange.mode !== 'all') {
       onDateRangeFilterChange?.(nextDateRange);
     }
@@ -1545,21 +1643,22 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                 />
                 <motion.form
                   data-testid="watch-form"
+                  aria-labelledby="watch-form-dialog-title"
                   onSubmit={(e) => void handleSubmit(e)}
                   initial={{ opacity: 0, scale: 0.97, y: 10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97, y: 10 }}
                   transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-brand-400/35 bg-[var(--bg-modal-solid)] shadow-[0_24px_72px_rgba(0,0,0,0.92),0_0_38px_-14px_rgb(var(--brand-400)/0.3)]"
+                  className="relative z-10 flex max-h-[90vh] w-full max-w-[700px] flex-col overflow-hidden rounded-2xl border border-brand-400/35 bg-[var(--bg-modal-solid)] shadow-[0_24px_72px_rgba(0,0,0,0.92),0_0_38px_-14px_rgb(var(--brand-400)/0.3)]"
                 >
                   {/* Dialog Header */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500/15 text-brand-300 border border-brand-400/30">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-brand-400/30 bg-brand-500/15 text-brand-300">
                         {editingId ? (
-                          <Edit3 className="h-4 w-4" />
+                          <Edit3 className="h-4 w-4" aria-hidden="true" />
                         ) : (
-                          <BellPlus className="h-4 w-4" />
+                          <BellPlus className="h-4 w-4" aria-hidden="true" />
                         )}
                       </div>
                       <div>
@@ -1571,8 +1670,8 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                         </h2>
                         <p className="text-[11px] text-slate-400">
                           {editingId
-                            ? 'Aggiorna i filtri e la soglia di notifica per questo radar.'
-                            : 'Configura i filtri di ricerca e la soglia rating da monitorare.'}
+                            ? 'Aggiorna soglia, ambito di ricerca e opzioni di avviso.'
+                            : 'Imposta la soglia target e i filtri essenziali da monitorare.'}
                         </p>
                       </div>
                     </div>
@@ -1603,436 +1702,670 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Dialog Scrollable Form Fields */}
-                  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
-                    {/* Searchable Event Picker (optional) */}
-                    <div ref={pickerRef} className="relative">
-                      <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        Evento (opzionale)
-                      </label>
-                      <div className="relative mt-1">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                        <input
-                          type="text"
-                          data-testid="watch-event-input"
-                          value={form.eventName}
-                          onFocus={() => setPickerOpen(true)}
-                          onChange={(e) => {
-                            const nextName = e.target.value;
-                            setForm((prev) => ({
-                              ...prev,
-                              eventName: nextName,
-                              eventKey: undefined,
-                              startTime: undefined,
-                            }));
-                            setPickerOpen(true);
-                          }}
-                          placeholder="Tutti gli eventi (o cerca es. Inter - Milan)"
-                          className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-8 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
-                        />
-                        {form.eventName && (
+                  {/* Dialog Scrollable Semantic Sections */}
+                  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5">
+                    {/* Group 1: Obiettivo & Soglia */}
+                    <fieldset className="watch-fieldset rounded-xl border border-brand-400/25 bg-brand-500/[0.045] p-3">
+                      <legend className="watch-fieldset-legend">
+                        <span className="flex w-full items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-200">
+                            <Target className="h-3.5 w-3.5 text-brand-300" aria-hidden="true" />
+                            Obiettivo &amp; Soglia
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            {betModeLabelIt(form.mode)} &ge; {form.targetRating}%
+                          </span>
+                        </span>
+                      </legend>
+
+                      <div className="watch-fieldset-body flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Modalità Calcolo
+                          </span>
+                          <div
+                            role="radiogroup"
+                            aria-label="Modalità di calcolo rating"
+                            data-testid="watch-mode-select"
+                            className="mt-1 rounded-lg border border-slate-800/90 bg-slate-950/90 p-0.5"
+                          >
+                            <SlidingPillTrack
+                              activeKey={form.mode}
+                              measureDep={`${form.mode}_${form.mode === 'rf' ? 'rf' : 'std'}`}
+                              pillClassName="rounded-md border border-brand-400/45 bg-brand-500/20 shadow-[0_0_12px_-4px_rgb(var(--brand-400)/0.5)]"
+                              className="grid grid-cols-2 gap-0.5 sm:grid-cols-4"
+                            >
+                              {BET_MODE_OPTIONS.map((opt) => {
+                                const active = form.mode === opt.value;
+                                return (
+                                  <label
+                                    key={opt.value}
+                                    data-pill-key={opt.value}
+                                    className={`watch-mode-pill relative z-10 flex cursor-pointer items-center justify-center rounded-md px-2 py-1.5 text-center text-[11px] font-semibold transition ${
+                                      active
+                                        ? 'text-brand-100'
+                                        : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={modeGroupName}
+                                      value={opt.value}
+                                      checked={active}
+                                      onChange={() => handleModeChange(opt.value)}
+                                      className="sr-only"
+                                    />
+                                    <span className="truncate">{opt.label}</span>
+                                  </label>
+                                );
+                              })}
+                            </SlidingPillTrack>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-end gap-2">
+                          <div className="w-28 sm:w-[116px]">
+                            <label
+                              htmlFor={targetRatingId}
+                              className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                            >
+                              Rating Target
+                            </label>
+                            <div className="relative mt-1">
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] font-bold text-brand-400/80"
+                              >
+                                &ge;
+                              </span>
+                              <NumericInput
+                                id={targetRatingId}
+                                data-testid="watch-target-rating"
+                                min={1}
+                                max={300}
+                                value={form.targetRating}
+                                onChange={(val) =>
+                                  setForm((prev) => ({ ...prev, targetRating: val }))
+                                }
+                                placeholder="98"
+                                className="w-full rounded-lg border border-brand-400/45 bg-slate-950 py-1.5 pl-6 pr-6 font-mono text-xs font-extrabold text-brand-200 focus:border-brand-400 focus:outline-none"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] font-semibold text-slate-500"
+                              >
+                                %
+                              </span>
+                            </div>
+                          </div>
+
+                          {form.mode === 'rf' && (
+                            <div className="w-24">
+                              <label
+                                htmlFor={refundRetentionId}
+                                className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                              >
+                                Ritenzione
+                              </label>
+                              <div className="relative mt-1">
+                                <NumericInput
+                                  id={refundRetentionId}
+                                  min={10}
+                                  max={100}
+                                  value={form.refundRetention}
+                                  onChange={(val) =>
+                                    setForm((prev) => ({ ...prev, refundRetention: val }))
+                                  }
+                                  placeholder="70"
+                                  className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-2.5 pr-6 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                                />
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-500"
+                                >
+                                  %
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </fieldset>
+
+                    {/* Group 2: Eventi & Siti da Monitorare */}
+                    <fieldset className="watch-fieldset rounded-xl border border-slate-800/90 bg-slate-950/45 p-3">
+                      <legend className="watch-fieldset-legend">
+                        <span className="flex w-full items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                            <Search className="h-3.5 w-3.5 text-brand-300/90" aria-hidden="true" />
+                            Eventi &amp; Siti da Monitorare
+                          </span>
+                          {activeScopeFiltersCount > 0 ? (
+                            <span className="rounded-full border border-brand-400/35 bg-brand-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-brand-200">
+                              {activeScopeFiltersCount} filtr
+                              {activeScopeFiltersCount === 1 ? 'o attivo' : 'i attivi'}
+                            </span>
+                          ) : !hasAnyWatchFilter ? (
+                            <span className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                              Almeno 1 filtro richiesto
+                            </span>
+                          ) : null}
+                        </span>
+                      </legend>
+
+                      <div className="watch-fieldset-body space-y-2.5">
+                        {/* Event Search + Date Range */}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                          <div ref={pickerRef} className="relative sm:col-span-7">
+                            <label
+                              htmlFor={eventInputId}
+                              className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                            >
+                              Evento (opzionale)
+                            </label>
+                            <div className="relative mt-1">
+                              <Search
+                                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                                aria-hidden="true"
+                              />
+                              <input
+                                id={eventInputId}
+                                type="search"
+                                data-testid="watch-event-input"
+                                autoComplete="off"
+                                autoCorrect="off"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                enterKeyHint="search"
+                                value={form.eventName}
+                                onFocus={() => setPickerOpen(true)}
+                                onChange={(e) => {
+                                  const nextName = e.target.value;
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    eventName: nextName,
+                                    eventKey: undefined,
+                                    startTime: undefined,
+                                  }));
+                                  setPickerOpen(true);
+                                }}
+                                placeholder="Tutti gli eventi (es. Inter - Milan)"
+                                className="watch-event-search w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-8 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                              />
+                              {form.eventName && (
+                                <button
+                                  type="button"
+                                  aria-label="Pulisci evento"
+                                  onClick={() =>
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      eventName: '',
+                                      eventKey: undefined,
+                                      startTime: undefined,
+                                    }))
+                                  }
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-white"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+
+                            {form.startTime && (
+                              <div className="mt-1 flex items-center gap-1.5 text-[10px] text-brand-300">
+                                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">
+                                  Collegato ({sportLabel(form.sport ?? 'football')})
+                                  {form.league ? ` · ${form.league}` : ''} &middot;{' '}
+                                  {formatEventTime(form.startTime).date}{' '}
+                                  {formatEventTime(form.startTime).time}
+                                </span>
+                              </div>
+                            )}
+
+                            {pickerOpen && filteredEventSuggestions.length > 0 && (
+                              <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-y-auto rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] p-1 shadow-[0_18px_48px_rgba(0,0,0,0.92)]">
+                                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                                  Eventi live disponibili ({filteredEventSuggestions.length})
+                                </div>
+                                {filteredEventSuggestions.map((ev) => {
+                                  const t = formatEventTime(ev.startTime);
+                                  return (
+                                    <button
+                                      key={ev.eventKey}
+                                      type="button"
+                                      onClick={() => handleSelectEventSuggestion(ev)}
+                                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-brand-500/15"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="truncate font-semibold text-white">
+                                          {ev.eventName}
+                                        </div>
+                                        <div className="truncate text-[10px] text-slate-400">
+                                          {sportLabel(ev.sport)} &middot; {ev.league}
+                                        </div>
+                                      </div>
+                                      <div className="shrink-0 text-right font-mono text-[10px] text-brand-300">
+                                        {t.date} {t.time}
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="sm:col-span-5">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                Periodo / Date
+                              </span>
+                              {isDateRangeScraping && isFutureDateSelected ? (
+                                <span
+                                  data-testid="watch-date-scraping-status"
+                                  className="inline-flex items-center gap-1 truncate font-mono text-[10px] font-semibold text-brand-300"
+                                >
+                                  <RefreshCw className="h-2.5 w-2.5 shrink-0 animate-spin" />
+                                  {selectedDateLabel ?? 'Ricerca...'}
+                                </span>
+                              ) : form.dateRange.mode !== 'all' ? (
+                                <span
+                                  data-testid="watch-date-summary"
+                                  className="truncate font-mono text-[10px] text-emerald-300"
+                                >
+                                  {availableCompetitionsCount} comp &middot;{' '}
+                                  {dateFilteredCatalogEvents.length} ev
+                                </span>
+                              ) : null}
+                            </div>
+                            <DateRangeCalendar
+                              data-testid="watch-date-range-calendar"
+                              value={form.dateRange}
+                              onChange={handleDateRangeChange}
+                              eventDateCounts={eventDateCounts}
+                              isScraping={isDateRangeScraping && isFutureDateSelected}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Sport & Competizioni */}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Sport
+                            </span>
+                            <CustomSelect<SportKey | 'ALL'>
+                              data-testid="watch-sport-select"
+                              aria-label="Sport"
+                              className="mt-1"
+                              value={form.sport ?? 'ALL'}
+                              minMenuWidth={170}
+                              onChange={(val) =>
+                                setForm((prev) => {
+                                  const nextSport = val === 'ALL' ? undefined : val;
+                                  const nextLeagues = nextSport
+                                    ? prev.leagues.filter((lg) => {
+                                        const inferred = inferSportFromLeague(lg);
+                                        return !inferred || inferred === nextSport;
+                                      })
+                                    : prev.leagues;
+                                  return {
+                                    ...prev,
+                                    sport: nextSport,
+                                    leagues: nextLeagues,
+                                    league: nextLeagues[0],
+                                  };
+                                })
+                              }
+                              options={[
+                                { value: 'ALL', label: 'Tutti gli sport' },
+                                { value: 'football', label: 'Calcio' },
+                                { value: 'tennis', label: 'Tennis' },
+                                { value: 'basketball', label: 'Basket' },
+                              ]}
+                            />
+                          </div>
+
+                          <div>
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Competizioni ({form.leagues.length === 0 ? 'Tutte' : form.leagues.length})
+                            </span>
+                            <CustomMultiSelect<string>
+                              data-testid="watch-league-select"
+                              values={form.leagues}
+                              allLabel="Tutte le competizioni"
+                              searchable
+                              searchPlaceholder="Cerca competizione nel periodo..."
+                              minMenuWidth={255}
+                              onChange={(vals) =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  leagues: vals,
+                                  league: vals[0],
+                                }))
+                              }
+                              options={competitionOptions}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Bookmakers & Exchanges */}
+                        <div className="grid grid-cols-1 gap-2.5 border-t border-slate-800/70 pt-2.5 sm:grid-cols-2">
+                          <div>
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Bookmakers (
+                              {form.bookmakerIds.length === 0 ? 'Tutti' : form.bookmakerIds.length})
+                            </span>
+                            <SourceMultiSelect
+                              data-testid="watch-bookmakers-select"
+                              values={form.bookmakerIds}
+                              allLabel="Tutti i Bookmaker"
+                              searchPlaceholder="Cerca bookmaker per nome..."
+                              options={bookmakerOptions}
+                              onChange={(vals) =>
+                                setForm((prev) => ({ ...prev, bookmakerIds: vals as SourceId[] }))
+                              }
+                            />
+                          </div>
+
+                          <div>
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Exchanges (
+                              {form.exchangeIds.length === 0 ? 'Tutti' : form.exchangeIds.length})
+                            </span>
+                            <SourceMultiSelect
+                              data-testid="watch-exchanges-select"
+                              values={form.exchangeIds}
+                              allLabel="Tutti gli Exchange"
+                              options={exchangeOptions}
+                              onChange={(vals) =>
+                                setForm((prev) => ({ ...prev, exchangeIds: vals as SourceId[] }))
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </fieldset>
+
+                    {/* Group 3: Progressive Disclosure for Market, Odds, Liquidity & Alert Behavior */}
+                    <details
+                      ref={advancedDetailsRef}
+                      data-testid="watch-advanced-disclosure"
+                      open={advancedOpen}
+                      className="watch-disclosure rounded-xl border border-slate-800/90 bg-slate-950/45"
+                    >
+                      <summary
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setAdvancedOpen((prev) => {
+                            const next = !prev;
+                            if (next) {
+                              window.setTimeout(() => {
+                                advancedDetailsRef.current?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'nearest',
+                                });
+                              }, 230);
+                            }
+                            return next;
+                          });
+                        }}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-900/50"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-200">
+                          <ChevronRight
+                            className="watch-disclosure-chevron h-3.5 w-3.5 shrink-0 text-brand-300"
+                            aria-hidden="true"
+                          />
+                          <SlidersHorizontal
+                            className="h-3 w-3 shrink-0 text-slate-400"
+                            aria-hidden="true"
+                          />
+                          <span>Mercato, Quote &amp; Opzioni Avviso</span>
+                          {activeAdvancedFiltersCount > 0 && (
+                            <span className="rounded-full border border-brand-400/35 bg-brand-500/15 px-1.5 py-0.2 font-mono text-[9px] font-bold text-brand-200">
+                              {activeAdvancedFiltersCount}
+                            </span>
+                          )}
+                        </span>
+
+                        {!advancedOpen && (
+                          <span className="flex flex-wrap items-center gap-1 font-mono text-[10px]">
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 ${
+                                form.marketType !== 'ALL' || form.selectionKey !== 'ALL'
+                                  ? 'border-brand-400/40 bg-brand-500/15 text-brand-200'
+                                  : 'border-slate-800 bg-slate-900/80 text-slate-400'
+                              }`}
+                            >
+                              {form.marketType === 'ALL'
+                                ? 'Tutti i mercati'
+                                : `${MARKET_LABEL_MAP[form.marketType]}${
+                                    form.selectionKey !== 'ALL' ? ` · ${selectedSelectionLabel}` : ''
+                                  }`}
+                            </span>
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 ${
+                                Math.abs(form.minLiquidity - 20) > 0.005
+                                  ? 'border-brand-400/40 bg-brand-500/15 text-brand-200'
+                                  : 'border-slate-800 bg-slate-900/80 text-slate-400'
+                              }`}
+                            >
+                              Liq &ge; {form.minLiquidity}&euro;
+                            </span>
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 ${
+                                Math.abs(form.minBackOdds - 1.2) > 0.005 ||
+                                Math.abs(form.maxBackOdds - 15) > 0.005
+                                  ? 'border-brand-400/40 bg-brand-500/15 text-brand-200'
+                                  : 'border-slate-800 bg-slate-900/80 text-slate-400'
+                              }`}
+                            >
+                              Q {form.minBackOdds}–{form.maxBackOdds}
+                            </span>
+                            {form.excludeSurebets && (
+                              <span className="rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 font-sans font-semibold text-rose-200">
+                                No Surebet
+                              </span>
+                            )}
+                            {!form.autoPauseOnTrigger && (
+                              <span className="rounded-md border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-amber-200">
+                                Cooldown {form.cooldownSec}s
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </summary>
+
+                      <div className="space-y-3 border-t border-slate-800/70 px-3 pb-3 pt-2.5">
+                        {/* Market & Selection */}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Mercato
+                            </span>
+                            <CustomSelect<MarketType | 'ALL'>
+                              data-testid="watch-market-select"
+                              aria-label="Mercato"
+                              className="mt-1"
+                              value={form.marketType}
+                              minMenuWidth={185}
+                              onChange={handleMarketChange}
+                              options={[
+                                { value: 'ALL', label: 'Tutti i mercati' },
+                                { value: '1X2', label: 'Esito Finale 1X2' },
+                                { value: 'OVER_UNDER_25', label: 'Under/Over 2.5 Gol' },
+                                { value: 'BTTS', label: 'Goal / NoGoal' },
+                                { value: 'H2H', label: 'Testa a Testa' },
+                              ]}
+                            />
+                          </div>
+
+                          <div>
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Esito Specifico
+                            </span>
+                            <CustomSelect<string>
+                              data-testid="watch-selection-select"
+                              aria-label="Esito Specifico"
+                              className="mt-1"
+                              value={form.selectionKey}
+                              minMenuWidth={185}
+                              onChange={(val) =>
+                                setForm((prev) => ({ ...prev, selectionKey: val }))
+                              }
+                              options={selectionOptions}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Liquidity & Odds Range */}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                          <div className="sm:col-span-4">
+                            <label
+                              htmlFor={minLiquidityId}
+                              className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                            >
+                              Liquidità Min (&euro;)
+                            </label>
+                            <NumericInput
+                              id={minLiquidityId}
+                              min={0}
+                              value={form.minLiquidity}
+                              onChange={(val) =>
+                                setForm((prev) => ({ ...prev, minLiquidity: val }))
+                              }
+                              placeholder="20"
+                              className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-8">
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Range Quote Punta (Min – Max)
+                            </span>
+                            <div className="mt-1 flex items-center gap-2">
+                              <NumericInput
+                                id={minOddsId}
+                                aria-label="Quota minima"
+                                min={1.01}
+                                value={form.minBackOdds}
+                                onChange={(val) =>
+                                  setForm((prev) => ({ ...prev, minBackOdds: val }))
+                                }
+                                placeholder="1.2"
+                                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="shrink-0 font-mono text-xs text-slate-500"
+                              >
+                                –
+                              </span>
+                              <NumericInput
+                                id={maxOddsId}
+                                aria-label="Quota massima"
+                                min={1.05}
+                                value={form.maxBackOdds}
+                                onChange={(val) =>
+                                  setForm((prev) => ({ ...prev, maxBackOdds: val }))
+                                }
+                                placeholder="15"
+                                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Alert Behavior: No Surebet + Auto-pause & Cooldown */}
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800/70 pt-2.5">
                           <button
                             type="button"
+                            data-testid="watch-no-surebet-toggle"
+                            aria-pressed={form.excludeSurebets}
                             onClick={() =>
                               setForm((prev) => ({
                                 ...prev,
-                                eventName: '',
-                                eventKey: undefined,
-                                startTime: undefined,
+                                excludeSurebets: !prev.excludeSurebets,
                               }))
                             }
-                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 hover:text-white"
+                            title="Esclude dal monitoraggio tutte le surebet recuperate (Rating Normale ≥ 100%)"
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              form.excludeSurebets
+                                ? 'border-rose-400/60 bg-rose-500/15 text-rose-100 shadow-[0_0_10px_-3px_rgba(244,63,94,0.45)]'
+                                : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white'
+                            }`}
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <Ban
+                              className={`h-3 w-3 ${
+                                form.excludeSurebets ? 'text-rose-300' : 'text-slate-400'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span>No Surebet</span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
+                                form.excludeSurebets
+                                  ? 'bg-rose-400/25 text-rose-200'
+                                  : 'bg-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {form.excludeSurebets ? 'ON' : 'OFF'}
+                            </span>
                           </button>
-                        )}
-                      </div>
 
-                      {form.startTime && (
-                        <div className="mt-1 flex items-center gap-2 text-[10px] text-brand-300">
-                          <CheckCircle2 className="h-3 w-3 shrink-0" />
-                          <span>
-                            Collegato ({sportLabel(form.sport ?? 'football')})
-                            {form.league ? ` · ${form.league}` : ''} &middot;{' '}
-                            {formatEventTime(form.startTime).date}{' '}
-                            {formatEventTime(form.startTime).time}
-                          </span>
-                        </div>
-                      )}
-
-                      {pickerOpen && filteredEventSuggestions.length > 0 && (
-                        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-y-auto rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] p-1 shadow-[0_18px_48px_rgba(0,0,0,0.92)]">
-                          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                            Eventi live disponibili ({filteredEventSuggestions.length})
-                          </div>
-                          {filteredEventSuggestions.map((ev) => {
-                            const t = formatEventTime(ev.startTime);
-                            return (
-                              <button
-                                key={ev.eventKey}
-                                type="button"
-                                onClick={() => handleSelectEventSuggestion(ev)}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-brand-500/15"
+                          <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-2">
+                              <input
+                                id={autoPauseId}
+                                type="checkbox"
+                                checked={form.autoPauseOnTrigger}
+                                onChange={(e) =>
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    autoPauseOnTrigger: e.target.checked,
+                                  }))
+                                }
+                                className="h-3.5 w-3.5 cursor-pointer accent-amber-400"
+                              />
+                              <label
+                                htmlFor={autoPauseId}
+                                className="cursor-pointer text-xs text-slate-200"
                               >
-                                <div className="min-w-0">
-                                  <div className="truncate font-semibold text-white">
-                                    {ev.eventName}
-                                  </div>
-                                  <div className="truncate text-[10px] text-slate-400">
-                                    {sportLabel(ev.sport)} &middot; {ev.league}
-                                  </div>
-                                </div>
-                                <div className="shrink-0 text-right font-mono text-[10px] text-brand-300">
-                                  {t.date} {t.time}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                                Pausa automatica dopo avviso
+                              </label>
+                            </div>
 
-                    {/* Date Range Calendar Filter */}
-                    <div>
+                            {!form.autoPauseOnTrigger && (
+                              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                                <label htmlFor={cooldownId}>Cooldown (s)</label>
+                                <NumericInput
+                                  id={cooldownId}
+                                  min={10}
+                                  max={3600}
+                                  value={form.cooldownSec}
+                                  onChange={(val) =>
+                                    setForm((prev) => ({ ...prev, cooldownSec: val }))
+                                  }
+                                  placeholder="60"
+                                  className="w-16 rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  {/* Pinned Live Cadence & Match Preview Bar */}
+                  <div
+                    aria-live="polite"
+                    className="border-t border-brand-400/20 bg-brand-500/[0.07] px-5 py-2.5 text-[11px]"
+                  >
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-4">
                       <div className="flex items-center justify-between gap-2">
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Data / Periodo (Competizioni)
-                        </label>
-                        {isDateRangeScraping && isFutureDateSelected ? (
-                          <span
-                            data-testid="watch-date-scraping-status"
-                            className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-brand-300"
-                          >
-                            <RefreshCw className="h-2.5 w-2.5 animate-spin" />
-                            Ricerca {selectedDateLabel ?? 'periodo'}...
-                          </span>
-                        ) : form.dateRange.mode !== 'all' ? (
-                          <span
-                            data-testid="watch-date-summary"
-                            className="font-mono text-[10px] text-emerald-300"
-                          >
-                            {availableCompetitionsCount} competizioni &middot;{' '}
-                            {dateFilteredCatalogEvents.length} eventi
-                          </span>
-                        ) : null}
-                      </div>
-                      <DateRangeCalendar
-                        data-testid="watch-date-range-calendar"
-                        value={form.dateRange}
-                        onChange={handleDateRangeChange}
-                        eventDateCounts={eventDateCounts}
-                        isScraping={isDateRangeScraping && isFutureDateSelected}
-                      />
-                    </div>
-
-                    {/* Sport & Competition Multi-Select Filters */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Sport
-                        </label>
-                        <CustomSelect<SportKey | 'ALL'>
-                          data-testid="watch-sport-select"
-                          className="mt-1"
-                          value={form.sport ?? 'ALL'}
-                          minMenuWidth={170}
-                          onChange={(val) =>
-                            setForm((prev) => {
-                              const nextSport = val === 'ALL' ? undefined : val;
-                              const nextLeagues = nextSport
-                                ? prev.leagues.filter((lg) => {
-                                    const inferred = inferSportFromLeague(lg);
-                                    return !inferred || inferred === nextSport;
-                                  })
-                                : prev.leagues;
-                              return {
-                                ...prev,
-                                sport: nextSport,
-                                leagues: nextLeagues,
-                                league: nextLeagues[0],
-                              };
-                            })
-                          }
-                          options={[
-                            { value: 'ALL', label: 'Tutti gli sport' },
-                            { value: 'football', label: 'Calcio' },
-                            { value: 'tennis', label: 'Tennis' },
-                            { value: 'basketball', label: 'Basket' },
-                          ]}
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Competizioni ({form.leagues.length === 0 ? 'Tutte' : form.leagues.length})
-                        </label>
-                        <CustomMultiSelect<string>
-                          data-testid="watch-league-select"
-                          values={form.leagues}
-                          allLabel="Tutte le competizioni"
-                          searchable
-                          searchPlaceholder="Cerca competizione nel periodo..."
-                          minMenuWidth={255}
-                          onChange={(vals) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              leagues: vals,
-                              league: vals[0],
-                            }))
-                          }
-                          options={competitionOptions}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Bookmakers & Exchanges Multi-Select */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Bookmakers (
-                          {form.bookmakerIds.length === 0 ? 'Tutti' : form.bookmakerIds.length})
-                        </label>
-                        <SourceMultiSelect
-                          data-testid="watch-bookmakers-select"
-                          values={form.bookmakerIds}
-                          allLabel="Tutti i Bookmaker"
-                          searchPlaceholder="Cerca bookmaker per nome..."
-                          options={bookmakerOptions}
-                          onChange={(vals) =>
-                            setForm((prev) => ({ ...prev, bookmakerIds: vals as SourceId[] }))
-                          }
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Exchanges (
-                          {form.exchangeIds.length === 0 ? 'Tutti' : form.exchangeIds.length})
-                        </label>
-                        <SourceMultiSelect
-                          data-testid="watch-exchanges-select"
-                          values={form.exchangeIds}
-                          allLabel="Tutti gli Exchange"
-                          options={exchangeOptions}
-                          onChange={(vals) =>
-                            setForm((prev) => ({ ...prev, exchangeIds: vals as SourceId[] }))
-                          }
-                        />
-                      </div>
-                    </div>
-
-                    {/* Target Rating + Mode + Refund Retention */}
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Rating Target (&ge; %)
-                        </label>
-                        <NumericInput
-                          data-testid="watch-target-rating"
-                          min={1}
-                          max={300}
-                          value={form.targetRating}
-                          onChange={(val) => setForm((prev) => ({ ...prev, targetRating: val }))}
-                          placeholder="98"
-                          className="mt-1 w-full rounded-lg border border-brand-400/40 bg-slate-950 px-2.5 py-1.5 font-mono text-xs font-extrabold text-brand-200 focus:border-brand-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Modalità Calcolo
-                        </label>
-                        <CustomSelect<BetMode>
-                          data-testid="watch-mode-select"
-                          className="mt-1"
-                          value={form.mode}
-                          minMenuWidth={180}
-                          onChange={(val) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              mode: val,
-                              targetRating:
-                                val === 'snr' && prev.targetRating >= 90
-                                  ? 75
-                                  : val !== 'snr' && prev.targetRating < 85
-                                  ? 98
-                                  : prev.targetRating,
-                            }))
-                          }
-                          options={[
-                            { value: 'normal', label: 'Normale' },
-                            { value: 'snr', label: 'Freebet SNR' },
-                            { value: 'sr', label: 'Bonus SR' },
-                            { value: 'rf', label: 'Rimborso RF' },
-                          ]}
-                        />
-                      </div>
-
-                      {form.mode === 'rf' && (
-                        <div>
-                          <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                            Ritenzione RF (%)
-                          </label>
-                          <NumericInput
-                            min={10}
-                            max={100}
-                            value={form.refundRetention}
-                            onChange={(val) =>
-                              setForm((prev) => ({ ...prev, refundRetention: val }))
-                            }
-                            placeholder="70"
-                            className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Market & Selection */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Mercato
-                        </label>
-                        <CustomSelect<MarketType | 'ALL'>
-                          data-testid="watch-market-select"
-                          className="mt-1"
-                          value={form.marketType}
-                          minMenuWidth={185}
-                          onChange={handleMarketChange}
-                          options={[
-                            { value: 'ALL', label: 'Tutti i mercati' },
-                            { value: '1X2', label: 'Esito Finale 1X2' },
-                            { value: 'OVER_UNDER_25', label: 'Under/Over 2.5 Gol' },
-                            { value: 'BTTS', label: 'Goal / NoGoal' },
-                            { value: 'H2H', label: 'Testa a Testa' },
-                          ]}
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Esito Specifico
-                        </label>
-                        <CustomSelect<string>
-                          data-testid="watch-selection-select"
-                          className="mt-1"
-                          value={form.selectionKey}
-                          minMenuWidth={185}
-                          onChange={(val) => setForm((prev) => ({ ...prev, selectionKey: val }))}
-                          options={selectionOptions}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Extra Filters: Min Liquidity + Back Odds Range */}
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Liquidità Min (&euro;)
-                        </label>
-                        <NumericInput
-                          min={0}
-                          value={form.minLiquidity}
-                          onChange={(val) => setForm((prev) => ({ ...prev, minLiquidity: val }))}
-                          placeholder="20"
-                          className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Quota Min
-                        </label>
-                        <NumericInput
-                          min={1.01}
-                          value={form.minBackOdds}
-                          onChange={(val) => setForm((prev) => ({ ...prev, minBackOdds: val }))}
-                          placeholder="1.2"
-                          className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Quota Max
-                        </label>
-                        <NumericInput
-                          min={1.05}
-                          value={form.maxBackOdds}
-                          onChange={(val) => setForm((prev) => ({ ...prev, maxBackOdds: val }))}
-                          placeholder="15"
-                          className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* No Surebet ON/OFF + Auto-pause & Cooldown */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2">
-                      <button
-                        type="button"
-                        data-testid="watch-no-surebet-toggle"
-                        aria-pressed={form.excludeSurebets}
-                        onClick={() =>
-                          setForm((prev) => ({ ...prev, excludeSurebets: !prev.excludeSurebets }))
-                        }
-                        title="Esclude dal monitoraggio tutte le surebet recuperate (Rating Normale ≥ 100%)"
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                          form.excludeSurebets
-                            ? 'border-rose-400/60 bg-rose-500/15 text-rose-100 shadow-[0_0_10px_-3px_rgba(244,63,94,0.45)]'
-                            : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white'
-                        }`}
-                      >
-                        <Ban
-                          className={`h-3 w-3 ${
-                            form.excludeSurebets ? 'text-rose-300' : 'text-slate-400'
-                          }`}
-                        />
-                        <span>No Surebet</span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
-                            form.excludeSurebets
-                              ? 'bg-rose-400/25 text-rose-200'
-                              : 'bg-slate-800 text-slate-400'
-                          }`}
-                        >
-                          {form.excludeSurebets ? 'ON' : 'OFF'}
-                        </span>
-                      </button>
-
-                      <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={form.autoPauseOnTrigger}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              autoPauseOnTrigger: e.target.checked,
-                            }))
-                          }
-                          className="h-3.5 w-3.5 accent-amber-400"
-                        />
-                        <span>Pausa automatica dopo avviso</span>
-                      </label>
-
-                      {!form.autoPauseOnTrigger && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                          <span>Cooldown (s)</span>
-                          <NumericInput
-                            min={10}
-                            max={3600}
-                            value={form.cooldownSec}
-                            onChange={(val) => setForm((prev) => ({ ...prev, cooldownSec: val }))}
-                            placeholder="60"
-                            className="w-16 rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Adaptive Cadence + Live Match Preview Strip */}
-                    <div className="space-y-1 rounded-xl border border-brand-400/25 bg-brand-500/10 p-2.5 text-[11px]">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-300">Frequenza stimata su questi siti:</span>
+                        <span className="text-slate-400">Frequenza stimata:</span>
                         <span
                           data-testid="watch-estimated-interval"
                           className="font-mono font-extrabold text-brand-300"
@@ -2042,17 +2375,13 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                           {draftFrequencyEstimate.exCount} ex)
                         </span>
                       </div>
-                      {draftFrequencyEstimate.rateLimitReasons.length > 0 && (
-                        <div className="text-[10px] text-amber-300">
-                          Sicurezza anti-429: {draftFrequencyEstimate.rateLimitReasons.join(' · ')}
-                        </div>
-                      )}
+
                       {draftLiveEval && (
-                        <div className="flex items-center justify-between border-t border-brand-400/20 pt-1">
-                          <span className="text-slate-300">Miglior rating live attuale:</span>
+                        <div className="flex items-center justify-between gap-2 sm:border-l sm:border-brand-400/20 sm:pl-4">
+                          <span className="shrink-0 text-slate-400">Miglior live:</span>
                           {draftLiveEval.bestMatch ? (
                             <span
-                              className={`font-mono font-bold ${ratingTone(
+                              className={`truncate font-mono font-bold ${ratingTone(
                                 draftLiveEval.bestMatch.rating,
                                 form.mode
                               )}`}
@@ -2062,48 +2391,63 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                               {formatOdds(draftLiveEval.bestMatch.backOdds)})
                             </span>
                           ) : (
-                            <span className="text-slate-500">
-                              Nessun match attivo con questi filtri
+                            <span className="truncate text-slate-500">
+                              Nessun match attivo
                             </span>
                           )}
                         </div>
                       )}
                     </div>
 
-                    {!hasAnyWatchFilter && (
-                      <p
-                        data-testid="watch-no-filter-hint"
-                        className="text-[11px] text-amber-300/90"
-                      >
-                        Seleziona almeno un filtro (evento, periodo/date, sport, competizione, bookmaker, exchange, mercato o esito) per attivare il tracking.
-                      </p>
+                    {draftFrequencyEstimate.rateLimitReasons.length > 0 && (
+                      <div className="mt-1 text-[10px] text-amber-300">
+                        Sicurezza anti-429: {draftFrequencyEstimate.rateLimitReasons.join(' · ')}
+                      </div>
                     )}
                   </div>
 
                   {/* Dialog Footer */}
-                  <div className="flex items-center justify-end gap-2 border-t border-slate-800/80 bg-slate-950/50 px-5 py-3">
-                    <button
-                      type="button"
-                      data-testid="watch-form-cancel-btn"
-                      onClick={closeFormDialog}
-                      className="rounded-xl border border-slate-700/80 bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
-                    >
-                      Annulla
-                    </button>
-                    <button
-                      type="submit"
-                      data-testid="watch-submit-btn"
-                      disabled={!hasAnyWatchFilter}
-                      title={
-                        !hasAnyWatchFilter
-                          ? 'Seleziona almeno un filtro (evento, periodo/date, sport, competizione, bookmaker, exchange, mercato o esito)'
-                          : undefined
-                      }
-                      className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-300 to-accent-400 px-5 py-2 text-xs font-extrabold text-slate-950 shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <BellPlus className="h-4 w-4" />
-                      {editingId ? 'Salva Modifiche Tracking' : 'Attiva Monitoraggio Rating'}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-950/60 px-5 py-3">
+                    <div className="min-w-0 flex-1">
+                      {!hasAnyWatchFilter ? (
+                        <p
+                          data-testid="watch-no-filter-hint"
+                          className="text-[11px] text-amber-300/90"
+                        >
+                          Seleziona almeno un filtro (evento, date, sport, sito o mercato).
+                        </p>
+                      ) : (
+                        <p className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300/90">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Pronto per il monitoraggio live</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="watch-form-cancel-btn"
+                        onClick={closeFormDialog}
+                        className="rounded-xl border border-slate-700/80 bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-300 transition hover:border-slate-600 hover:text-white"
+                      >
+                        Annulla
+                      </button>
+                      <button
+                        type="submit"
+                        data-testid="watch-submit-btn"
+                        disabled={!hasAnyWatchFilter}
+                        title={
+                          !hasAnyWatchFilter
+                            ? 'Seleziona almeno un filtro (evento, periodo/date, sport, competizione, bookmaker, exchange, mercato o esito)'
+                            : undefined
+                        }
+                        className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-300 to-accent-400 px-5 py-2 text-xs font-extrabold text-slate-950 shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <BellPlus className="h-4 w-4" aria-hidden="true" />
+                        {editingId ? 'Salva Modifiche Tracking' : 'Attiva Monitoraggio Rating'}
+                      </button>
+                    </div>
                   </div>
                 </motion.form>
               </div>
