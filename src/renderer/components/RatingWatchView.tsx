@@ -488,7 +488,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
   const pickerRef = useRef<HTMLDivElement>(null);
   const modalScrollRef = useRef<HTMLDivElement>(null);
   const advancedDetailsRef = useRef<HTMLDivElement>(null);
-  const isExpandingAdvancedRef = useRef(false);
+  const expandRafRef = useRef<number>(0);
 
   const formIdPrefix = useId();
   const eventInputId = `${formIdPrefix}-event`;
@@ -532,6 +532,20 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
     form.mode,
     onDateRangeFilterChange,
   ]);
+
+  // Cancel any pending expansion scroll rAF on unmount or modal close
+  useEffect(() => {
+    if (!formModalOpen && expandRafRef.current) {
+      cancelAnimationFrame(expandRafRef.current);
+      expandRafRef.current = 0;
+    }
+    return () => {
+      if (expandRafRef.current) {
+        cancelAnimationFrame(expandRafRef.current);
+        expandRafRef.current = 0;
+      }
+    };
+  }, [formModalOpen]);
 
   // Live 1s countdown clock for next adaptive check
   useEffect(() => {
@@ -2106,8 +2120,27 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                         aria-controls={advancedPanelId}
                         onClick={() => {
                           const next = !advancedOpen;
-                          isExpandingAdvancedRef.current = next;
+                          if (expandRafRef.current) {
+                            cancelAnimationFrame(expandRafRef.current);
+                            expandRafRef.current = 0;
+                          }
                           setAdvancedOpen(next);
+                          if (next) {
+                            const start = performance.now();
+                            const durationMs = settings.animationsEnabled ? 280 : 0;
+                            const syncScroll = (now: number) => {
+                              const scroller = modalScrollRef.current;
+                              if (scroller) {
+                                scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+                              }
+                              if (now - start < durationMs) {
+                                expandRafRef.current = requestAnimationFrame(syncScroll);
+                              } else {
+                                expandRafRef.current = 0;
+                              }
+                            };
+                            expandRafRef.current = requestAnimationFrame(syncScroll);
+                          }
                         }}
                         className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-900/50"
                       >
@@ -2176,39 +2209,14 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                         )}
                       </button>
 
-                      <AnimatePresence initial={false}>
-                        {advancedOpen && (
-                          <motion.div
-                            id={advancedPanelId}
-                            key="watch-advanced-panel"
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{
-                              duration: settings.animationsEnabled ? 0.26 : 0,
-                              ease: [0.22, 1, 0.36, 1],
-                            }}
-                            onUpdate={() => {
-                              if (isExpandingAdvancedRef.current && modalScrollRef.current) {
-                                const scroller = modalScrollRef.current;
-                                scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
-                              }
-                            }}
-                            onAnimationComplete={() => {
-                              isExpandingAdvancedRef.current = false;
-                            }}
-                            className="overflow-hidden"
-                          >
-                            <motion.div
-                              initial={{ y: -8 }}
-                              animate={{ y: 0 }}
-                              exit={{ y: -6 }}
-                              transition={{
-                                duration: settings.animationsEnabled ? 0.24 : 0,
-                                ease: [0.22, 1, 0.36, 1],
-                              }}
-                              className="space-y-3 border-t border-slate-800/70 px-3 pb-3 pt-2.5"
-                            >
+                      <div
+                        id={advancedPanelId}
+                        aria-hidden={!advancedOpen}
+                        {...(!advancedOpen ? ({ inert: '' } as Record<string, string>) : {})}
+                        className="watch-disclosure-panel"
+                      >
+                        <div className="watch-disclosure-panel-inner">
+                          <div className="watch-disclosure-content space-y-3 border-t border-slate-800/70 px-3 pb-3 pt-2.5">
                         {/* Market & Selection */}
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                           <div>
@@ -2385,10 +2393,9 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                             )}
                           </div>
                         </div>
-                            </motion.div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
