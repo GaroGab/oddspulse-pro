@@ -157,8 +157,31 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
   const [pageSize, setPageSize] = useState<number>(ODDSMATCHER_DEFAULT_PAGE_SIZE);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [verifyingRowIds, setVerifyingRowIds] = useState<Record<string, boolean>>({});
+  const [sortAnnouncement, setSortAnnouncement] = useState<string>('');
+
+  // Quick "/" shortcut focuses search input cleanly when not typing in a field
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Compattezza dinamica della tabella in base alle schede aperte:
   // 0 = default iniziale (né Riepilogo né Filtri), 1 = una scheda aperta, 2 = Riepilogo + Filtri
@@ -447,23 +470,36 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     sortDir,
   ]);
 
+  const SORT_LABELS: Record<SortKey, string> = {
+    startTime: 'Data/Ora',
+    rating: 'Rating',
+    backOdds: 'Quota Punta',
+    layOdds: 'Quota Banca',
+    liquidity: 'Liquidità',
+    profit: 'Esito',
+  };
+
   const toggleSort = (key: SortKey) => {
-    if (sortBy === key) {
-      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
-    } else {
-      setSortBy(key);
-      setSortDir(key === 'startTime' ? 'asc' : 'desc');
-    }
+    const nextDir: 'asc' | 'desc' =
+      sortBy === key ? (sortDir === 'desc' ? 'asc' : 'desc') : key === 'startTime' ? 'asc' : 'desc';
+    setSortBy(key);
+    setSortDir(nextDir);
+    setSortAnnouncement(
+      `Ordinato per ${SORT_LABELS[key]}, ${nextDir === 'asc' ? 'crescente' : 'decrescente'}`
+    );
   };
 
   const renderSortIcon = (key: SortKey) => {
-    if (sortBy !== key) return <ArrowUpDown className="h-3 w-3 opacity-45" />;
+    if (sortBy !== key) return <ArrowUpDown className="h-3 w-3 opacity-45" aria-hidden="true" />;
     return sortDir === 'desc' ? (
-      <ArrowDown className="h-3 w-3 text-brand-300" />
+      <ArrowDown className="h-3 w-3 text-brand-300" aria-hidden="true" />
     ) : (
-      <ArrowUp className="h-3 w-3 text-brand-300" />
+      <ArrowUp className="h-3 w-3 text-brand-300" aria-hidden="true" />
     );
   };
+
+  const getAriaSort = (key: SortKey): 'ascending' | 'descending' | undefined =>
+    sortBy === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined;
 
   const bestRow = enriched[0];
   const avgTopLiq = useMemo(() => {
@@ -882,14 +918,14 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
       </div>
 
       {/* Control & Filter Panel */}
-      <div className="glass-panel relative z-30 mb-2.5 rounded-2xl p-2.5">
+      <search aria-label="Filtri Oddsmatcher" className="glass-panel relative z-30 mb-2.5 block rounded-2xl p-2.5">
         <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
           {/* Mode + Stake quick selector */}
           <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:flex-nowrap">
             <SlidingPillTrack
               activeKey={mode}
               pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400"
-              className="flex rounded-xl border border-slate-800 bg-slate-950/80 p-0.5"
+              className="flex rounded-xl border border-slate-800 bg-slate-950/85 p-0.5"
             >
               {(
                 [
@@ -905,7 +941,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                   data-pill-key={m.id}
                   onClick={() => onChangeMode(m.id)}
                   className={`relative z-10 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold transition xl:px-2.5 xl:text-xs ${
-                    mode === m.id ? 'text-slate-950' : 'text-slate-400 hover:text-white'
+                    mode === m.id ? 'text-slate-950' : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   {m.label}
@@ -913,15 +949,15 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               ))}
             </SlidingPillTrack>
 
-            <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/70 px-2 py-1">
-              <span className="whitespace-nowrap text-[11px] text-slate-400">Puntata €</span>
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/85 px-2.5 py-1 transition-colors focus-within:border-brand-400/65">
+              <span className="whitespace-nowrap text-[11px] font-medium text-slate-400">Puntata €</span>
               <NumericInput
                 min={1}
                 value={stake}
                 onChange={onChangeStake}
                 placeholder="50"
                 aria-label="Puntata euro"
-                className="w-10 bg-transparent font-mono text-xs font-bold text-brand-200 focus:outline-none"
+                className="w-12 bg-transparent font-mono text-xs font-bold text-brand-200 focus:outline-none"
               />
               <div className="hidden items-center gap-1 border-l border-slate-800 pl-1.5 2xl:flex">
                 {[25, 50, 100].map((presetStake) => (
@@ -932,7 +968,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
                       Math.abs(stake - presetStake) < 0.01
                         ? 'bg-brand-400/20 text-brand-200'
-                        : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
+                        : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                     }`}
                   >
                     €{presetStake}
@@ -945,7 +981,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             <SlidingPillTrack
               activeKey={sport}
               pillClassName="rounded-lg bg-slate-800 shadow-inner"
-              className="flex items-center gap-0.5 rounded-xl border border-slate-800 bg-slate-950/70 p-0.5"
+              className="flex items-center gap-0.5 rounded-xl border border-slate-800 bg-slate-950/85 p-0.5"
             >
               {(
                 [
@@ -961,7 +997,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                   data-pill-key={sp.id}
                   onClick={() => setSport(sp.id)}
                   className={`relative z-10 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium transition xl:text-xs ${
-                    sport === sp.id ? 'text-brand-300' : 'text-slate-400 hover:text-slate-200'
+                    sport === sp.id ? 'text-brand-300' : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   {sp.label}
@@ -972,23 +1008,28 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
 
           {/* Search & Toggle Filters (sempre allineati sulla destra nella stessa riga) */}
           <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
-            <div className="relative min-w-[110px] max-w-[210px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <div className="relative min-w-[120px] max-w-[230px] flex-1">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
               <input
-                type="text"
+                ref={searchInputRef}
+                type="search"
+                aria-label="Cerca squadra, lega o esito"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cerca squadra, lega, esito..."
-                className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-1 pl-7 pr-6 text-xs text-white placeholder-slate-500 transition focus:border-brand-400/60 focus:outline-none"
+                placeholder="Cerca squadra, lega... (/)"
+                className="w-full rounded-xl border border-slate-700/80 bg-slate-950/85 py-1 pl-7 pr-6 text-xs text-white placeholder-slate-500 transition focus:border-brand-400/70 focus:outline-none"
               />
               {search && (
                 <button
                   type="button"
                   aria-label="Cancella testo ricerca"
                   onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 transition hover:text-white"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -1101,6 +1142,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               <QuickPresetsMenu
                 data-testid="om-quick-presets-btn"
                 menuTestId="om-quick-presets-menu"
+                menuTitle="Preset Rapidi Matched Betting"
                 activeCount={
                   (isTopCompetitionsActive ? 1 : 0) +
                   (onlySurebets ? 1 : 0)
@@ -1294,58 +1336,62 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             </div>
 
             <div>
-              <label className="text-[10px] uppercase tracking-wider text-slate-500">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Quota Punta (Min / Max)
               </label>
               <div className="mt-1 flex items-center gap-1">
                 <input
                   type="number"
+                  aria-label="Quota punta minima"
                   step={0.1}
                   min={1.01}
                   value={minBack}
                   onChange={(e) => setMinBack(parseFloat(e.target.value) || 1.01)}
-                  className="w-1/2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                  className="w-1/2 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
                 />
                 <input
                   type="number"
+                  aria-label="Quota punta massima"
                   step={0.5}
                   min={1.05}
                   value={maxBack}
                   onChange={(e) => setMaxBack(parseFloat(e.target.value) || 50)}
-                  className="w-1/2 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                  className="w-1/2 rounded-lg border border-slate-700/80 bg-slate-950/90 px-2 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[10px] uppercase tracking-wider text-slate-500">
+              <label htmlFor="om-min-rating" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Rating Min (%)
               </label>
               <input
+                id="om-min-rating"
                 type="number"
                 step={1}
                 value={minRating}
                 onChange={(e) => setMinRating(parseFloat(e.target.value) || 0)}
-                className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="text-[10px] uppercase tracking-wider text-slate-500">
+              <label htmlFor="om-min-liq" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Liquidità Min (€)
               </label>
               <input
+                id="om-min-liq"
                 type="number"
                 step={5}
                 min={0}
                 value={minLiquidity}
                 onChange={(e) => setMinLiquidity(parseFloat(e.target.value) || 0)}
-                className="mt-1 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1.5 font-mono text-xs text-white focus:border-brand-400 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="text-[10px] uppercase tracking-wider text-slate-500">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Data / Periodo
               </label>
               <DateRangeCalendar
@@ -1360,7 +1406,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </search>
 
       {/* Main Live Odds Table */}
       <div
@@ -1384,7 +1430,16 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
             </span>
           </div>
         )}
-        <div ref={tableScrollRef} className="flex-1 overflow-auto">
+        <div
+          ref={tableScrollRef}
+          role="region"
+          aria-label="Tabella quote live Oddsmatcher"
+          tabIndex={0}
+          className="table-scroll-region flex-1 overflow-auto"
+        >
+          <div role="status" aria-live="polite" className="visually-hidden">
+            {sortAnnouncement}
+          </div>
           {enriched.length === 0 && isDateRangeScraping && isFutureDateSelected ? (
             <div
               data-testid="oddsmatcher-date-scrape-loading"
@@ -1552,71 +1607,122 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
               data-compact-level={openPanelsCount}
               className="w-full min-w-[1040px] border-collapse text-left text-xs"
             >
-              <thead className="sticky top-0 z-20 border-b border-slate-800 bg-[var(--bg-modal-solid)]">
+              <caption className="visually-hidden">
+                Quote live abbinate Bookmaker contro Exchange
+              </caption>
+              <thead className="sticky-thead sticky top-0 z-20 border-b border-slate-800/90">
                 <tr className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} transition hover:text-brand-300 ${
-                      sortBy === 'startTime' ? 'text-brand-300' : ''
-                    }`}
-                    onClick={() => toggleSort('startTime')}
+                    scope="col"
+                    aria-sort={getAriaSort('startTime')}
+                    className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-no-press="true"
+                      aria-description="Ordinabile"
+                      onClick={() => toggleSort('startTime')}
+                      className={`inline-flex min-h-[24px] items-center gap-1 uppercase tracking-wider transition hover:text-brand-300 ${
+                        sortBy === 'startTime' ? 'text-brand-300' : ''
+                      }`}
+                    >
                       Data/Ora {renderSortIcon('startTime')}
-                    </span>
+                    </button>
                   </th>
-                  <th className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}>Evento & Campionato</th>
-                  <th className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}>Mercato / Esito</th>
+                  <th scope="col" className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}>
+                    Evento &amp; Campionato
+                  </th>
+                  <th scope="col" className={`whitespace-nowrap px-2.5 ${tableLayout.thPad}`}>
+                    Mercato / Esito
+                  </th>
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
-                      sortBy === 'rating' ? 'text-brand-300' : ''
-                    }`}
-                    onClick={() => toggleSort('rating')}
+                    scope="col"
+                    aria-sort={getAriaSort('rating')}
+                    className={`whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-no-press="true"
+                      aria-description="Ordinabile"
+                      onClick={() => toggleSort('rating')}
+                      className={`inline-flex min-h-[24px] items-center gap-1 uppercase tracking-wider transition hover:text-brand-300 ${
+                        sortBy === 'rating' ? 'text-brand-300' : ''
+                      }`}
+                    >
                       Rating {renderSortIcon('rating')}
-                    </span>
+                    </button>
                   </th>
                   <th
-                    className={`min-w-[132px] cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
-                      sortBy === 'backOdds' ? 'text-brand-300' : ''
-                    }`}
-                    onClick={() => toggleSort('backOdds')}
+                    scope="col"
+                    aria-sort={getAriaSort('backOdds')}
+                    className={`min-w-[132px] whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-no-press="true"
+                      aria-description="Ordinabile"
+                      onClick={() => toggleSort('backOdds')}
+                      className={`inline-flex min-h-[24px] items-center gap-1 uppercase tracking-wider transition hover:text-brand-300 ${
+                        sortBy === 'backOdds' ? 'text-brand-300' : ''
+                      }`}
+                    >
                       Punta (Book) {renderSortIcon('backOdds')}
-                    </span>
+                    </button>
                   </th>
                   <th
-                    className={`min-w-[172px] cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
-                      sortBy === 'layOdds' ? 'text-brand-300' : ''
-                    }`}
-                    onClick={() => toggleSort('layOdds')}
+                    scope="col"
+                    aria-sort={getAriaSort('layOdds')}
+                    className={`min-w-[172px] whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-no-press="true"
+                      aria-description="Ordinabile"
+                      onClick={() => toggleSort('layOdds')}
+                      className={`inline-flex min-h-[24px] items-center gap-1 uppercase tracking-wider transition hover:text-brand-300 ${
+                        sortBy === 'layOdds' ? 'text-brand-300' : ''
+                      }`}
+                    >
                       Banca (Exch) {renderSortIcon('layOdds')}
-                    </span>
+                    </button>
                   </th>
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
-                      sortBy === 'liquidity' ? 'text-brand-300' : ''
-                    }`}
-                    onClick={() => toggleSort('liquidity')}
+                    scope="col"
+                    aria-sort={getAriaSort('liquidity')}
+                    className={`whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-no-press="true"
+                      aria-description="Ordinabile"
+                      onClick={() => toggleSort('liquidity')}
+                      className={`inline-flex min-h-[24px] items-center gap-1 uppercase tracking-wider transition hover:text-brand-300 ${
+                        sortBy === 'liquidity' ? 'text-brand-300' : ''
+                      }`}
+                    >
                       Liquidità {renderSortIcon('liquidity')}
-                    </span>
+                    </button>
                   </th>
                   <th
-                    className={`cursor-pointer whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right transition hover:text-brand-300 ${
-                      sortBy === 'profit' ? 'text-brand-300' : ''
-                    }`}
-                    onClick={() => toggleSort('profit')}
+                    scope="col"
+                    aria-sort={getAriaSort('profit')}
+                    className={`whitespace-nowrap px-2.5 ${tableLayout.thPad} text-right`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      data-no-press="true"
+                      aria-description="Ordinabile"
+                      onClick={() => toggleSort('profit')}
+                      className={`inline-flex min-h-[24px] items-center gap-1 uppercase tracking-wider transition hover:text-brand-300 ${
+                        sortBy === 'profit' ? 'text-brand-300' : ''
+                      }`}
+                    >
                       Esito (€) {renderSortIcon('profit')}
-                    </span>
+                    </button>
                   </th>
-                  <th className={`whitespace-nowrap px-2.5 ${tableLayout.thPad} text-center`}>Azioni</th>
+                  <th scope="col" className={`whitespace-nowrap px-2.5 ${tableLayout.thPad} text-center`}>
+                    Azioni
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/55">
@@ -1641,12 +1747,12 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     <tr
                       key={row.id}
                       onClick={() => onSelectRow(row)}
-                      className={`oddsmatcher-row group cursor-pointer transition-colors ${
+                      className={`oddsmatcher-row table-row-interactive group cursor-pointer ${
                         isLocked
-                          ? 'bg-accent-500/[0.07] hover:bg-accent-500/[0.12]'
+                          ? 'bg-accent-500/[0.08] hover:bg-accent-500/[0.14]'
                           : row.isSurebet && mode === 'normal'
-                          ? 'bg-brand-500/[0.03] hover:bg-brand-500/[0.08]'
-                          : 'hover:bg-brand-500/[0.065]'
+                          ? 'bg-brand-500/[0.045] hover:bg-brand-500/[0.1]'
+                          : 'hover:bg-brand-500/[0.07]'
                       }`}
                     >
                       <td className={`whitespace-nowrap px-2.5 ${tableLayout.cellLeading} ${rowPad}`}>
@@ -1819,40 +1925,53 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       >
                         <div className="inline-flex items-center gap-1">
                           <button
+                            type="button"
                             onClick={() => onSelectRow(row)}
                             className={`flex items-center gap-1 border border-brand-400/35 bg-brand-500/15 font-semibold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950 active:scale-95 ${tableLayout.calcBtn}`}
                             title="Apri Calcolatore Punta-Banca (verifica live automatica)"
                           >
-                            <Calculator className="h-3 w-3" />
+                            <Calculator className="h-3 w-3" aria-hidden="true" />
                             Calcola
                           </button>
                           <button
                             type="button"
                             data-testid="om-verify-row-btn"
+                            aria-label={`Verifica quote live per ${row.eventName}`}
                             disabled={isRowVerifying}
                             onClick={() => void handleQuickVerifyRow(row)}
-                            className={`flex items-center justify-center border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300 active:scale-90 disabled:opacity-50 ${tableLayout.iconBtn}`}
+                            className={`flex items-center justify-center border border-slate-700/80 bg-slate-900/80 text-slate-300 transition hover:border-emerald-400/50 hover:text-emerald-300 active:scale-90 disabled:opacity-50 ${tableLayout.iconBtn}`}
                             title="Verifica subito le quote live di questa riga su bookmaker ed exchange"
                           >
-                            <RefreshCw className={`h-3 w-3 ${isRowVerifying ? 'animate-spin text-brand-300' : ''}`} />
+                            <RefreshCw
+                              aria-hidden="true"
+                              className={`h-3 w-3 ${isRowVerifying ? 'animate-spin text-brand-300' : ''}`}
+                            />
                           </button>
                           {onCreateRatingWatch && (
                             <button
                               type="button"
                               data-testid="om-watch-row-btn"
+                              aria-label={`Monitora rating per ${row.eventName} in Radar Rating`}
                               onClick={() => onCreateRatingWatch(row)}
-                              className={`flex items-center justify-center border border-slate-700/80 bg-slate-900/80 text-slate-400 transition hover:border-brand-400/50 hover:text-brand-300 active:scale-90 ${tableLayout.iconBtn}`}
+                              className={`flex items-center justify-center border border-slate-700/80 bg-slate-900/80 text-slate-300 transition hover:border-brand-400/50 hover:text-brand-300 active:scale-90 ${tableLayout.iconBtn}`}
                               title="Monitora rating di questo evento in Radar Rating"
                             >
-                              <BellPlus className="h-3 w-3" />
+                              <BellPlus className="h-3 w-3" aria-hidden="true" />
                             </button>
                           )}
                           <button
+                            type="button"
+                            aria-pressed={isLocked}
+                            aria-label={
+                              isLocked
+                                ? `Rimuovi ${row.eventName} da Multiodds`
+                                : `Blocca ${row.eventName} in Multiodds`
+                            }
                             onClick={() => onToggleLockMulti(row)}
                             className={`flex items-center justify-center border transition active:scale-90 ${tableLayout.iconBtn} ${
                               isLocked
                                 ? 'border-accent-400 bg-accent-500/30 text-accent-100 shadow-glow-accent'
-                                : 'border-slate-700/80 bg-slate-900/80 text-slate-400 hover:border-accent-400/50 hover:text-accent-300'
+                                : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-accent-400/50 hover:text-accent-300'
                             }`}
                             title={
                               isLocked
@@ -1860,7 +1979,11 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                                 : 'Blocca questo evento nel generatore Multiodds'
                             }
                           >
-                            {isLocked ? <Lock className="h-3 w-3" /> : <Layers className="h-3 w-3" />}
+                            {isLocked ? (
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Layers className="h-3 w-3" aria-hidden="true" />
+                            )}
                           </button>
                         </div>
                       </td>

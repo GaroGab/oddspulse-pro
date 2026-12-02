@@ -15,6 +15,10 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   className = '',
   interactive = false,
   onMouseMove,
+  onClick,
+  onKeyDown,
+  role,
+  tabIndex,
   ...rest
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -32,10 +36,26 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
     [onMouseMove]
   );
 
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      onKeyDown?.(e);
+      if (e.defaultPrevented || !interactive || !onClick) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onClick(e as unknown as React.MouseEvent<HTMLDivElement>);
+      }
+    },
+    [interactive, onClick, onKeyDown]
+  );
+
   return (
     <div
       ref={ref}
+      role={interactive ? role ?? 'button' : role}
+      tabIndex={interactive ? tabIndex ?? 0 : tabIndex}
       onMouseMove={handleMouseMove}
+      onClick={onClick}
+      onKeyDown={handleKeyDown}
       className={`glass-card spotlight-card ${interactive ? 'cursor-pointer active:scale-[0.99]' : ''} ${className}`}
       {...rest}
     >

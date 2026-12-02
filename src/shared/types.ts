@@ -800,7 +800,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
   {
     id: 'gold',
     name: 'Ambra & Oro VIP',
-    subtitle: 'Grafite caldo con oro e bronzo',
+    subtitle: 'Grafite caldo & oro',
     primaryHex: '#f59e0b',
     secondaryHex: '#fb923c',
     bgHex: '#070609',
@@ -809,7 +809,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
   {
     id: 'sapphire',
     name: 'Blu Elettrico & Zaffiro',
-    subtitle: 'Blu notte con cobalto e indaco',
+    subtitle: 'Blu notte & cobalto',
     primaryHex: '#38bdf8',
     secondaryHex: '#818cf8',
     bgHex: '#040712',
@@ -818,7 +818,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
   {
     id: 'crimson',
     name: 'Rosso Cremisi & Corallo',
-    subtitle: 'Carbonio scuro con cremisi neon',
+    subtitle: 'Carbonio scuro & cremisi',
     primaryHex: '#fb7185',
     secondaryHex: '#fb923c',
     bgHex: '#0a0507',
@@ -827,7 +827,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
   {
     id: 'emerald',
     name: 'Verde Smeraldo & Lime',
-    subtitle: 'Nero foresta con smeraldo e lime',
+    subtitle: 'Nero foresta & smeraldo',
     primaryHex: '#34d399',
     secondaryHex: '#a3e635',
     bgHex: '#040a07',
@@ -836,7 +836,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
   {
     id: 'amethyst',
     name: 'Viola Ametista & Fucsia',
-    subtitle: 'Indaco profondo con viola e fucsia',
+    subtitle: 'Indaco scuro & ametista',
     primaryHex: '#c084fc',
     secondaryHex: '#f472b6',
     bgHex: '#080510',
@@ -845,7 +845,7 @@ export const THEME_CATALOG: ThemeMeta[] = [
   {
     id: 'cyber',
     name: 'Ciano & Viola Cyber',
-    subtitle: 'Ossidiana con ciano elettrico',
+    subtitle: 'Ossidiana & ciano neon',
     primaryHex: '#06f2d8',
     secondaryHex: '#8b5cf6',
     bgHex: '#04060d',
@@ -886,7 +886,7 @@ export interface AppSettings {
   sidebarCompact: boolean;
   showOddsmatcherKpis: boolean;
   tableDensity: TableDensity;
-  drawerWidth: number; // 460..760 px
+  drawerWidth: number; // 460..920 px
   animationsEnabled: boolean;
   theme: ThemeId;
   // Value Betting dedicated preferences (isolated from Matched Betting)
@@ -1266,7 +1266,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarCompact: false,
   showOddsmatcherKpis: true,
   tableDensity: 'comfortable',
-  drawerWidth: 760,
+  drawerWidth: 820,
   animationsEnabled: true,
   theme: 'gold',
   activeWorkspace: 'matched',

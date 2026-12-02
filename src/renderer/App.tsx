@@ -152,6 +152,109 @@ interface ToastMsg {
   kind: 'info' | 'surebet';
 }
 
+const TAB_TITLES: Record<NavTab, string> = {
+  oddsmatcher: 'Oddsmatcher Live',
+  multiodds: 'Multiodds Pro',
+  dutcher: 'Dutcher & Punta-Punta',
+  calculator: 'Calcolatore Pro',
+  bonuses: 'Bonus Benvenuto',
+  watches: 'Radar Rating',
+  tracker: 'Profit Tracker',
+  vb_scanner: 'Scanner Value +EV',
+  vb_calculator: 'Calcolatore +EV',
+  vb_simulator: 'Simulatore Varianza',
+  vb_tracker: 'Tracker Value',
+  vb_guides: 'Guide Value Betting',
+  scrapers: 'Motore Scraping',
+  settings: 'Impostazioni',
+};
+
+const TOAST_DURATION_MS = 4500;
+
+interface ToastCardProps {
+  toast: ToastMsg;
+  onDismiss: (id: string) => void;
+}
+
+const ToastCard: React.FC<ToastCardProps> = ({ toast, onDismiss }) => {
+  const [paused, setPaused] = useState(false);
+  const remainingRef = useRef<number>(TOAST_DURATION_MS);
+  const startedAtRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    if (paused) return;
+    startedAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      onDismiss(toast.id);
+    }, Math.max(150, remainingRef.current));
+
+    return () => {
+      window.clearTimeout(timer);
+      const elapsed = Date.now() - startedAtRef.current;
+      remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+    };
+  }, [paused, toast.id, onDismiss]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 36, scale: 0.95 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 28, scale: 0.95 }}
+      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setPaused(false);
+        }
+      }}
+      className={`toast-card pointer-events-auto relative flex w-[340px] max-w-[calc(100vw-2rem)] items-start gap-2.5 overflow-hidden rounded-xl border p-3 shadow-2xl backdrop-blur-xl ${
+        toast.kind === 'surebet'
+          ? 'border-brand-400/60 bg-[var(--bg-modal-solid)] shadow-glow'
+          : 'border-slate-700/80 bg-[var(--bg-modal-solid)]'
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+          toast.kind === 'surebet'
+            ? 'bg-brand-400/20 text-brand-300'
+            : 'bg-accent-500/20 text-accent-300'
+        }`}
+      >
+        {toast.kind === 'surebet' ? (
+          <Flame className="h-4 w-4" />
+        ) : (
+          <Sparkles className="h-4 w-4" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-bold leading-snug text-white">{toast.title}</div>
+        <div className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-300">
+          {toast.body}
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label={`Chiudi notifica: ${toast.title}`}
+        onClick={() => onDismiss(toast.id)}
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-white"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+      <span
+        aria-hidden="true"
+        className={`toast-timer-bar pointer-events-none absolute inset-x-0 bottom-0 h-[2px] ${
+          toast.kind === 'surebet'
+            ? 'bg-gradient-to-r from-brand-300 to-emerald-400'
+            : 'bg-gradient-to-r from-brand-400 to-accent-400'
+        }`}
+      />
+    </motion.div>
+  );
+};
+
 export const App: React.FC = () => {
   const [workspace, setWorkspace] = useState<TerminalWorkspace>('matched');
   const [activeTab, setActiveTab] = useState<NavTab>('oddsmatcher');
@@ -244,6 +347,12 @@ export const App: React.FC = () => {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
+  // Sync browser/window document title with active view for accessibility & OS switcher clarity
+  useEffect(() => {
+    const viewLabel = TAB_TITLES[activeTab] ?? 'Terminale';
+    document.title = `${viewLabel} — OddsPulse Pro`;
+  }, [activeTab]);
+
   // Apply dominant color theme & animation preference immediately to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme || 'gold');
@@ -301,12 +410,16 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [workspace]);
 
+  const [toastAnnouncement, setToastAnnouncement] = useState<string>('');
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const pushToast = useCallback((title: string, body: string, kind: 'info' | 'surebet' = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-2), { id, title, body, kind }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
+    setToastAnnouncement(`${title}. ${body}`);
   }, []);
 
   // Monitor live OS/network online & offline events
@@ -1281,6 +1394,9 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-base)] text-slate-100">
+      <a href="#main-content" className="visually-hidden skip-link">
+        Salta al contenuto principale
+      </a>
       {/* Ambient Background Layers (pure radial-gradient, zero GPU blur filter cost) */}
       <div className="bg-cyber-grid pointer-events-none fixed inset-0 z-0 opacity-90" />
       {settings.animationsEnabled && (
@@ -1331,7 +1447,11 @@ export const App: React.FC = () => {
           welcomeBonusesTotal={WELCOME_BONUS_GUIDES.length}
         />
 
-        <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden p-4 focus:outline-none"
+        >
           {/* Global Live Connection Alert Pop-up (closable with X, never shifts page layout) */}
           <AnimatePresence>
             {showConnectionBanner && (
@@ -1608,56 +1728,18 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Animated Toast Notifications */}
-      <div className="pointer-events-none fixed right-5 top-14 z-50 flex flex-col gap-2">
+      {/* Animated Toast Notifications (pauses auto-dismiss on hover or keyboard focus) */}
+      <div
+        role="region"
+        aria-label="Notifiche"
+        className="pointer-events-none fixed right-5 top-14 z-50 flex flex-col gap-2"
+      >
+        <div role="status" aria-live="polite" aria-atomic="true" className="visually-hidden">
+          {toastAnnouncement}
+        </div>
         <AnimatePresence>
           {toasts.map((t) => (
-            <motion.div
-              key={t.id}
-              initial={{ opacity: 0, x: 40, scale: 0.94 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 30, scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className={`pointer-events-auto relative flex w-80 items-start gap-2.5 overflow-hidden rounded-xl border p-3 shadow-2xl backdrop-blur-xl ${
-                t.kind === 'surebet'
-                  ? 'border-brand-400/60 bg-slate-950/92 shadow-glow'
-                  : 'border-slate-700/80 bg-slate-900/92'
-              }`}
-            >
-              <div
-                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                  t.kind === 'surebet'
-                    ? 'bg-brand-400/20 text-brand-300'
-                    : 'bg-accent-500/20 text-accent-300'
-                }`}
-              >
-                {t.kind === 'surebet' ? (
-                  <Flame className="h-4 w-4" />
-                ) : (
-                  <Sparkles className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold text-white">{t.title}</div>
-                <div className="mt-0.5 truncate text-[11px] text-slate-400">{t.body}</div>
-              </div>
-              <button
-                type="button"
-                aria-label="Chiudi notifica"
-                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-                className="rounded p-0.5 text-slate-500 transition hover:bg-slate-800 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-              <span
-                aria-hidden="true"
-                className={`toast-timer-bar pointer-events-none absolute inset-x-0 bottom-0 h-[2px] ${
-                  t.kind === 'surebet'
-                    ? 'bg-gradient-to-r from-brand-300 to-emerald-400'
-                    : 'bg-gradient-to-r from-brand-400 to-accent-400'
-                }`}
-              />
-            </motion.div>
+            <ToastCard key={t.id} toast={t} onDismiss={dismissToast} />
           ))}
         </AnimatePresence>
       </div>

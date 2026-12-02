@@ -1,20 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
+  ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Clock,
   Copy,
-  Layers,
   ListPlus,
   Minus,
   Pencil,
   Plus,
   RefreshCw,
+  Repeat,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -59,6 +64,14 @@ interface SavedMultiplesViewProps {
 }
 
 type StatusFilter = 'all' | 'active' | 'completed';
+
+const MODE_LABELS: Record<BetMode, string> = {
+  normal: 'Normale',
+  snr: 'Freebet SNR',
+  sr: 'Bonus SR',
+  rf: 'Rimborso RF',
+  rollover: 'Rollover',
+};
 
 const STATUS_ACTIONS: Array<{
   id: SavedMultipleLegStatus;
@@ -108,6 +121,9 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
     const [syncNote, setSyncNote] = useState<string | null>(null);
     const [trackedIds, setTrackedIds] = useState<Set<string>>(new Set());
     const [autoEstimatedRating, setAutoEstimatedRating] = useState<boolean>(false);
+    const [paramsOpen, setParamsOpen] = useState<boolean>(false);
+    const paramsContentId = useId();
+    const stepRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
     useEffect(() => {
       if (initialSelectedId && savedMultiples.some((p) => p.id === initialSelectedId)) {
@@ -122,6 +138,14 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
         setSelectedId(savedMultiples[0].id);
       }
     }, [savedMultiples, selectedId]);
+
+    useEffect(() => {
+      setParamsOpen(false);
+    }, [selectedId]);
+
+    const scrollToStep = (legId: string) => {
+      stepRefs.current[legId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
 
     const evaluatedMap = useMemo(() => {
       const m = new Map<string, ReturnType<typeof evaluateSavedMultiplePlan>>();
@@ -503,7 +527,13 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
                             {ev.laidLegsCount}/{ev.steps.length} STEP
                           </span>
                         )}
-                        <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-300">
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                            p.mode === 'rollover'
+                              ? 'border border-amber-400/35 bg-amber-500/15 text-amber-200'
+                              : 'bg-slate-800/90 text-slate-300'
+                          }`}
+                        >
                           {p.mode}
                         </span>
                       </div>
@@ -563,644 +593,1057 @@ export const SavedMultiplesView: React.FC<SavedMultiplesViewProps> = React.memo(
         </div>
 
         {/* RIGHT COLUMN: Progressive Plan Editor & Sequential Lay Schedule */}
-        {selectedPlan && selectedEval && (
-          <div className="glass-panel flex min-h-0 flex-col overflow-hidden rounded-2xl lg:col-span-8">
-            {/* Plan Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-2.5">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <BookmakerIcon
-                  sourceId={selectedPlan.bookmakerId}
-                  size={26}
-                  className="rounded-md"
-                />
-                <div className="relative min-w-0 flex-1">
-                  <Pencil className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
-                  <input
-                    type="text"
-                    data-testid="saved-plan-name-input"
-                    value={selectedPlan.name}
-                    onChange={(e) => commitUpdate({ ...selectedPlan, name: e.target.value })}
-                    className="w-full rounded-lg border border-transparent bg-transparent py-0.5 pl-1 pr-6 font-display text-sm font-bold text-white transition hover:border-slate-800 focus:border-brand-400/60 focus:bg-slate-950/80 focus:outline-none"
+        {selectedPlan && selectedEval && (() => {
+          const nextPendingStep =
+            selectedEval.nextPendingIndex >= 0
+              ? selectedEval.steps[selectedEval.nextPendingIndex]
+              : null;
+          const rolloverReal = selectedPlan.realBalance ?? 100;
+          const rolloverBonus = selectedPlan.bonusBalance ?? 100;
+          const rolloverRem = selectedPlan.rolloverRemaining ?? 500;
+          const rolloverEstRating =
+            selectedPlan.estimatedRating ?? autoRatingEstimate.estimatedRating;
+          const rolloverBaselineEv =
+            selectedEval.rollover?.baselineExpectedValue ??
+            rolloverBonus - rolloverRem * (1 - rolloverEstRating / 100);
+          const hasRolloverWarning =
+            selectedPlan.mode === 'rollover' &&
+            (rolloverBaselineEv < -0.005 ||
+              (selectedEval.rollover?.extraRealUsed ?? 0) > 0.005);
+
+          return (
+            <div
+              data-testid="saved-plan-detail"
+              className="saved-plan-shell glass-panel flex min-h-0 flex-col overflow-hidden rounded-2xl lg:col-span-8"
+            >
+              {/* Compact Fixed Header Row */}
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <BookmakerIcon
+                    sourceId={selectedPlan.bookmakerId}
+                    size={26}
+                    className="shrink-0 rounded-md"
                   />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="saved-multi-sync-live"
-                  onClick={handleSyncLive}
-                  className="flex items-center gap-1.5 rounded-xl border border-brand-400/40 bg-brand-500/15 px-2.5 py-1.5 text-[11px] font-bold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950"
-                  title="Sincronizza le quote Exchange live sugli step ancora Da Bancare"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Aggiorna Quote Live
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleCopyFullPlan()}
-                  className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-brand-400/45 hover:text-white"
-                >
-                  {copiedPlan ? (
-                    <ClipboardCheck className="h-3.5 w-3.5 text-emerald-300" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-brand-300" />
-                  )}
-                  {copiedPlan ? 'Copiato!' : 'Copia'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSendToTracker}
-                  disabled={trackedIds.has(selectedPlan.id)}
-                  className={`flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
-                    trackedIds.has(selectedPlan.id)
-                      ? 'border border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
-                      : 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-brand-400/45 hover:text-white'
-                  }`}
-                >
-                  {trackedIds.has(selectedPlan.id) ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <BookmarkPlus className="h-3.5 w-3.5 text-brand-300" />
-                  )}
-                  {trackedIds.has(selectedPlan.id) ? 'Nel Tracker' : 'Tracker'}
-                </button>
-              </div>
-            </div>
-
-            {syncNote && (
-              <div className="border-b border-brand-400/30 bg-brand-500/10 px-4 py-1.5 text-[11px] font-medium text-brand-200">
-                {syncNote}
-              </div>
-            )}
-
-            {/* Plan Parameters + KPI Strip */}
-            <div className="border-b border-slate-800/80 bg-slate-950/50 px-4 py-2.5 space-y-2.5">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <div>
-                  <label className="text-[9px] uppercase tracking-wider text-slate-500">
-                    Modalità
-                  </label>
-                  <CustomSelect<BetMode>
-                    size="sm"
-                    className="mt-0.5"
-                    minMenuWidth={150}
-                    value={selectedPlan.mode}
-                    onChange={(m) => {
-                      if (m === 'rollover') {
-                        commitUpdate({
-                          ...selectedPlan,
-                          mode: m,
-                          realBalance: selectedPlan.realBalance ?? 100,
-                          bonusBalance: selectedPlan.bonusBalance ?? 100,
-                          rolloverRemaining: selectedPlan.rolloverRemaining ?? 500,
-                          estimatedRating:
-                            selectedPlan.estimatedRating ?? autoRatingEstimate.estimatedRating,
-                          rolloverWalletRule: selectedPlan.rolloverWalletRule ?? 'mixed',
-                        });
-                      } else {
-                        commitUpdate({ ...selectedPlan, mode: m });
-                      }
-                    }}
-                    options={[
-                      { value: 'normal', label: 'Normale' },
-                      { value: 'snr', label: 'Freebet SNR' },
-                      { value: 'sr', label: 'Bonus SR' },
-                      { value: 'rf', label: 'Rimborso RF' },
-                      { value: 'rollover', label: 'Rollover' },
-                    ]}
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[9px] uppercase tracking-wider text-slate-500">
-                    Puntata (€)
-                  </label>
-                  <NumericInput
-                    min={1}
-                    value={selectedPlan.stake}
-                    onChange={(v) => commitUpdate({ ...selectedPlan, stake: v })}
-                    className="mt-0.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-brand-200 focus:border-brand-400 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[9px] uppercase tracking-wider text-slate-500">
-                    Bonus (%)
-                  </label>
-                  <NumericInput
-                    min={0}
-                    max={100}
-                    value={selectedPlan.bonusBoostPct}
-                    onChange={(v) => commitUpdate({ ...selectedPlan, bonusBoostPct: v })}
-                    className="mt-0.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-amber-300 focus:border-brand-400 focus:outline-none"
-                  />
-                </div>
-
-                {selectedPlan.mode === 'rf' ? (
-                  <>
-                    <div>
-                      <label className="text-[9px] uppercase tracking-wider text-accent-300">
-                        Rimborso (€)
-                      </label>
-                      <NumericInput
-                        min={0}
-                        value={selectedPlan.refundAmount}
-                        onChange={(v) => commitUpdate({ ...selectedPlan, refundAmount: v })}
-                        className="mt-0.5 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[9px] uppercase tracking-wider text-accent-300">
-                        Ritenzione (%)
-                      </label>
-                      <NumericInput
-                        min={0}
-                        max={100}
-                        value={selectedPlan.refundRetention}
-                        onChange={(v) => commitUpdate({ ...selectedPlan, refundRetention: v })}
-                        className="mt-0.5 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <div className="col-span-2 flex items-end justify-end pb-0.5">
-                    {selectedEval.nonOverlapping && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
-                        <ShieldCheck className="h-3 w-3" />
-                        Sequenza valida • Gap min {formatGap(selectedEval.minGapMinutes)}
-                      </span>
-                    )}
+                  <div className="relative min-w-0 flex-1">
+                    <Pencil
+                      className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      data-testid="saved-plan-name-input"
+                      aria-label="Nome della multipla salvata"
+                      value={selectedPlan.name}
+                      onChange={(e) => commitUpdate({ ...selectedPlan, name: e.target.value })}
+                      className="w-full rounded-lg border border-transparent bg-transparent py-0.5 pl-1 pr-6 font-display text-sm font-bold text-white transition hover:border-slate-800 focus:border-brand-400/60 focus:bg-slate-950/80 focus:outline-none"
+                    />
                   </div>
-                )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="saved-multi-sync-live"
+                    onClick={handleSyncLive}
+                    className="flex items-center gap-1.5 rounded-xl border border-brand-400/40 bg-brand-500/15 px-2.5 py-1.5 text-[11px] font-bold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950"
+                    title="Sincronizza le quote Exchange live sugli step ancora Da Bancare"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Aggiorna Quote Live
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyFullPlan()}
+                    className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-brand-400/45 hover:text-white"
+                  >
+                    {copiedPlan ? (
+                      <ClipboardCheck className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-brand-300" aria-hidden="true" />
+                    )}
+                    {copiedPlan ? 'Copiato!' : 'Copia'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSendToTracker}
+                    disabled={trackedIds.has(selectedPlan.id)}
+                    className={`flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      trackedIds.has(selectedPlan.id)
+                        ? 'border border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
+                        : 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-brand-400/45 hover:text-white'
+                    }`}
+                  >
+                    {trackedIds.has(selectedPlan.id) ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <BookmarkPlus className="h-3.5 w-3.5 text-brand-300" aria-hidden="true" />
+                    )}
+                    {trackedIds.has(selectedPlan.id) ? 'Nel Tracker' : 'Tracker'}
+                  </button>
+                </div>
               </div>
 
-              {selectedPlan.mode === 'rollover' && (
-                <RolloverParamsPanel
-                  compact
-                  testIdPrefix="saved-rollover"
-                  stake={selectedPlan.stake}
-                  realBalance={selectedPlan.realBalance ?? 100}
-                  bonusBalance={selectedPlan.bonusBalance ?? 100}
-                  rolloverRemaining={selectedPlan.rolloverRemaining ?? 500}
-                  estimatedRating={
-                    selectedPlan.estimatedRating ?? autoRatingEstimate.estimatedRating
-                  }
-                  autoEstimatedRating={autoEstimatedRating}
-                  autoRatingInfo={autoRatingEstimate}
-                  walletRule={(selectedPlan.rolloverWalletRule ?? 'mixed') as RolloverWalletRule}
-                  rolloverDetails={selectedEval.rollover}
-                  onChangeStake={(v) => commitUpdate({ ...selectedPlan, stake: v })}
-                  onChangeRealBalance={(v) => commitUpdate({ ...selectedPlan, realBalance: v })}
-                  onChangeBonusBalance={(v) => commitUpdate({ ...selectedPlan, bonusBalance: v })}
-                  onChangeRolloverRemaining={(v) =>
-                    commitUpdate({ ...selectedPlan, rolloverRemaining: v })
-                  }
-                  onChangeEstimatedRating={(v) => {
-                    setAutoEstimatedRating(false);
-                    commitUpdate({ ...selectedPlan, estimatedRating: v });
-                  }}
-                  onToggleAutoRating={(nextAuto) => {
-                    setAutoEstimatedRating(nextAuto);
-                    if (nextAuto) {
-                      commitUpdate({
-                        ...selectedPlan,
-                        estimatedRating: autoRatingEstimate.estimatedRating,
-                      });
-                    }
-                  }}
-                  onChangeWalletRule={(rule) =>
-                    commitUpdate({ ...selectedPlan, rolloverWalletRule: rule })
-                  }
-                />
+              {syncNote && (
+                <div className="shrink-0 border-b border-brand-400/30 bg-brand-500/10 px-4 py-1.5 text-[11px] font-medium text-brand-200">
+                  {syncNote}
+                </div>
               )}
 
-              {/* Hero KPI Summary */}
-              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-brand-400/30 bg-gradient-to-r from-brand-500/10 via-slate-900/70 to-accent-500/10 px-3.5 py-2 sm:grid-cols-4">
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    Rating Attuale
-                  </div>
-                  <div className="flex items-baseline gap-1.5">
+              {/* Compact Sticky Hero KPI Bar (stays slim so bets always dominate viewport) */}
+              <div className="shrink-0 border-b border-slate-800/80 bg-gradient-to-r from-brand-500/[0.08] via-slate-950/75 to-accent-500/[0.08] px-4 py-2">
+                <div className="saved-plan-kpi-grid">
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                      {selectedPlan.status === 'completed'
+                        ? 'Profitto Finale'
+                        : 'Profitto Proiettato'}
+                    </div>
                     <AnimatedNumber
-                      value={selectedEval.rating}
+                      value={selectedEval.projectedProfit}
                       durationMs={200}
                       flashOnChange
-                      formatter={(v) => formatPct(v)}
-                      className={`font-mono text-base font-extrabold ${
-                        selectedEval.rating >= 95
+                      formatter={(v) => formatEuro(v, true)}
+                      className={`font-mono text-base font-extrabold tabular-nums ${
+                        selectedEval.projectedProfit >= -0.005
                           ? 'text-emerald-400'
-                          : selectedEval.rating >= 90
-                          ? 'text-amber-300'
                           : 'text-rose-400'
                       }`}
                     />
-                    {Math.abs(selectedEval.ratingDelta) >= 0.01 && (
-                      <span
-                        data-testid="saved-plan-rating-delta"
-                        className={`font-mono text-[10px] font-bold ${
-                          selectedEval.ratingDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                      Rating Attuale
+                    </div>
+                    <div className="flex items-baseline gap-1.5">
+                      <AnimatedNumber
+                        value={selectedEval.rating}
+                        durationMs={200}
+                        flashOnChange
+                        formatter={(v) => formatPct(v)}
+                        className={`font-mono text-base font-extrabold tabular-nums ${
+                          selectedEval.rating >= 95
+                            ? 'text-emerald-400'
+                            : selectedEval.rating >= 90
+                            ? 'text-amber-300'
+                            : 'text-rose-400'
                         }`}
-                      >
-                        ({selectedEval.ratingDelta > 0 ? '+' : ''}
-                        {selectedEval.ratingDelta.toFixed(2)}%)
+                      />
+                      {Math.abs(selectedEval.ratingDelta) >= 0.01 && (
+                        <span
+                          data-testid="saved-plan-rating-delta"
+                          className={`font-mono text-[10px] font-bold tabular-nums ${
+                            selectedEval.ratingDelta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          ({selectedEval.ratingDelta > 0 ? '+' : ''}
+                          {selectedEval.ratingDelta.toFixed(2)}%)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                      Quota Multipla
+                    </div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-base font-extrabold tabular-nums text-blue-300">
+                        {formatOdds(selectedEval.boostedBackOdds)}
                       </span>
-                    )}
+                      {selectedPlan.bonusBoostPct > 0 && (
+                        <span className="rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-300">
+                          +{selectedPlan.bonusBoostPct}%
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    {selectedPlan.status === 'completed' ? 'Profitto Finale' : 'Profitto Proiettato'}
-                  </div>
-                  <AnimatedNumber
-                    value={selectedEval.projectedProfit}
-                    durationMs={200}
-                    flashOnChange
-                    formatter={(v) => formatEuro(v, true)}
-                    className={`font-mono text-base font-extrabold ${
-                      selectedEval.projectedProfit >= -0.005 ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  />
-                </div>
-
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    Quota Multipla
-                  </div>
-                  <div className="font-mono text-base font-extrabold text-blue-300">
-                    {formatOdds(selectedEval.boostedBackOdds)}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                    Resp. Impegnata / Max
-                  </div>
-                  <div className="font-mono text-xs font-extrabold text-rose-300">
-                    {formatEuro(selectedEval.committedLiability)}{' '}
-                    <span className="text-slate-500 font-normal">
-                      / {formatEuro(selectedEval.maxCumulativeLiability)}
-                    </span>
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                      Resp. Impegnata / Max
+                    </div>
+                    <div className="font-mono text-sm font-extrabold tabular-nums text-rose-300">
+                      {formatEuro(selectedEval.committedLiability)}{' '}
+                      <span className="text-xs font-normal text-slate-400">
+                        / {formatEuro(selectedEval.maxCumulativeLiability)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {selectedEval.rollover && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-400/25 bg-brand-500/[0.06] px-3 py-1.5 text-[10px]">
-                  <span className="font-semibold text-brand-200">
-                    Rollover: €{selectedEval.rollover.rolloverBefore.toFixed(0)} →{' '}
-                    <strong className="text-white">
-                      {selectedEval.rollover.completesRolloverOnThisBet
-                        ? 'Completato'
-                        : `€${selectedEval.rollover.rolloverAfter.toFixed(0)}`}
-                    </strong>
-                  </span>
-                  <span className="text-slate-400">
-                    Match Rating:{' '}
-                    <strong className="font-mono text-emerald-300">
-                      {selectedEval.rollover.matchRating.toFixed(2)}%
-                    </strong>
-                  </span>
-                  <span className="font-mono text-slate-400">
-                    Costo futuro V/P: -{formatEuro(selectedEval.rollover.futureRolloverCostIfWin)} /{' '}
-                    {selectedEval.rollover.clearsRolloverOnLose
-                      ? 'Azzera (€0)'
-                      : `-${formatEuro(selectedEval.rollover.futureRolloverCostIfLose)}`}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Scrollable Progressive Steps */}
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3.5">
-              {selectedEval.steps.map((step, idx) => {
-                const tm = formatEventTime(step.leg.startTime);
-                const isNextPending = idx === selectedEval.nextPendingIndex;
-                const liveMatch =
-                  step.leg.status === 'pending'
-                    ? findLiveRowForSavedLeg(step.leg, liveRows)
-                    : undefined;
-                const hasLiveLayDiff =
-                  liveMatch && Math.abs(liveMatch.layOdds - step.leg.layOdds) >= 0.01;
-                const layChanged =
-                  Math.abs(step.leg.layOdds - step.leg.initialLayOdds) >= 0.005;
-                const backChanged =
-                  Math.abs(step.leg.backOdds - step.leg.initialBackOdds) >= 0.005;
-                const copyId = `saved_${selectedPlan.id}_${step.leg.id}`;
-
-                return (
+              {/* Unified Smooth Scrollable Workspace (Parameters Disclosure + Roadmap + Steps + Matrix) */}
+              <div
+                data-testid="saved-plan-scroll-body"
+                className="saved-plan-scroll scroll-shadow-y min-h-0 flex-1 overflow-y-auto"
+              >
+                <div className="space-y-3 px-4 py-3">
+                  {/* Collapsible Plan & Rollover Parameters (smooth open/close slide, collapsed by default) */}
                   <div
-                    key={step.leg.id}
-                    data-testid={`saved-step-${step.legIndex}`}
-                    className={`relative overflow-hidden rounded-xl border p-3 transition ${
-                      step.skipped
-                        ? 'border-slate-800/60 bg-slate-950/45 opacity-55'
-                        : isNextPending
-                        ? 'border-brand-400/60 bg-slate-900/90 shadow-[0_0_24px_-12px_rgb(var(--brand-400)/0.45)]'
-                        : step.leg.status === 'won_bookie'
-                        ? 'border-emerald-500/35 bg-emerald-950/10'
-                        : step.leg.status === 'lost_bookie'
-                        ? 'border-rose-500/45 bg-rose-950/15'
-                        : 'border-sky-500/35 bg-slate-900/75'
+                    data-testid="saved-params-disclosure"
+                    data-open={paramsOpen ? 'true' : 'false'}
+                    className={`rounded-xl border transition-colors ${
+                      selectedPlan.mode === 'rollover'
+                        ? 'border-amber-400/35 bg-amber-500/[0.06] hover:border-amber-400/55'
+                        : 'border-slate-800/90 bg-slate-950/60 hover:border-brand-400/40'
                     }`}
                   >
-                    {isNextPending && !step.skipped && (
-                      <div className="aurora-bar pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
-                    )}
-                    {/* Step Top Row */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="saved-params-toggle"
+                      data-no-press="true"
+                      aria-expanded={paramsOpen}
+                      aria-controls={paramsContentId}
+                      onClick={() => setParamsOpen((prev) => !prev)}
+                      className="saved-plan-disclosure-trigger flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left select-none"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        <ChevronDown
+                          className="saved-disclosure-chevron h-4 w-4 shrink-0 text-slate-400"
+                          aria-hidden="true"
+                        />
+                        {selectedPlan.mode === 'rollover' ? (
+                          <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+                        ) : (
+                          <SlidersHorizontal
+                            className="h-3.5 w-3.5 shrink-0 text-brand-300"
+                            aria-hidden="true"
+                          />
+                        )}
                         <span
-                          className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-extrabold ${
-                            isNextPending
-                              ? 'border-brand-300 bg-brand-400 text-slate-950'
-                              : 'border-accent-400/35 bg-accent-500/20 text-accent-200'
+                          className={`whitespace-nowrap text-xs font-bold ${
+                            selectedPlan.mode === 'rollover' ? 'text-amber-200' : 'text-slate-200'
                           }`}
                         >
-                          STEP {step.legIndex}
+                          {selectedPlan.mode === 'rollover'
+                            ? 'Rollover'
+                            : 'Parametri Piano'}
                         </span>
-                        {isNextPending && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-brand-400/40 bg-brand-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-brand-200">
-                            <Sparkles className="h-2.5 w-2.5" />
-                            Prossimo da Bancare
+
+                        {selectedPlan.mode !== 'rollover' && (
+                          <span
+                            className={`whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                              selectedPlan.mode === 'rf'
+                                ? 'border-accent-400/40 bg-accent-500/15 text-accent-200'
+                                : 'border-slate-700/80 bg-slate-900/90 text-slate-200'
+                            }`}
+                          >
+                            {MODE_LABELS[selectedPlan.mode]}
                           </span>
                         )}
-                        {step.skipped && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
-                            <XCircle className="h-3 w-3 text-rose-400" />
-                            Non necessaria (chiusa allo Step {selectedEval.lostAtIndex + 1})
-                          </span>
-                        )}
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {tm.date} <strong className="text-brand-300">{tm.time}</strong>
-                          {step.gapMinutesFromPrev !== null && (
-                            <span className="ml-1.5 text-emerald-400">
-                              (+{formatGap(step.gapMinutesFromPrev)})
+
+                        <span className="whitespace-nowrap rounded-md border border-slate-700/80 bg-slate-950/80 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-brand-200">
+                          Puntata {formatEuro(selectedPlan.stake)}
+                        </span>
+
+                        {selectedPlan.mode === 'rollover' && (
+                          <>
+                            <span className="whitespace-nowrap rounded-md border border-slate-700/80 bg-slate-950/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-slate-200">
+                              {rolloverReal > 0
+                                ? `${formatEuro(rolloverReal)} + ${formatEuro(rolloverBonus)}B`
+                                : `Bonus ${formatEuro(rolloverBonus)}`}
                             </span>
-                          )}
-                        </span>
-                      </div>
+                            {selectedEval.rollover && (
+                              <span
+                                className={`whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                                  selectedEval.rollover.completesRolloverOnThisBet
+                                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                                    : 'border-slate-700/80 bg-slate-950/80 text-slate-200'
+                                }`}
+                              >
+                                {selectedEval.rollover.completesRolloverOnThisBet
+                                  ? 'Completato!'
+                                  : `€${selectedEval.rollover.rolloverBefore.toFixed(0)} → €${selectedEval.rollover.rolloverAfter.toFixed(0)}`}
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex whitespace-nowrap items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                                rolloverBaselineEv >= -0.005
+                                  ? 'border-emerald-400/35 bg-slate-950/80 text-emerald-300'
+                                  : 'border-rose-400/45 bg-rose-500/15 text-rose-200'
+                              }`}
+                            >
+                              {hasRolloverWarning && (
+                                <AlertTriangle className="h-3 w-3 text-rose-300" aria-hidden="true" />
+                              )}
+                              EV {formatEuro(rolloverBaselineEv, true)}
+                            </span>
+                          </>
+                        )}
 
-                      <div className="flex items-center gap-1.5 text-[11px]">
-                        <BookmakerIcon
-                          sourceId={step.leg.exchangeId}
-                          size={18}
-                          className="rounded-[4px]"
-                        />
-                        <span className="font-medium text-slate-300">{step.leg.exchangeName}</span>
-                      </div>
-                    </div>
+                        {selectedPlan.mode === 'rf' && (
+                          <span className="whitespace-nowrap rounded-md border border-accent-400/35 bg-slate-950/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent-200">
+                            Rimborso {formatEuro(selectedPlan.refundAmount)} (
+                            {selectedPlan.refundRetention}%)
+                          </span>
+                        )}
+                      </span>
 
-                    {/* Event + Selection */}
-                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-bold text-white">{step.leg.eventName}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {step.leg.marketLabel} •{' '}
-                          <strong className="text-brand-200">{step.leg.selectionLabel}</strong>
-                        </div>
-                      </div>
+                      <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                        {paramsOpen ? 'Nascondi' : 'Modifica'}
+                      </span>
+                    </button>
 
-                      {hasLiveLayDiff && liveMatch && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleLegFieldChange(step.leg.id, {
-                              layOdds: liveMatch.layOdds,
-                              liquidity: liveMatch.liquidity,
-                            })
-                          }
-                          className="flex items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2 py-1 font-mono text-[10px] font-bold text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                    {/* Animated Sliding Parameters Editor */}
+                    <AnimatePresence initial={false}>
+                      {paramsOpen && (
+                        <motion.div
+                          key={`saved-params-${selectedPlan.id}`}
+                          id={paramsContentId}
+                          data-testid="saved-params-content"
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
                         >
-                          <RefreshCw className="h-3 w-3" />
-                          Live ora @{formatOdds(liveMatch.layOdds)} (Applica)
-                        </button>
+                          <div className="space-y-2.5 border-t border-slate-800/80 bg-slate-950/55 p-3 rounded-b-xl">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                        <div>
+                          <label className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Modalità
+                          </label>
+                          <CustomSelect<BetMode>
+                            size="sm"
+                            className="mt-0.5"
+                            minMenuWidth={150}
+                            value={selectedPlan.mode}
+                            onChange={(m) => {
+                              if (m === 'rollover') {
+                                commitUpdate({
+                                  ...selectedPlan,
+                                  mode: m,
+                                  realBalance: selectedPlan.realBalance ?? 100,
+                                  bonusBalance: selectedPlan.bonusBalance ?? 100,
+                                  rolloverRemaining: selectedPlan.rolloverRemaining ?? 500,
+                                  estimatedRating:
+                                    selectedPlan.estimatedRating ??
+                                    autoRatingEstimate.estimatedRating,
+                                  rolloverWalletRule: selectedPlan.rolloverWalletRule ?? 'mixed',
+                                });
+                              } else {
+                                commitUpdate({ ...selectedPlan, mode: m });
+                              }
+                            }}
+                            options={[
+                              { value: 'normal', label: 'Normale' },
+                              { value: 'snr', label: 'Freebet SNR' },
+                              { value: 'sr', label: 'Bonus SR' },
+                              { value: 'rf', label: 'Rimborso RF' },
+                              { value: 'rollover', label: 'Rollover' },
+                            ]}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Puntata (€)
+                          </label>
+                          <NumericInput
+                            min={1}
+                            value={selectedPlan.stake}
+                            onChange={(v) => commitUpdate({ ...selectedPlan, stake: v })}
+                            className="mt-0.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-brand-200 focus:border-brand-400 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[9px] uppercase tracking-wider text-slate-400">
+                            Bonus (%)
+                          </label>
+                          <NumericInput
+                            min={0}
+                            max={100}
+                            value={selectedPlan.bonusBoostPct}
+                            onChange={(v) => commitUpdate({ ...selectedPlan, bonusBoostPct: v })}
+                            className="mt-0.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-amber-300 focus:border-brand-400 focus:outline-none"
+                          />
+                        </div>
+
+                        {selectedPlan.mode === 'rf' ? (
+                          <>
+                            <div>
+                              <label className="text-[9px] uppercase tracking-wider text-accent-300">
+                                Rimborso (€)
+                              </label>
+                              <NumericInput
+                                min={0}
+                                value={selectedPlan.refundAmount}
+                                onChange={(v) => commitUpdate({ ...selectedPlan, refundAmount: v })}
+                                className="mt-0.5 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[9px] uppercase tracking-wider text-accent-300">
+                                Ritenzione (%)
+                              </label>
+                              <NumericInput
+                                min={0}
+                                max={100}
+                                value={selectedPlan.refundRetention}
+                                onChange={(v) =>
+                                  commitUpdate({ ...selectedPlan, refundRetention: v })
+                                }
+                                className="mt-0.5 w-full rounded-lg border border-accent-500/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-white focus:border-accent-400 focus:outline-none"
+                              />
+                            </div>
+                          </>
+                        ) : (
+                          <div className="col-span-2 flex items-end justify-end pb-0.5">
+                            {selectedEval.nonOverlapping && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
+                                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                                Sequenza valida • Gap min {formatGap(selectedEval.minGapMinutes)}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {selectedPlan.mode === 'rollover' && (
+                        <>
+                          <RolloverParamsPanel
+                            compact
+                            testIdPrefix="saved-rollover"
+                            stake={selectedPlan.stake}
+                            realBalance={rolloverReal}
+                            bonusBalance={rolloverBonus}
+                            rolloverRemaining={rolloverRem}
+                            estimatedRating={rolloverEstRating}
+                            autoEstimatedRating={autoEstimatedRating}
+                            autoRatingInfo={autoRatingEstimate}
+                            walletRule={(selectedPlan.rolloverWalletRule ?? 'mixed') as RolloverWalletRule}
+                            rolloverDetails={selectedEval.rollover}
+                            onChangeStake={(v) => commitUpdate({ ...selectedPlan, stake: v })}
+                            onChangeRealBalance={(v) =>
+                              commitUpdate({ ...selectedPlan, realBalance: v })
+                            }
+                            onChangeBonusBalance={(v) =>
+                              commitUpdate({ ...selectedPlan, bonusBalance: v })
+                            }
+                            onChangeRolloverRemaining={(v) =>
+                              commitUpdate({ ...selectedPlan, rolloverRemaining: v })
+                            }
+                            onChangeEstimatedRating={(v) => {
+                              setAutoEstimatedRating(false);
+                              commitUpdate({ ...selectedPlan, estimatedRating: v });
+                            }}
+                            onToggleAutoRating={(nextAuto) => {
+                              setAutoEstimatedRating(nextAuto);
+                              if (nextAuto) {
+                                commitUpdate({
+                                  ...selectedPlan,
+                                  estimatedRating: autoRatingEstimate.estimatedRating,
+                                });
+                              }
+                            }}
+                            onChangeWalletRule={(rule) =>
+                              commitUpdate({ ...selectedPlan, rolloverWalletRule: rule })
+                            }
+                          />
+
+                          {selectedEval.rollover && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-400/25 bg-brand-500/[0.06] px-3 py-1.5 text-[10px]">
+                              <span className="font-semibold text-brand-200">
+                                Rollover: €{selectedEval.rollover.rolloverBefore.toFixed(0)} →{' '}
+                                <strong className="text-white">
+                                  {selectedEval.rollover.completesRolloverOnThisBet
+                                    ? 'Completato'
+                                    : `€${selectedEval.rollover.rolloverAfter.toFixed(0)}`}
+                                </strong>
+                              </span>
+                              <span className="text-slate-400">
+                                Match Rating:{' '}
+                                <strong className="font-mono text-emerald-300">
+                                  {selectedEval.rollover.matchRating.toFixed(2)}%
+                                </strong>
+                              </span>
+                              <span className="font-mono text-slate-400">
+                                Costo futuro V/P: -{formatEuro(selectedEval.rollover.futureRolloverCostIfWin)}{' '}
+                                /{' '}
+                                {selectedEval.rollover.clearsRolloverOnLose
+                                  ? 'Azzera (€0)'
+                                  : `-${formatEuro(selectedEval.rollover.futureRolloverCostIfLose)}`}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Compact Interactive Step Roadmap & Guided Next Action */}
+                  <div className="rounded-xl border border-slate-800/80 bg-slate-950/45 px-3 py-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Scommesse
+                        </span>
+                        {selectedPlan.status === 'completed' ? (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                              selectedEval.settledOutcome === 'won_all'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-sky-500/20 text-sky-200'
+                            }`}
+                          >
+                            {selectedEval.settledOutcome === 'won_all'
+                              ? 'Tutte Vinte'
+                              : `Chiusa Step ${selectedEval.lostAtIndex + 1}`}
+                          </span>
+                        ) : (
+                          <span className="rounded-md border border-brand-400/30 bg-brand-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-200">
+                            {selectedEval.laidLegsCount}/{selectedEval.steps.length}
+                          </span>
+                        )}
+
+                        <span className="text-slate-700" aria-hidden="true">
+                          |
+                        </span>
+
+                        {selectedEval.steps.map((s, idx) => {
+                          const isNext = idx === selectedEval.nextPendingIndex;
+                          const statusText = s.skipped
+                            ? 'Saltato'
+                            : s.leg.status === 'won_bookie'
+                            ? 'Vinto'
+                            : s.leg.status === 'lost_bookie'
+                            ? 'Perso'
+                            : s.leg.status === 'laid'
+                            ? 'Bancato'
+                            : isNext
+                            ? 'Prossimo'
+                            : 'In attesa';
+                          return (
+                            <React.Fragment key={s.leg.id}>
+                              <button
+                                type="button"
+                                onClick={() => scrollToStep(s.leg.id)}
+                                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                                  s.skipped
+                                    ? 'border-slate-800/70 bg-slate-950/60 text-slate-500 line-through'
+                                    : isNext
+                                    ? 'border-brand-400/65 bg-brand-500/20 text-brand-100'
+                                    : s.leg.status === 'won_bookie'
+                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                                    : s.leg.status === 'lost_bookie'
+                                    ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                                    : s.leg.status === 'laid'
+                                    ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                                    : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white'
+                                }`}
+                              >
+                                <span className="font-mono">#{s.legIndex}</span>
+                                <span>{statusText}</span>
+                              </button>
+                              {idx < selectedEval.steps.length - 1 && (
+                                <ArrowRight
+                                  className="h-2.5 w-2.5 shrink-0 text-slate-600"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </div>
+
+                      {selectedEval.nonOverlapping && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                          <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                          Gap min {formatGap(selectedEval.minGapMinutes)}
+                        </span>
                       )}
                     </div>
 
-                    {!step.skipped && (
-                      <>
-                        {/* Progressive Editable Odds & Lay Stake Grid */}
-                        <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-12">
-                          {/* Back Odds */}
-                          <div className="rounded-lg border border-blue-500/30 bg-blue-950/20 p-2 md:col-span-3">
-                            <div className="flex items-center justify-between text-[10px] text-blue-300">
-                              <span>Quota Punta</span>
-                              {backChanged && (
-                                <span className="font-mono text-[9px] text-slate-400">
-                                  era {formatOdds(step.leg.initialBackOdds)}
-                                </span>
-                              )}
-                            </div>
-                            <NumericInput
-                              data-testid={`saved-step-${step.legIndex}-back`}
-                              min={1.01}
-                              value={step.leg.backOdds}
-                              onChange={(v) =>
-                                handleLegFieldChange(step.leg.id, { backOdds: v })
-                              }
-                              className="mt-1 w-full rounded border border-blue-500/30 bg-slate-950/90 px-2 py-1 font-mono text-xs font-bold text-blue-100 focus:border-blue-400 focus:outline-none"
-                            />
-                          </div>
-
-                          {/* Lay Odds with quick steppers */}
-                          <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 p-2 md:col-span-4">
-                            <div className="flex items-center justify-between text-[10px] text-rose-300">
-                              <span>Quota Banca (Exch)</span>
-                              {layChanged && (
-                                <span className="font-mono text-[9px] text-amber-300">
-                                  era {formatOdds(step.leg.initialLayOdds)}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1 flex items-center gap-1">
-                              <button
-                                type="button"
-                                aria-label="Riduci quota banca"
-                                onClick={() =>
-                                  handleLegFieldChange(step.leg.id, {
-                                    layOdds: Math.max(
-                                      1.01,
-                                      Math.round((step.leg.layOdds - 0.02) * 100) / 100
-                                    ),
-                                  })
-                                }
-                                className="flex h-7 w-6 shrink-0 items-center justify-center rounded border border-rose-500/30 bg-slate-950/80 text-rose-300 hover:bg-rose-500/20"
-                              >
-                                <Minus className="h-3 w-3" />
-                              </button>
-                              <NumericInput
-                                data-testid={`saved-step-${step.legIndex}-lay`}
-                                min={1.01}
-                                value={step.leg.layOdds}
-                                onChange={(v) =>
-                                  handleLegFieldChange(step.leg.id, { layOdds: v })
-                                }
-                                className="w-full rounded border border-rose-500/30 bg-slate-950/90 px-2 py-1 text-center font-mono text-xs font-extrabold text-rose-100 focus:border-rose-400 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                aria-label="Aumenta quota banca"
-                                onClick={() =>
-                                  handleLegFieldChange(step.leg.id, {
-                                    layOdds: Math.round((step.leg.layOdds + 0.02) * 100) / 100,
-                                  })
-                                }
-                                className="flex h-7 w-6 shrink-0 items-center justify-center rounded border border-rose-500/30 bg-slate-950/80 text-rose-300 hover:bg-rose-500/20"
-                              >
-                                <Plus className="h-3 w-3" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Recalculated / Locked Lay Stake */}
-                          <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/90 px-2.5 py-2 md:col-span-5">
-                            <div className="min-w-0 flex-1 pr-2">
-                              <div className="text-[10px] text-slate-400">
-                                {step.isLocked
-                                  ? 'Bancata Piazzata (€)'
-                                  : `Da Bancare @${formatOdds(step.leg.layOdds)}`}
-                              </div>
-                              {step.isLocked ? (
-                                <NumericInput
-                                  data-testid={`saved-step-${step.legIndex}-locked-stake`}
-                                  min={0}
-                                  value={step.layStake}
-                                  onChange={(v) =>
-                                    handleLegFieldChange(step.leg.id, { lockedLayStake: v })
-                                  }
-                                  className="mt-0.5 w-28 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-sm font-extrabold text-white focus:border-brand-400 focus:outline-none"
-                                />
-                              ) : (
-                                <div
-                                  data-testid={`saved-step-${step.legIndex}-lay-stake`}
-                                  className="font-mono text-base font-extrabold text-white"
-                                >
-                                  {formatEuro(step.layStake)}
-                                </div>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => void copyLayStake(copyId, step.layStake)}
-                              className="flex shrink-0 items-center gap-1 rounded-lg border border-brand-400/35 bg-brand-500/15 px-2.5 py-1.5 text-[10px] font-bold text-brand-200 transition hover:bg-brand-400 hover:text-slate-950"
-                            >
-                              {copiedKey === copyId ? (
-                                <Check className="h-3 w-3" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                              {copiedKey === copyId ? 'OK' : 'Copia'}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Status Controls + Accounting Telemetry */}
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
-                          <div className="flex flex-wrap items-center gap-1">
-                            {STATUS_ACTIONS.map((act) => {
-                              const isActive = step.leg.status === act.id;
-                              return (
-                                <button
-                                  key={act.id}
-                                  type="button"
-                                  data-testid={`saved-step-${step.legIndex}-status-${act.id}`}
-                                  onClick={() =>
-                                    handleSetLegStatus(
-                                      step.leg.id,
-                                      act.id,
-                                      step.recommendedLayStake
-                                    )
-                                  }
-                                  className={`rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
-                                    isActive
-                                      ? act.activeCls
-                                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                                  }`}
-                                >
-                                  {act.id === 'won_bookie' && isActive && (
-                                    <CheckCircle2 className="mr-1 inline h-3 w-3" />
-                                  )}
-                                  {act.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          <div className="flex items-center gap-3 font-mono text-[10px] text-slate-400">
-                            <span>
-                              Comm:{' '}
-                              <strong className="text-slate-200">
-                                {(step.leg.commission * 100).toFixed(1)}%
-                              </strong>
+                    {/* Plain-Italian Next-Action Guidance Cue */}
+                    {nextPendingStep && selectedPlan.status !== 'completed' && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-brand-400/30 bg-brand-500/[0.08] px-2.5 py-1.5 text-[11px] text-slate-200">
+                        <span className="flex min-w-0 items-center gap-1.5 truncate">
+                          <Sparkles
+                            className="h-3.5 w-3.5 shrink-0 text-brand-300"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">
+                            <strong className="text-brand-200">
+                              Step {nextPendingStep.legIndex}:
+                            </strong>{' '}
+                            banca{' '}
+                            <strong className="font-mono tabular-nums text-white">
+                              {formatEuro(nextPendingStep.layStake)}
+                            </strong>{' '}
+                            @{formatOdds(nextPendingStep.leg.layOdds)} su{' '}
+                            <strong className="text-slate-100">
+                              {nextPendingStep.leg.exchangeName}
+                            </strong>{' '}
+                            <span className="font-mono text-rose-300">
+                              (Resp. {formatEuro(nextPendingStep.liability)})
                             </span>
-                            <span>
-                              Resp:{' '}
-                              <strong className="text-rose-300">{formatEuro(step.liability)}</strong>
-                            </span>
-                            <span>
-                              Se perde qui:{' '}
-                              <strong
-                                className={
-                                  step.profitIfLostHere >= -0.005
-                                    ? 'text-emerald-400'
-                                    : 'text-rose-400'
-                                }
-                              >
-                                {formatEuro(step.profitIfLostHere, true)}
-                              </strong>
-                            </span>
-                          </div>
-                        </div>
-                      </>
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyLayStake(
+                              `quick_${selectedPlan.id}_${nextPendingStep.leg.id}`,
+                              nextPendingStep.layStake
+                            )
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-brand-400/45 bg-brand-400/20 px-2 py-0.5 font-mono text-[10px] font-bold text-brand-100 transition hover:bg-brand-400 hover:text-slate-950"
+                        >
+                          {copiedKey === `quick_${selectedPlan.id}_${nextPendingStep.leg.id}` ? (
+                            <>
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              Copiato
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              Copia {formatEuro(nextPendingStep.layStake)}
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
                   </div>
-                );
-              })}
 
-              {/* Balanced Scenario Matrix */}
-              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3.5 py-2.5 text-[11px] text-slate-300">
-                <div className="mb-1 flex items-center gap-1.5 font-semibold text-emerald-300">
-                  <Clock className="h-3.5 w-3.5" />
-                  Matrice Esiti Ricalcolata in Tempo Reale:
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono">
-                  {selectedEval.steps
-                    .filter((s) => !s.skipped)
-                    .map((s) => (
-                      <span key={s.leg.id}>
-                        Persa Step {s.legIndex}:{' '}
-                        <strong
-                          className={
-                            s.profitIfLostHere >= -0.005 ? 'text-emerald-400' : 'text-rose-300'
-                          }
+                  {/* Progressive Step Cards */}
+                  <div className="space-y-2.5">
+                    {selectedEval.steps.map((step, idx) => {
+                      const tm = formatEventTime(step.leg.startTime);
+                      const isNextPending = idx === selectedEval.nextPendingIndex;
+                      const liveMatch =
+                        step.leg.status === 'pending'
+                          ? findLiveRowForSavedLeg(step.leg, liveRows)
+                          : undefined;
+                      const hasLiveLayDiff =
+                        liveMatch && Math.abs(liveMatch.layOdds - step.leg.layOdds) >= 0.01;
+                      const layChanged =
+                        Math.abs(step.leg.layOdds - step.leg.initialLayOdds) >= 0.005;
+                      const backChanged =
+                        Math.abs(step.leg.backOdds - step.leg.initialBackOdds) >= 0.005;
+                      const copyId = `saved_${selectedPlan.id}_${step.leg.id}`;
+
+                      return (
+                        <div
+                          key={step.leg.id}
+                          ref={(el) => {
+                            stepRefs.current[step.leg.id] = el;
+                          }}
+                          data-testid={`saved-step-${step.legIndex}`}
+                          className={`relative overflow-hidden rounded-xl border p-3 transition ${
+                            step.skipped
+                              ? 'border-slate-800/60 bg-slate-950/45 opacity-60'
+                              : isNextPending
+                              ? 'border-brand-400/65 bg-slate-900/90 shadow-[0_0_24px_-12px_rgb(var(--brand-400)/0.45)]'
+                              : step.leg.status === 'won_bookie'
+                              ? 'border-emerald-500/35 bg-emerald-950/10'
+                              : step.leg.status === 'lost_bookie'
+                              ? 'border-rose-500/45 bg-rose-950/15'
+                              : 'border-sky-500/35 bg-slate-900/75'
+                          }`}
                         >
-                          {formatEuro(s.profitIfLostHere, true)}
-                        </strong>
-                      </span>
-                    ))}
-                  {selectedEval.lostAtIndex === -1 && (
-                    <span>
-                      Tutte Vinte:{' '}
-                      <strong
-                        className={
-                          selectedEval.profitIfAllWin >= -0.005
-                            ? 'text-emerald-400'
-                            : 'text-rose-300'
-                        }
-                      >
-                        {formatEuro(selectedEval.profitIfAllWin, true)}
-                      </strong>
-                    </span>
-                  )}
+                          {isNextPending && !step.skipped && (
+                            <div className="aurora-bar pointer-events-none absolute inset-x-0 top-0 h-[2px]" />
+                          )}
+
+                          {/* Step Header Row */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-extrabold ${
+                                  isNextPending
+                                    ? 'border-brand-300 bg-brand-400 text-slate-950'
+                                    : step.leg.status === 'won_bookie'
+                                    ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
+                                    : step.leg.status === 'lost_bookie'
+                                    ? 'border-rose-400/40 bg-rose-500/20 text-rose-200'
+                                    : 'border-accent-400/35 bg-accent-500/20 text-accent-200'
+                                }`}
+                              >
+                                STEP {step.legIndex}
+                              </span>
+
+                              {isNextPending && (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-brand-400/45 bg-brand-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-brand-200">
+                                  <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                  Prossimo da Bancare
+                                </span>
+                              )}
+
+                              {step.skipped && (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+                                  <XCircle className="h-3 w-3 text-rose-400" aria-hidden="true" />
+                                  Non necessaria (chiusa allo Step {selectedEval.lostAtIndex + 1})
+                                </span>
+                              )}
+
+                              <span className="font-mono text-[11px] text-slate-400">
+                                {tm.date} <strong className="text-brand-300">{tm.time}</strong>
+                                {step.gapMinutesFromPrev !== null && (
+                                  <span className="ml-1.5 text-emerald-400">
+                                    (+{formatGap(step.gapMinutesFromPrev)})
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 text-[11px]">
+                              <div className="flex items-center gap-1.5">
+                                <BookmakerIcon
+                                  sourceId={step.leg.exchangeId}
+                                  size={18}
+                                  className="shrink-0 rounded-[4px]"
+                                />
+                                <span className="font-medium text-slate-200">
+                                  {step.leg.exchangeName}
+                                </span>
+                              </div>
+                              <span className="rounded border border-slate-800 bg-slate-950/75 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                                Comm {(step.leg.commission * 100).toFixed(1)}%
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Event + Selection */}
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[13px] font-bold text-white">
+                                {step.leg.eventName}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                                <span>{step.leg.marketLabel}</span>
+                                <span aria-hidden="true">•</span>
+                                <span className="rounded border border-brand-400/25 bg-brand-500/10 px-1.5 py-0.5 font-semibold text-brand-200">
+                                  {step.leg.selectionLabel}
+                                </span>
+                              </div>
+                            </div>
+
+                            {hasLiveLayDiff && liveMatch && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleLegFieldChange(step.leg.id, {
+                                    layOdds: liveMatch.layOdds,
+                                    liquidity: liveMatch.liquidity,
+                                  })
+                                }
+                                className="flex items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2.5 py-1 font-mono text-[10px] font-bold text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                              >
+                                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                                Live ora @{formatOdds(liveMatch.layOdds)} • Applica
+                              </button>
+                            )}
+                          </div>
+
+                          {!step.skipped && (
+                            <>
+                              {/* 2-Zone Intuitive Grid: Editable Quotes (Left) + Hero Exchange Action (Right) */}
+                              <div className="saved-plan-step-grid mt-2.5">
+                                <div className="saved-plan-quotes-pair">
+                                  {/* Back Odds */}
+                                  <div className="rounded-lg border border-blue-500/30 bg-blue-950/20 p-2">
+                                    <div className="flex items-center justify-between gap-1 text-[10px] text-blue-300">
+                                      <span className="font-semibold">Quota Punta</span>
+                                      {backChanged && (
+                                        <span className="font-mono text-[9px] text-slate-400">
+                                          era {formatOdds(step.leg.initialBackOdds)}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <NumericInput
+                                      data-testid={`saved-step-${step.legIndex}-back`}
+                                      min={1.01}
+                                      value={step.leg.backOdds}
+                                      onChange={(v) =>
+                                        handleLegFieldChange(step.leg.id, { backOdds: v })
+                                      }
+                                      className="mt-1 w-full rounded border border-blue-500/30 bg-slate-950/90 px-2 py-1 font-mono text-xs font-bold text-blue-100 focus:border-blue-400 focus:outline-none"
+                                    />
+                                  </div>
+
+                                  {/* Lay Odds with quick steppers */}
+                                  <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 p-2">
+                                    <div className="flex items-center justify-between gap-1 text-[10px] text-rose-300">
+                                      <span className="font-semibold">Quota Banca</span>
+                                      {layChanged && (
+                                        <span className="font-mono text-[9px] text-amber-300">
+                                          era {formatOdds(step.leg.initialLayOdds)}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="mt-1 flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        aria-label="Riduci quota banca"
+                                        onClick={() =>
+                                          handleLegFieldChange(step.leg.id, {
+                                            layOdds: Math.max(
+                                              1.01,
+                                              Math.round((step.leg.layOdds - 0.02) * 100) / 100
+                                            ),
+                                          })
+                                        }
+                                        className="flex h-7 w-6 shrink-0 items-center justify-center rounded border border-rose-500/30 bg-slate-950/80 text-rose-300 hover:bg-rose-500/20"
+                                      >
+                                        <Minus className="h-3 w-3" aria-hidden="true" />
+                                      </button>
+                                      <NumericInput
+                                        data-testid={`saved-step-${step.legIndex}-lay`}
+                                        min={1.01}
+                                        value={step.leg.layOdds}
+                                        onChange={(v) =>
+                                          handleLegFieldChange(step.leg.id, { layOdds: v })
+                                        }
+                                        className="min-w-0 w-full rounded border border-rose-500/30 bg-slate-950/90 px-1.5 py-1 text-center font-mono text-xs font-extrabold text-rose-100 focus:border-rose-400 focus:outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        aria-label="Aumenta quota banca"
+                                        onClick={() =>
+                                          handleLegFieldChange(step.leg.id, {
+                                            layOdds:
+                                              Math.round((step.leg.layOdds + 0.02) * 100) / 100,
+                                          })
+                                        }
+                                        className="flex h-7 w-6 shrink-0 items-center justify-center rounded border border-rose-500/30 bg-slate-950/80 text-rose-300 hover:bg-rose-500/20"
+                                      >
+                                        <Plus className="h-3 w-3" aria-hidden="true" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Hero Exchange Action Card (Lay Stake + Copy + Liability + Outcome) */}
+                                <div
+                                  className={`flex flex-col justify-between rounded-lg border px-3 py-2 ${
+                                    isNextPending
+                                      ? 'border-brand-400/45 bg-slate-950/95'
+                                      : 'border-slate-800 bg-slate-950/85'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="text-[10px] font-medium text-slate-400">
+                                        {step.isLocked
+                                          ? 'Bancata Piazzata (€)'
+                                          : `Importo da Bancare @${formatOdds(step.leg.layOdds)}`}
+                                      </div>
+                                      {step.isLocked ? (
+                                        <NumericInput
+                                          data-testid={`saved-step-${step.legIndex}-locked-stake`}
+                                          min={0}
+                                          value={step.layStake}
+                                          onChange={(v) =>
+                                            handleLegFieldChange(step.leg.id, { lockedLayStake: v })
+                                          }
+                                          className="mt-0.5 w-28 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-sm font-extrabold text-white focus:border-brand-400 focus:outline-none"
+                                        />
+                                      ) : (
+                                        <div
+                                          data-testid={`saved-step-${step.legIndex}-lay-stake`}
+                                          className="font-mono text-lg font-extrabold leading-tight tabular-nums text-white"
+                                        >
+                                          {formatEuro(step.layStake)}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => void copyLayStake(copyId, step.layStake)}
+                                      className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                                        isNextPending
+                                          ? 'bg-gradient-to-r from-brand-300 to-accent-400 text-slate-950 shadow-glow hover:brightness-110'
+                                          : 'border border-brand-400/35 bg-brand-500/15 text-brand-200 hover:bg-brand-400 hover:text-slate-950'
+                                      }`}
+                                    >
+                                      {copiedKey === copyId ? (
+                                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                      ) : (
+                                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                      )}
+                                      {copiedKey === copyId ? 'Copiato' : 'Copia'}
+                                    </button>
+                                  </div>
+
+                                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-1 font-mono text-[10px] tabular-nums text-slate-400">
+                                    <span>
+                                      Resp:{' '}
+                                      <strong className="text-rose-300">
+                                        {formatEuro(step.liability)}
+                                      </strong>
+                                    </span>
+                                    <span>
+                                      Se perde qui:{' '}
+                                      <strong
+                                        className={
+                                          step.profitIfLostHere >= -0.005
+                                            ? 'text-emerald-400'
+                                            : 'text-rose-400'
+                                        }
+                                      >
+                                        {formatEuro(step.profitIfLostHere, true)}
+                                      </strong>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Status Progression Bar */}
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-semibold text-slate-500">
+                                    Stato:
+                                  </span>
+                                  {STATUS_ACTIONS.map((act) => {
+                                    const isActive = step.leg.status === act.id;
+                                    return (
+                                      <button
+                                        key={act.id}
+                                        type="button"
+                                        data-testid={`saved-step-${step.legIndex}-status-${act.id}`}
+                                        aria-pressed={isActive}
+                                        onClick={() =>
+                                          handleSetLegStatus(
+                                            step.leg.id,
+                                            act.id,
+                                            step.recommendedLayStake
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                                          isActive
+                                            ? act.activeCls
+                                            : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                                        }`}
+                                      >
+                                        {act.id === 'pending' && (
+                                          <Clock className="h-3 w-3" aria-hidden="true" />
+                                        )}
+                                        {act.id === 'laid' && (
+                                          <Check className="h-3 w-3" aria-hidden="true" />
+                                        )}
+                                        {act.id === 'won_bookie' && (
+                                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                        )}
+                                        {act.id === 'lost_bookie' && (
+                                          <XCircle className="h-3 w-3" aria-hidden="true" />
+                                        )}
+                                        {act.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                {step.leg.status === 'lost_bookie' && (
+                                  <span className="text-[10px] font-semibold text-rose-300">
+                                    Multipla chiusa su Exchange: stop agli step successivi
+                                  </span>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Balanced Scenario Matrix */}
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3.5 py-2.5 text-[11px] text-slate-300 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Matrice Esiti Ricalcolata in Tempo Reale
+                      </div>
+                      {selectedEval.rollover && (
+                        <span className="font-mono text-[10px] text-slate-400">
+                          Match Rating:{' '}
+                          <strong className="text-emerald-300">
+                            {selectedEval.rollover.matchRating.toFixed(2)}%
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                      {selectedEval.steps
+                        .filter((s) => !s.skipped)
+                        .map((s) => (
+                          <div
+                            key={s.leg.id}
+                            className="flex flex-col gap-0.5 rounded-lg border border-slate-800/80 bg-slate-950/70 px-2.5 py-1.5"
+                          >
+                            <span className="text-[10px] text-slate-400">
+                              Persa Step {s.legIndex}
+                            </span>
+                            <strong
+                              className={`whitespace-nowrap font-mono text-xs font-extrabold tabular-nums ${
+                                s.profitIfLostHere >= -0.005 ? 'text-emerald-400' : 'text-rose-300'
+                              }`}
+                            >
+                              {formatEuro(s.profitIfLostHere, true)}
+                            </strong>
+                          </div>
+                        ))}
+                      {selectedEval.lostAtIndex === -1 && (
+                        <div className="flex flex-col gap-0.5 rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-2.5 py-1.5">
+                          <span className="text-[10px] font-semibold text-emerald-200">
+                            Tutte Vinte
+                          </span>
+                          <strong
+                            className={`whitespace-nowrap font-mono text-xs font-extrabold tabular-nums ${
+                              selectedEval.profitIfAllWin >= -0.005
+                                ? 'text-emerald-300'
+                                : 'text-rose-300'
+                            }`}
+                          >
+                            {formatEuro(selectedEval.profitIfAllWin, true)}
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+
+                    {selectedEval.rollover && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-500/20 pt-1.5 font-mono text-[10px] text-slate-400">
+                        <span>
+                          Se vince tutte: Rollover €
+                          {selectedEval.rollover.rolloverBefore.toFixed(0)} →{' '}
+                          <strong className="text-slate-200">
+                            {selectedEval.rollover.completesRolloverOnThisBet
+                              ? 'Completato'
+                              : `€${selectedEval.rollover.rolloverAfter.toFixed(0)}`}
+                          </strong>{' '}
+                          {selectedEval.rollover.futureRolloverCostIfWin > 0.005 && (
+                            <span>
+                              (costo residuo -
+                              {formatEuro(selectedEval.rollover.futureRolloverCostIfWin)})
+                            </span>
+                          )}
+                        </span>
+                        <span>
+                          Se perde su Exchange:{' '}
+                          <strong className="text-emerald-300">
+                            {selectedEval.rollover.clearsRolloverOnLose
+                              ? 'Rollover azzerato (€0)'
+                              : `costo residuo -${formatEuro(
+                                  selectedEval.rollover.futureRolloverCostIfLose
+                                )}`}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     );
   }

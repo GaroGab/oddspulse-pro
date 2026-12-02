@@ -172,9 +172,9 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-hidden">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Top Header + Subtab Switcher */}
-      <div className="glass-panel shrink-0 flex flex-col gap-3 rounded-2xl p-4">
+      <div className="glass-panel shrink-0 flex flex-col gap-3 rounded-2xl px-4 py-3">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
@@ -702,7 +702,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
       </div>
         </>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <PuntaPuntaMatcher
             snapshot={snapshot}
             enabledSources={enabledSources}

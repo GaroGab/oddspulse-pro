@@ -23,6 +23,7 @@ import {
   type TerminalWorkspace,
   type ThemeId,
 } from '../../shared/types';
+import { isMacPlatform } from '../utils/a11y';
 import { LiveTelemetryWave } from './MotionPrimitives';
 
 interface TitleBarProps {
@@ -60,6 +61,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
 }) => {
   const themeMeta = THEME_CATALOG.find((t) => t.id === theme) ?? THEME_CATALOG[0];
   const isOffline = !isBrowserOnline || snapshot.connection.health === 'offline';
+  const isMac = isMacPlatform();
   const [isMaximized, setIsMaximized] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(refreshIntervalSec);
 
@@ -122,7 +124,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
     : null;
 
   return (
-    <header className="relative z-40 h-12 shrink-0 select-none border-b border-slate-800/80 bg-[var(--bg-modal-solid)]">
+    <header className="relative z-40 h-12 shrink-0 select-none border-b border-slate-800/85 bg-[var(--bg-header)] backdrop-blur-md">
       {/* Animated top neon hairline */}
       <div className="aurora-bar absolute inset-x-0 top-0 h-[2px]" />
 
@@ -254,7 +256,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
 
         {/* Right: Quick Controls + Window Controls */}
         <div className="app-no-drag flex items-center gap-2">
-          {/* Quick Command Palette Trigger (Ctrl+K) */}
+          {/* Quick Command Palette Trigger (Ctrl+K / ⌘K) */}
           {onOpenCommandPalette && (
             <motion.button
               type="button"
@@ -262,28 +264,35 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               whileTap={{ scale: 0.97 }}
               onClick={onOpenCommandPalette}
               data-testid="titlebar-command-palette-btn"
-              title="Apri ricerca rapida partite, sezioni e comandi (Ctrl+K)"
-              className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1 text-xs text-slate-400 transition hover:border-brand-400/45 hover:text-slate-200 lg:flex"
+              title={`Apri ricerca rapida partite, sezioni e comandi (${isMac ? '⌘K' : 'Ctrl+K'})`}
+              className="hidden items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/85 px-2.5 py-1 text-xs text-slate-300 transition hover:border-brand-400/50 hover:text-white lg:flex"
             >
-              <Search className="h-3.5 w-3.5 text-brand-300" />
+              <Search className="h-3.5 w-3.5 text-brand-300" aria-hidden="true" />
               <span className="text-[11px] font-medium">Comandi &amp; Ricerca</span>
-              <span className="inline-flex items-center gap-0.5 rounded border border-slate-700/80 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-300">
-                <Command className="h-2.5 w-2.5" />K
-              </span>
+              <kbd className="inline-flex items-center gap-0.5 rounded border border-slate-700/85 bg-slate-900 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-slate-300">
+                {isMac ? (
+                  <>
+                    <Command className="h-2.5 w-2.5" aria-hidden="true" />K
+                  </>
+                ) : (
+                  'Ctrl K'
+                )}
+              </kbd>
             </motion.button>
           )}
           {/* Countdown + Scrape Now button */}
           <motion.button
+            type="button"
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.96 }}
             onClick={onRunScrape}
             disabled={snapshot.stats.isRunning}
             data-testid="titlebar-run-scrape-btn"
-            className="flex items-center gap-2 rounded-lg border border-brand-400/30 bg-brand-500/10 px-3 py-1.5 text-xs font-semibold text-brand-200 transition hover:border-brand-400/60 hover:bg-brand-500/20 disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg border border-brand-400/35 bg-brand-500/12 px-3 py-1.5 text-xs font-semibold text-brand-200 transition hover:border-brand-400/65 hover:bg-brand-500/22 disabled:opacity-60"
             title="Avvia subito nuovo ciclo di scraping live"
           >
             {autoScrapeActive && refreshIntervalSec > 0 && !snapshot.stats.isRunning ? (
-              <svg className="h-4 w-4 -rotate-90" viewBox="0 0 20 20">
+              <svg className="h-4 w-4 -rotate-90" viewBox="0 0 20 20" aria-hidden="true">
                 <circle
                   cx="10"
                   cy="10"
@@ -362,47 +371,60 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
 
           {/* Sound toggle */}
           <button
+            type="button"
             onClick={onToggleSound}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Disattiva avvisi sonori' : 'Attiva avvisi sonori'}
             className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
               soundEnabled
-                ? 'border-slate-700/80 bg-slate-800/60 text-brand-300 hover:border-brand-400/40'
-                : 'border-slate-800 bg-slate-900/60 text-slate-500 hover:text-slate-300'
+                ? 'border-slate-700/85 bg-slate-800/70 text-brand-300 hover:border-brand-400/45'
+                : 'border-slate-800 bg-slate-900/70 text-slate-500 hover:border-slate-700 hover:text-slate-300'
             }`}
             title={soundEnabled ? 'Avvisi sonori Surebet attivi' : 'Avvisi sonori disattivati'}
           >
-            {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            {soundEnabled ? (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
           </button>
 
-          <div className="mx-1 h-4 w-px bg-slate-800" />
+          <div className="mx-1 h-4 w-px bg-slate-800" aria-hidden="true" />
 
           {/* Native Electron Window Controls */}
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={() => void window.oddspulse?.minimize()}
+              aria-label="Riduci finestra a icona"
               className="flex h-7 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-white"
               title="Riduci a icona"
             >
-              <Minus className="h-3.5 w-3.5" />
+              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={() =>
                 void window.oddspulse?.maximize().then((m) => setIsMaximized(m))
               }
+              aria-label={isMaximized ? 'Ripristina finestra' : 'Ingrandisci finestra'}
               className="flex h-7 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-white"
               title={isMaximized ? 'Ripristina' : 'Ingrandisci'}
             >
               {isMaximized ? (
-                <Minimize2 className="h-3.5 w-3.5" />
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </button>
             <button
+              type="button"
               onClick={() => void window.oddspulse?.close()}
-              className="flex h-7 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-500/80 hover:text-white"
+              aria-label="Chiudi applicazione"
+              className="flex h-7 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-500/85 hover:text-white"
               title="Chiudi"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>

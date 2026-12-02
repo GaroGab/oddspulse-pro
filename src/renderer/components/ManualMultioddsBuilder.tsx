@@ -730,17 +730,18 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
         {/* LEFT COLUMN: Live Events Catalog with Real-Time Validation */}
         <div className="flex min-h-0 flex-col gap-2.5 overflow-hidden lg:col-span-7">
           {/* Event Filters & Validation Counters */}
-          <div className="glass-panel relative z-30 space-y-2.5 rounded-2xl p-3">
+          <search aria-label="Filtri catalogo eventi Multiodds" className="glass-panel relative z-30 block space-y-2.5 rounded-2xl p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="relative min-w-[140px] flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <div className="relative min-w-[155px] flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                 <input
-                  type="text"
+                  type="search"
+                  aria-label="Cerca evento, lega o esito"
                   data-testid="manual-search-input"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cerca evento, squadra, lega o esito..."
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950/90 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                  placeholder="Cerca evento, lega o esito..."
+                  className="w-full rounded-xl border border-slate-700/80 bg-slate-950/90 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
                 />
                 {search && (
                   <button
@@ -874,7 +875,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
               </div>
             </div>
 
-          </div>
+          </search>
 
           {typeof document !== 'undefined' &&
             createPortal(
@@ -1355,7 +1356,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                           data-eligible={String(validation.eligible)}
                           data-reason={validation.reason}
                           title={validation.detail ?? undefined}
-                          className={`oddsmatcher-row transition-colors ${
+                          className={`oddsmatcher-row table-row-interactive ${
                             isSelected
                               ? 'bg-brand-500/15'
                               : isBlocked
@@ -1952,7 +1953,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                             {/* Compact Row 2: Event + Selection on left, Lay stake + Copy on right */}
                             <div className="mt-1 flex items-center justify-between gap-2">
                               <div className="min-w-0 flex-1">
-                                <div className="truncate text-[11px] font-bold text-white" title={step.row.eventName}>
+                                <div className="truncate text-[11px] font-bold text-white">
                                   {step.row.eventName}
                                 </div>
                                 <div className="truncate text-[10px] font-medium text-brand-200">

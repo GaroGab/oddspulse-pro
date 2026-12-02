@@ -104,7 +104,12 @@ export function useDropdownPortal(minMenuWidth?: number, maxMenuHeight = 272) {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        const btn = triggerRef.current?.querySelector<HTMLButtonElement>('button');
+        btn?.focus();
+      }
     };
 
     const handleViewportChange = (e: Event) => {
@@ -169,7 +174,55 @@ export function CustomSelect<T extends string | number = string>({
   'aria-label': ariaLabel,
 }: CustomSelectProps<T>) {
   const { open, setOpen, coords, triggerRef, menuRef } = useDropdownPortal(minMenuWidth);
-  const selected = options.find((o) => o.value === value) ?? options[0];
+  const selectedIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+  const selected = options[selectedIdx] ?? options[0];
+  const [highlightedIdx, setHighlightedIdx] = useState<number>(selectedIdx);
+
+  useEffect(() => {
+    if (open) {
+      setHighlightedIdx(selectedIdx);
+    }
+  }, [open, selectedIdx]);
+
+  useEffect(() => {
+    if (!open || options.length === 0) return;
+    const onMenuKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHighlightedIdx((prev) => (prev + 1) % options.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHighlightedIdx((prev) => (prev - 1 + options.length) % options.length);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setHighlightedIdx(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setHighlightedIdx(options.length - 1);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const opt = options[highlightedIdx];
+        if (opt) {
+          onChange(opt.value);
+          setOpen(false);
+          triggerRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onMenuKeyDown);
+    return () => document.removeEventListener('keydown', onMenuKeyDown);
+  }, [open, options, highlightedIdx, onChange, setOpen, triggerRef]);
+
+  useEffect(() => {
+    if (!open || !menuRef.current) return;
+    const activeBtn = menuRef.current.querySelector<HTMLElement>(
+      `[data-option-idx="${highlightedIdx}"]`
+    );
+    activeBtn?.scrollIntoView({ block: 'nearest' });
+  }, [open, highlightedIdx, menuRef]);
 
   const padCls = size === 'sm' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs';
 
@@ -180,12 +233,19 @@ export function CustomSelect<T extends string | number = string>({
         disabled={disabled}
         data-testid={dataTestId}
         aria-label={ariaLabel}
+        aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
         className={`flex w-full items-center justify-between gap-2 rounded-lg border text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${padCls} ${
           open
             ? 'border-brand-400 bg-slate-950 text-white shadow-[0_0_16px_-6px_rgb(var(--brand-400)/0.45)]'
-            : 'border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700 hover:text-white'
+            : 'border-slate-700/80 bg-slate-950/90 text-slate-200 hover:border-slate-600 hover:text-white'
         } ${triggerClassName}`}
       >
         <span className="flex min-w-0 items-center gap-1.5">
@@ -196,6 +256,7 @@ export function CustomSelect<T extends string | number = string>({
           <span className="truncate font-medium">{selected?.label ?? ''}</span>
         </span>
         <ChevronDown
+          aria-hidden="true"
           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 ${
             open ? 'rotate-180 text-brand-300' : ''
           }`}
@@ -209,6 +270,8 @@ export function CustomSelect<T extends string | number = string>({
               <motion.div
                 key="custom-select-menu"
                 ref={menuRef}
+                role="listbox"
+                aria-label={ariaLabel}
                 data-testid={dataTestId ? `${dataTestId}-menu` : undefined}
                 {...getDropdownMotionProps(coords.openUpward)}
                 style={{
@@ -220,22 +283,31 @@ export function CustomSelect<T extends string | number = string>({
                   maxHeight: coords.maxHeight,
                   transformOrigin: coords.openUpward ? 'bottom center' : 'top center',
                 }}
-                className="z-[999] overflow-y-auto rounded-xl border border-brand-400/35 bg-[var(--bg-modal-solid)] p-1 shadow-[0_18px_48px_rgba(0,0,0,0.9),0_0_24px_-10px_rgb(var(--brand-400)/0.28)]"
+                className="modal-scroll scroll-shadow-y z-[999] overflow-y-auto rounded-xl border border-brand-400/35 bg-[var(--bg-modal-solid)] p-1 shadow-[0_18px_48px_rgba(0,0,0,0.9),0_0_24px_-10px_rgb(var(--brand-400)/0.28)]"
               >
-                {options.map((opt) => {
+                {options.map((opt, idx) => {
                   const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightedIdx;
                   return (
                     <button
                       key={String(opt.value)}
                       type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      data-no-press="true"
+                      data-option-idx={idx}
                       data-testid={dataTestId ? `${dataTestId}-opt-${String(opt.value)}` : undefined}
+                      onMouseEnter={() => setHighlightedIdx(idx)}
                       onClick={() => {
                         onChange(opt.value);
                         setOpen(false);
+                        triggerRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                         isSelected
                           ? 'bg-brand-500/20 font-semibold text-brand-200'
+                          : isHighlighted
+                          ? 'bg-slate-800/85 text-white'
                           : 'text-slate-200 hover:bg-slate-800/80 hover:text-white'
                       }`}
                     >
@@ -248,9 +320,9 @@ export function CustomSelect<T extends string | number = string>({
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         {opt.hint && (
-                          <span className="font-mono text-[10px] text-slate-500">{opt.hint}</span>
+                          <span className="font-mono text-[10px] text-slate-400">{opt.hint}</span>
                         )}
-                        {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-brand-300" />}
+                        {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-brand-300" aria-hidden="true" />}
                       </span>
                     </button>
                   );
@@ -419,7 +491,7 @@ export function CustomMultiSelect<T extends string = string>({
             ? 'border-brand-400 bg-slate-950 text-white shadow-[0_0_16px_-6px_rgb(var(--brand-400)/0.45)]'
             : effectiveSelected.length > 0
             ? 'border-brand-400/60 bg-brand-500/10 text-brand-100'
-            : 'border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700'
+            : 'border-slate-700/80 bg-slate-950/90 text-slate-200 hover:border-slate-600'
         }`}
       >
         <button
@@ -569,7 +641,11 @@ export function CustomMultiSelect<T extends string = string>({
                 )}
 
                 {/* Checkbox Options List */}
-                <div className="flex-1 overflow-y-auto p-1 space-y-0.5">
+                <div
+                  role="listbox"
+                  aria-multiselectable="true"
+                  className="modal-scroll scroll-shadow-y flex-1 overflow-y-auto p-1 space-y-0.5"
+                >
                   {filteredOptions.length === 0 ? (
                     <div className="px-2 py-3 text-center text-[11px] text-slate-500">
                       Nessuna corrispondenza

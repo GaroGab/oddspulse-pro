@@ -289,18 +289,18 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
               ? {
                   background: `linear-gradient(rgba(16, 185, 129, ${cell.intensity.toFixed(
                     3
-                  )}), rgba(16, 185, 129, ${cell.intensity.toFixed(3)})), rgba(15, 23, 42, 0.56)`,
+                  )}), rgba(16, 185, 129, ${cell.intensity.toFixed(3)})), rgb(var(--ui-900) / 0.72)`,
                 }
               : isLoss
               ? {
                   background: `linear-gradient(rgba(244, 63, 94, ${cell.intensity.toFixed(
                     3
-                  )}), rgba(244, 63, 94, ${cell.intensity.toFixed(3)})), rgba(15, 23, 42, 0.56)`,
+                  )}), rgba(244, 63, 94, ${cell.intensity.toFixed(3)})), rgb(var(--ui-900) / 0.72)`,
                 }
               : hasOnlyPending
               ? {
                   background:
-                    'linear-gradient(rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.12)), rgba(15, 23, 42, 0.56)',
+                    'linear-gradient(rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.14)), rgb(var(--ui-900) / 0.72)',
                 }
               : undefined;
 
@@ -316,15 +316,15 @@ export const TrackerCalendar: React.FC<TrackerCalendarProps> = React.memo(
                 data-testid={`tracker-day-${cell.iso}`}
                 className={`group relative flex min-h-[46px] flex-col items-start justify-between rounded-lg border p-1 text-left transition duration-150 hover:-translate-y-[1px] ${
                   isSelected
-                    ? 'border-brand-400 ring-2 ring-brand-400/25 shadow-glow'
+                    ? 'border-brand-400 ring-2 ring-brand-400/30 shadow-glow'
                     : isGain
-                    ? 'border-emerald-500/30 hover:border-emerald-400/60'
+                    ? 'border-emerald-500/35 hover:border-emerald-400/65'
                     : isLoss
-                    ? 'border-rose-500/30 hover:border-rose-400/60'
+                    ? 'border-rose-500/35 hover:border-rose-400/65'
                     : hasOnlyPending
-                    ? 'border-amber-400/35 hover:border-amber-400/60'
-                    : 'border-slate-800/80 bg-slate-950/55 hover:border-slate-700'
-                } ${!cell.inMonth ? 'opacity-35 hover:opacity-75' : ''}`}
+                    ? 'border-amber-400/40 hover:border-amber-400/65'
+                    : 'border-slate-800/85 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/60'
+                } ${!cell.inMonth ? 'opacity-45 hover:opacity-80' : ''}`}
               >
                 <div className="flex w-full items-start justify-between gap-1">
                   <span

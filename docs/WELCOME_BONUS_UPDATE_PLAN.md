@@ -37,9 +37,9 @@ Per ogni brand, eseguire ricerche mirate sulle pagine ufficiali dell'operatore A
 
 ### Step C — Motore di Simulazione e Calcolo Profitto Atteso
 Utilizzare `src/shared/welcomeBonusSimulator.ts` per valutare ogni offerta su:
-- **Conservativo**: singola `94.5%`, gamba multipla `95.0%`, commissione `5.0%`, casinò prudente.
-- **Realistico**: singola `96.5%`, gamba multipla `96.5%`, commissione `4.5%`, casinò standard.
-- **Ottimale**: singola `98.0%`, gamba multipla `97.8%`, commissione `2.0%`, casinò ottimizzato.
+- **Conservativo**: singola `90.0%`, gamba multipla `90.0%`, commissione `5.0%`, casinò prudente.
+- **Realistico**: singola `94.0%`, gamba multipla `94.0%`, commissione `4.5%`, casinò standard.
+- **Ottimale**: singola `98.0%`, gamba multipla `97.8%`, commissione `4.5%`, casinò ottimizzato.
 
 Modelli supportati dal motore:
 1. **Qualificante Normale** (singola o multipla sequenziale `r^N` con eventuale boost multipla).

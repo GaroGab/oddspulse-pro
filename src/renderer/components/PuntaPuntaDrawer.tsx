@@ -36,6 +36,7 @@ import type {
 } from '../../shared/types';
 import { formatEuro, formatEventTime, formatOdds, formatPct, ratingTone, sportLabel } from '../utils/format';
 import { playCopyTick } from '../utils/sound';
+import { getSliderProgressStyle, useDialogFocus } from '../utils/a11y';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomSelect, type SelectOption } from './CustomSelect';
@@ -113,6 +114,9 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
   const [verifyResult, setVerifyResult] = useState<VerifyPuntaPuntaResult | null>(null);
   const manualEditedLegRef = useRef<Set<number>>(new Set());
   const verifySeqRef = useRef(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocus(Boolean(row), dialogRef);
 
   const runLiveVerifyLegs = useCallback(
     async (targetRow: PuntaPuntaCandidateRow, targetLegs: EditableLeg[], forceApply = false) => {
@@ -401,11 +405,16 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
           />
 
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Calcolatore Punta-Punta — ${row.eventName}`}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 flex max-h-[calc(100vh-5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-[var(--bg-modal-solid)] shadow-[0_25px_70px_-15px_rgba(0,0,0,0.85)]"
+            className="relative z-10 flex max-h-[calc(100vh-5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-[var(--bg-modal-solid)] shadow-[0_25px_70px_-15px_rgba(0,0,0,0.85)] focus:outline-none"
           >
             <div className="aurora-bar" />
 
@@ -508,7 +517,7 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div className="modal-scroll scroll-shadow-y flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {/* Top Controls Row */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
                 <div className="md:col-span-7">
@@ -960,10 +969,12 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
                         </div>
                         <input
                           type="range"
+                          aria-label="Bilanciamento Underlay o Overlay"
                           min={-1}
                           max={1}
                           step={0.05}
                           value={balanceBias}
+                          style={getSliderProgressStyle(balanceBias, -1, 1)}
                           data-testid="pp-drawer-balance-slider"
                           onChange={(e) => setBalanceBias(parseFloat(e.target.value))}
                           className="pulse-slider w-full"

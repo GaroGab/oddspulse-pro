@@ -658,6 +658,73 @@ details.calc-disclosure[open] > summary .calc-disclosure-chevron {
   }
 }
 
+/* =========================================================================
+   SAVED MULTIPLES DETAIL PANEL: CONTAINER QUERIES + LEADING-MARKER DISCLOSURE
+   ========================================================================= */
+.saved-plan-shell {
+  container: saved-plan / inline-size;
+}
+
+.saved-plan-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 1rem;
+}
+
+.saved-plan-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.saved-plan-step-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+.saved-plan-quotes-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@container saved-plan (inline-size >= 520px) {
+  .saved-plan-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+}
+
+@container saved-plan (inline-size >= 620px) {
+  .saved-plan-step-grid {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    align-items: stretch;
+  }
+}
+
+/* Leading-chevron disclosure button rotation */
+.saved-plan-disclosure-trigger .saved-disclosure-chevron {
+  rotate: -90deg;
+}
+
+.saved-plan-disclosure-trigger[aria-expanded='true'] .saved-disclosure-chevron {
+  rotate: 0deg;
+  color: rgb(var(--brand-300));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .saved-plan-disclosure-trigger .saved-disclosure-chevron {
+    transition: rotate 220ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+  }
+}
+
+[data-animations='off'] .saved-plan-disclosure-trigger .saved-disclosure-chevron,
+[data-animations='off'] details.calc-disclosure > summary .calc-disclosure-chevron,
+[data-animations='off'] details.calc-disclosure::details-content {
+  transition: none !important;
+}
+
 /* Scrollability affordance shadows (pure CSS scroll-driven animation, zero JS listeners) */
 .scroll-shadow-y {
   overscroll-behavior: contain;

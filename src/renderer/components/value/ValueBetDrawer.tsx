@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -29,6 +29,7 @@ import {
 } from '../../../shared/valueBettingMath';
 import type { ValueBetCandidate } from '../../../shared/valueBettingMatcher';
 import type { ValueBetInput } from '../../../shared/valueTracker';
+import { useDialogFocus } from '../../utils/a11y';
 import { formatEuro, formatEventTime, formatOdds, formatQuoteAge, sportLabel } from '../../utils/format';
 import { playCopyTick } from '../../utils/sound';
 import { BookmakerIcon } from '../BookmakerIcon';
@@ -65,6 +66,9 @@ export const ValueBetDrawer: React.FC<ValueBetDrawerProps> = ({
   onClose,
   onSaveValueBet,
 }) => {
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(Boolean(candidate), drawerRef);
+
   const [softOddsInput, setSoftOddsInput] = useState<number>(2);
   const [fairOddsInput, setFairOddsInput] = useState<number>(1.9);
   const [customStake, setCustomStake] = useState<number>(20);
@@ -292,12 +296,14 @@ export const ValueBetDrawer: React.FC<ValueBetDrawerProps> = ({
           />
 
           <motion.div
+            ref={drawerRef}
+            tabIndex={-1}
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             style={{ width: `min(96vw, ${clampedWidth}px)` }}
-            className="relative z-10 flex h-full flex-col border-l border-emerald-400/35 bg-[var(--bg-modal-solid)] shadow-[-20px_0_60px_rgba(0,0,0,0.85)]"
+            className="relative z-10 flex h-full flex-col border-l border-emerald-400/35 bg-[var(--bg-modal-solid)] shadow-[-20px_0_60px_rgba(0,0,0,0.85)] focus:outline-none"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-slate-800/90 px-5 py-4">
@@ -356,7 +362,7 @@ export const ValueBetDrawer: React.FC<ValueBetDrawerProps> = ({
             </div>
 
             {/* Body */}
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div className="modal-scroll scroll-shadow-y min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {candidate.isPossiblePalpError && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/45 bg-rose-500/12 p-3 text-xs text-rose-100">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />

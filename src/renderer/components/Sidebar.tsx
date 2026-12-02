@@ -246,7 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       {
         id: 'tracker',
         label: 'Profit Tracker',
-        subtitle: 'Calendario & Analytics',
+        subtitle: 'Calendario & P&L',
         icon: <BarChart3 className="h-4 w-4" />,
         badgeText: trackedBets.length > 0 ? formatEuro(totalProfit, true) : undefined,
         badge:
@@ -267,8 +267,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     const valueItems: NavItemDef[] = [
       {
         id: 'vb_scanner',
-        label: 'Scanner Value +EV',
-        subtitle: 'Quote Sharp vs Soft Live',
+        label: 'Scanner +EV',
+        subtitle: 'Quote Soft vs Sharp',
         icon: <Target className="h-4 w-4" />,
         badgeText: valueOpportunitiesCount > 0 ? `${valueOpportunitiesCount} +EV` : 'LIVE',
         dotColor: valueOpportunitiesCount > 0 ? 'bg-emerald-400' : 'bg-sky-400',
@@ -286,7 +286,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       {
         id: 'vb_calculator',
         label: 'Calcolatore +EV',
-        subtitle: 'Devig, Kelly, CLV, p-Val',
+        subtitle: 'Devig, Kelly & CLV',
         icon: <Calculator className="h-4 w-4" />,
         badgeText: '5 MOD',
         badge: (
@@ -334,8 +334,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       },
       {
         id: 'vb_guides',
-        label: 'Guide Value Betting',
-        subtitle: 'Accademia & Manuale +EV',
+        label: 'Guide Value',
+        subtitle: 'Accademia & Manuali',
         icon: <BookOpen className="h-4 w-4" />,
         badgeText:
           valueGuidesTotal > 0 ? `${valueGuidesCompleted}/${valueGuidesTotal}` : undefined,
@@ -409,13 +409,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           key={item.id}
           type="button"
           data-pill-key={item.id}
+          data-no-press="true"
           data-testid={`nav-tab-${item.id}`}
           onClick={() => onSelectTab(item.id)}
-          aria-label={item.label}
-          className={`group relative z-10 flex h-[45px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 ${
+          aria-label={compact ? `${item.label} — ${item.subtitle}` : item.label}
+          aria-current={isActive ? 'page' : undefined}
+          className={`group relative z-10 flex h-[44px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 focus-visible:z-20 ${
             isActive
               ? 'text-white'
-              : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+              : 'text-slate-300 hover:bg-slate-800/45 hover:text-white'
           }`}
         >
           <div className="relative z-10 flex w-full items-center">
@@ -423,15 +425,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
               className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
                 isActive
                   ? isValueMode && !isSharedTab(item.id)
-                    ? 'border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_12px_-4px_rgba(16,185,129,0.55)]'
-                    : 'border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_12px_-4px_rgb(var(--brand-400)/0.55)]'
-                  : 'border-slate-800 bg-slate-900/80 text-slate-400 group-hover:border-slate-700 group-hover:text-slate-200'
+                    ? 'border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_14px_-4px_rgba(16,185,129,0.55)]'
+                    : 'border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
+                  : 'border-slate-800 bg-slate-900/85 text-slate-400 group-hover:border-slate-700 group-hover:text-slate-200'
               }`}
             >
               {item.icon}
               {item.dotColor && (
                 <span
-                  className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#0b090e] transition-all duration-150 ${
+                  className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-sidebar)] transition-all duration-150 ${
                     item.dotColor
                   } ${compact ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
                 />
@@ -449,7 +451,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   <div className="truncate text-[13px] font-semibold leading-tight">
                     {item.label}
                   </div>
-                  <div className="truncate text-[10px] text-slate-500">{item.subtitle}</div>
+                  <div
+                    className={`truncate text-[10px] leading-tight mt-0.5 ${
+                      isActive ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
+                    {item.subtitle}
+                  </div>
                 </div>
                 {item.badge && <div className="shrink-0">{item.badge}</div>}
               </div>
@@ -459,12 +467,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           {compact && (
             <div
               data-testid={`sidebar-tooltip-${item.id}`}
-              className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.85)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
+              className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.88)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100"
             >
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-bold text-white">
                   <span>{item.label}</span>
-                  <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-400">
+                  <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-300">
                     Alt+{shortcutNum}
                   </span>
                 </div>
@@ -484,7 +492,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     return (
       <aside
         style={{ width: compact ? SIDEBAR_COMPACT_WIDTH : SIDEBAR_OPEN_WIDTH }}
-        className="sidebar-rail relative z-40 flex shrink-0 flex-col justify-between border-r border-slate-800/80 bg-[var(--bg-modal-solid)] py-2.5 pl-3 pr-[11px]"
+        className="sidebar-rail relative z-40 flex shrink-0 flex-col justify-between border-r border-slate-800/85 bg-[var(--bg-sidebar)] py-2.5 pl-3 pr-[11px]"
       >
         {/* Floating Edge Collapse/Expand Handle */}
         <button
@@ -574,18 +582,33 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           </div>
 
           {/* Unified Navigation List with pixel-accurate DOM-measured sliding pill */}
-          <SlidingPillTrack
-            activeKey={activeTab}
-            measureDep={`${workspace}_${compact ? 'c' : 'o'}_${allItems.length}`}
-            className="flex flex-col gap-1"
-            pillClassName={
-              isValueMode && !isActiveShared
-                ? 'rounded-xl border border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-sky-500/12 shadow-[inset_3px_0_0_rgba(52,211,153,0.9),0_0_20px_-8px_rgba(16,185,129,0.5)]'
-                : 'rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/20 via-brand-500/10 to-accent-500/12 shadow-[inset_3px_0_0_rgb(var(--brand-300)),0_0_20px_-8px_rgb(var(--brand-400)/0.45)]'
-            }
-          >
-            {allItems.map((item, idx) => renderNavButton(item, idx + 1))}
-          </SlidingPillTrack>
+          <nav aria-label="Navigazione principale">
+            <SlidingPillTrack
+              activeKey={activeTab}
+              measureDep={`${workspace}_${compact ? 'c' : 'o'}_${allItems.length}`}
+              className="flex flex-col gap-1"
+              pillClassName={
+                isValueMode && !isActiveShared
+                  ? 'rounded-xl border border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-sky-500/12 shadow-[inset_3px_0_0_rgba(52,211,153,0.9),0_0_20px_-8px_rgba(16,185,129,0.5)]'
+                  : 'rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/20 via-brand-500/10 to-accent-500/12 shadow-[inset_3px_0_0_rgb(var(--brand-300)),0_0_20px_-8px_rgb(var(--brand-400)/0.45)]'
+              }
+            >
+              {primaryItems.map((item, idx) => renderNavButton(item, idx + 1))}
+              <div
+                aria-hidden="true"
+                className="relative z-10 my-1 flex items-center gap-2 px-2.5"
+              >
+                <span className="h-px flex-1 bg-slate-800/90" />
+                {!compact && (
+                  <span className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                    Sistema
+                  </span>
+                )}
+                <span className="h-px flex-1 bg-slate-800/90" />
+              </div>
+              {sharedItems.map((item, idx) => renderNavButton(item, primaryItems.length + idx + 1))}
+            </SlidingPillTrack>
+          </nav>
         </div>
 
         {/* Bottom Live Telemetry Card */}

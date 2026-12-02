@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -149,13 +149,17 @@ export const SourceSelect: React.FC<SourceSelectProps> = ({
   const selected = options.find((o) => o.id === value);
   const [hoveredDisabled, setHoveredDisabled] = useState<HoveredDisabledTooltip | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
       setHoveredDisabled(null);
       setSearchQuery('');
+    } else if (searchable) {
+      const t = window.setTimeout(() => searchInputRef.current?.focus(), 30);
+      return () => window.clearTimeout(t);
     }
-  }, [open]);
+  }, [open, searchable]);
 
   const filteredOptions = useMemo(() => {
     if (!searchable) return options;
@@ -172,6 +176,7 @@ export const SourceSelect: React.FC<SourceSelectProps> = ({
         type="button"
         disabled={disabled}
         data-testid={dataTestId}
+        aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -179,7 +184,7 @@ export const SourceSelect: React.FC<SourceSelectProps> = ({
             ? 'border-brand-400 bg-slate-950 text-white shadow-[0_0_16px_-6px_rgb(var(--brand-400)/0.45)]'
             : selected
             ? 'border-brand-400/50 bg-brand-500/10 text-brand-100'
-            : 'border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700'
+            : 'border-slate-700/80 bg-slate-950/90 text-slate-200 hover:border-slate-600'
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -250,12 +255,14 @@ export const SourceSelect: React.FC<SourceSelectProps> = ({
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
                       <input
+                        ref={searchInputRef}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={searchPlaceholder}
+                        aria-label={searchPlaceholder}
                         data-testid={dataTestId ? `${dataTestId}-search` : undefined}
-                        className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1 pl-6 pr-6 text-[11px] text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-700/80 bg-slate-950 py-1 pl-6 pr-6 text-[11px] text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
                       />
                       {searchQuery && (
                         <button
@@ -272,7 +279,8 @@ export const SourceSelect: React.FC<SourceSelectProps> = ({
                 )}
 
                 <div
-                  className="flex-1 overflow-y-auto p-1 space-y-0.5"
+                  role="listbox"
+                  className="modal-scroll scroll-shadow-y flex-1 overflow-y-auto p-1 space-y-0.5"
                   onScroll={() => {
                     if (hoveredDisabled) setHoveredDisabled(null);
                   }}
@@ -380,13 +388,17 @@ export const SourceMultiSelect: React.FC<SourceMultiSelectProps> = ({
   const { open, setOpen, coords, triggerRef, menuRef } = useDropdownPortal(minMenuWidth, 340);
   const [hoveredDisabled, setHoveredDisabled] = useState<HoveredDisabledTooltip | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const multiSearchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
       setHoveredDisabled(null);
       setSearchQuery('');
+    } else if (searchable) {
+      const t = window.setTimeout(() => multiSearchInputRef.current?.focus(), 30);
+      return () => window.clearTimeout(t);
     }
-  }, [open]);
+  }, [open, searchable]);
 
   const filteredOptions = useMemo(() => {
     if (!searchable) return options;
@@ -427,7 +439,7 @@ export const SourceMultiSelect: React.FC<SourceMultiSelectProps> = ({
             ? 'border-brand-400 bg-slate-950 text-white shadow-[0_0_16px_-6px_rgb(var(--brand-400)/0.45)]'
             : effectiveSelected.length > 0
             ? 'border-brand-400/60 bg-brand-500/10 text-brand-100'
-            : 'border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700'
+            : 'border-slate-700/80 bg-slate-950/90 text-slate-200 hover:border-slate-600'
         }`}
       >
         <button
@@ -560,12 +572,14 @@ export const SourceMultiSelect: React.FC<SourceMultiSelectProps> = ({
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500" />
                       <input
+                        ref={multiSearchInputRef}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={searchPlaceholder}
+                        aria-label={searchPlaceholder}
                         data-testid={dataTestId ? `${dataTestId}-search` : undefined}
-                        className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1 pl-6 pr-6 text-[11px] text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-700/80 bg-slate-950 py-1 pl-6 pr-6 text-[11px] text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
                       />
                       {searchQuery && (
                         <button
@@ -583,7 +597,9 @@ export const SourceMultiSelect: React.FC<SourceMultiSelectProps> = ({
 
                 {/* Checkbox Options List */}
                 <div
-                  className="flex-1 overflow-y-auto p-1 space-y-0.5"
+                  role="listbox"
+                  aria-multiselectable="true"
+                  className="modal-scroll scroll-shadow-y flex-1 overflow-y-auto p-1 space-y-0.5"
                   onScroll={() => {
                     if (hoveredDisabled) setHoveredDisabled(null);
                   }}

@@ -20,6 +20,7 @@ import { formatEuro, formatOdds } from '../../utils/format';
 import { BookmakerIcon } from '../BookmakerIcon';
 import { CustomSelect } from '../CustomSelect';
 import { SlidingPillTrack } from '../SlidingPillTrack';
+import { useDialogFocus } from '../../utils/a11y';
 
 export interface EntryDialogSavedPayload {
   date: string;
@@ -70,6 +71,9 @@ export const TrackerEntryDialog: React.FC<TrackerEntryDialogProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const dialogPanelRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocus(open, dialogPanelRef, amountInputRef);
 
   const bookmakerSuggestions = useMemo(
     () => getBookmakerSuggestions(usedBookmakers),
@@ -221,11 +225,13 @@ export const TrackerEntryDialog: React.FC<TrackerEntryDialogProps> = ({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
         >
           <motion.div
+            ref={dialogPanelRef}
+            tabIndex={-1}
             initial={{ opacity: 0, y: 12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ duration: 0.17, ease: 'easeOut' }}
-            className="relative w-full max-w-[490px] overflow-hidden rounded-2xl border border-brand-400/35 bg-[var(--bg-modal-solid)] shadow-2xl"
+            className="modal-scroll relative w-full max-w-[490px] overflow-hidden rounded-2xl border border-brand-400/35 bg-[var(--bg-modal-solid)] shadow-2xl focus:outline-none"
           >
             <div className="aurora-bar h-[2px] w-full" />
 

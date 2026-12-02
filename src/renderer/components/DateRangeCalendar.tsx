@@ -263,8 +263,10 @@ export const DateRangeCalendar: React.FC<DateRangeCalendarProps> = ({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         commitPendingSingleDayIfNeeded();
         setOpen(false);
+        rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
       }
     };
     const onViewportChange = (e: Event) => {
@@ -526,12 +528,14 @@ export const DateRangeCalendar: React.FC<DateRangeCalendarProps> = ({
         className={`flex w-full items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
           open || isFiltered
             ? 'border-brand-400/70 bg-brand-500/10 text-brand-100 shadow-[0_0_16px_-6px_rgb(var(--brand-400)/0.45)]'
-            : 'border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700'
+            : 'border-slate-700/80 bg-slate-950/90 text-slate-200 hover:border-slate-600'
         }`}
       >
         <button
           type="button"
           data-testid="date-range-trigger"
+          aria-haspopup="dialog"
+          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left focus:outline-none"
         >
@@ -583,7 +587,9 @@ export const DateRangeCalendar: React.FC<DateRangeCalendarProps> = ({
                   maxHeight: coords.maxHeight,
                   transformOrigin: coords.openUpward ? 'bottom right' : 'top right',
                 }}
-                className="z-[999] overflow-y-auto overflow-x-hidden rounded-2xl border border-brand-400/35 bg-[var(--bg-modal-solid)] shadow-[0_24px_72px_rgba(0,0,0,0.9),0_0_38px_-14px_rgb(var(--brand-400)/0.32)]"
+                role="dialog"
+                aria-label="Seleziona intervallo date"
+                className="modal-scroll z-[999] overflow-y-auto overflow-x-hidden rounded-2xl border border-brand-400/35 bg-[var(--bg-modal-solid)] shadow-[0_24px_72px_rgba(0,0,0,0.9),0_0_38px_-14px_rgb(var(--brand-400)/0.32)]"
               >
           {/* Luminous Aurora Hairline */}
           <div className="aurora-bar h-[2px] w-full" />
