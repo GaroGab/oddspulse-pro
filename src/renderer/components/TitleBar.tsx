@@ -114,7 +114,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progress);
 
-  const activeSources = snapshot.sources.filter((s) => s.state === 'ok').length;
+  const activeSources = snapshot.sources.filter((s) => s.enabled && s.state === 'ok').length;
   const enabledSources = snapshot.sources.filter((s) => s.enabled).length;
   const isAnyScraping = Boolean(snapshot.stats.isRunning || snapshot.stats.isDateRangeScraping);
   const dateRangeLabel = snapshot.stats.activeDateRange

@@ -117,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       (sum, b) => sum + (b.status === 'pending' || b.status === 'void' ? 0 : b.realizedProfit),
       0
     );
-    const okSources = snapshot.sources.filter((s) => s.state === 'ok').length;
+    const okSources = snapshot.sources.filter((s) => s.enabled && s.state === 'ok').length;
     const enabledSources = snapshot.sources.filter((s) => s.enabled).length;
     const failedSources = snapshot.sources.filter((s) => s.enabled && s.state === 'error').length;
     const dutcherSurebets = snapshot.dutcherRows.filter((d) => d.isSurebet).length;

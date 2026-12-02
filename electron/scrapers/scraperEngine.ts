@@ -351,7 +351,7 @@ export class ScraperEngine {
       }
       const uniqueEvents = new Set(markets.map((m) => m.eventId)).size;
       const cacheAgeSec = maxMarketCacheAgeSec(markets);
-      st.state = 'ok';
+      st.state = st.enabled ? 'ok' : 'disabled';
       st.latencyMs = latencyMs;
       st.eventsCount = uniqueEvents;
       st.marketsCount = markets.length;
@@ -368,13 +368,13 @@ export class ScraperEngine {
       return markets;
     } catch (err) {
       if (signal?.aborted || isAbortError(err)) {
-        st.state = prevState;
+        st.state = st.enabled ? prevState : 'disabled';
         st.lastError = prevLastError;
         return [];
       }
       const msg = err instanceof Error ? err.message : String(err);
-      st.state = 'error';
-      st.lastError = msg;
+      st.state = st.enabled ? 'error' : 'disabled';
+      st.lastError = st.enabled ? msg : null;
       st.errorCount += 1;
       this.addLog('warn', st.shortName, msg);
       this.emitPartial();
@@ -450,24 +450,28 @@ export class ScraperEngine {
       const { markets, latencyMs } = await fn();
       if (signal?.aborted) return [];
       const uniqueEvents = new Set(markets.map((m) => m.eventId)).size;
-      st.state = 'ok';
-      st.latencyMs = latencyMs;
-      if (st.eventsCount === 0 && uniqueEvents > 0) {
-        st.eventsCount = uniqueEvents;
-        st.marketsCount = markets.length;
+      if (st.enabled) {
+        st.state = 'ok';
+        st.latencyMs = latencyMs;
+        if (st.eventsCount === 0 && uniqueEvents > 0) {
+          st.eventsCount = uniqueEvents;
+          st.marketsCount = markets.length;
+        }
+        st.lastScrapedAt = Date.now();
+        st.lastCacheAgeSec = maxMarketCacheAgeSec(markets);
+        st.successCount += 1;
       }
-      st.lastScrapedAt = Date.now();
-      st.lastCacheAgeSec = maxMarketCacheAgeSec(markets);
-      st.successCount += 1;
       return markets;
     } catch (err) {
       if (signal?.aborted || isAbortError(err)) return [];
       const msg = err instanceof Error ? err.message : String(err);
-      if (st.state !== 'ok') {
-        st.state = 'error';
-        st.lastError = msg;
+      if (st.enabled) {
+        if (st.state !== 'ok') {
+          st.state = 'error';
+          st.lastError = msg;
+        }
+        st.errorCount += 1;
       }
-      st.errorCount += 1;
       this.addLog('warn', st.shortName, `Periodo futuro: ${msg}`);
       return [];
     }
@@ -747,7 +751,7 @@ export class ScraperEngine {
           const mkts = marketsBySource.get(id) ?? [];
           const st = this.sourceStatuses.get(id)!;
           const uniqueEvents = new Set(mkts.map((m) => m.eventId)).size;
-          st.state = 'ok';
+          st.state = st.enabled ? 'ok' : 'disabled';
           st.latencyMs = latencyMs;
           if (mode === 'full' || (st.eventsCount === 0 && uniqueEvents > 0)) {
             st.eventsCount = uniqueEvents;
@@ -776,8 +780,8 @@ export class ScraperEngine {
               const st = this.sourceStatuses.get(id)!;
               const prev = prevAdmStates.get(id);
               if (prev) {
-                st.state = prev.state;
-                st.lastError = prev.lastError;
+                st.state = st.enabled ? prev.state : 'disabled';
+                st.lastError = st.enabled ? prev.lastError : null;
               }
             }
           }
@@ -786,9 +790,11 @@ export class ScraperEngine {
         const msg = err instanceof Error ? err.message : String(err);
         for (const id of enabledAdmIds) {
           const st = this.sourceStatuses.get(id)!;
-          if (mode === 'full' || st.state !== 'ok') {
+          if (st.enabled && (mode === 'full' || st.state !== 'ok')) {
             st.state = 'error';
             st.lastError = msg;
+          } else if (!st.enabled) {
+            st.state = 'disabled';
           }
           st.errorCount += 1;
         }
@@ -1544,7 +1550,7 @@ export class ScraperEngine {
       try {
         const { markets, latencyMs } = await fn();
         succeededSources.add(id);
-        if (st) {
+        if (st && st.enabled) {
           st.state = 'ok';
           st.latencyMs = latencyMs;
           st.lastScrapedAt = Date.now();
@@ -1555,7 +1561,7 @@ export class ScraperEngine {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes('429')) hadRateLimit = true;
-        if (st) {
+        if (st && st.enabled) {
           st.state = 'error';
           st.lastError = msg;
           st.errorCount += 1;
@@ -1649,7 +1655,7 @@ export class ScraperEngine {
               const mkts = marketsBySource.get(id) ?? [];
               succeededSources.add(id);
               const st = this.sourceStatuses.get(id);
-              if (st) {
+              if (st && st.enabled) {
                 st.state = 'ok';
                 st.latencyMs = latencyMs;
                 st.lastScrapedAt = Date.now();
@@ -1664,7 +1670,7 @@ export class ScraperEngine {
             if (msg.includes('429')) hadRateLimit = true;
             for (const id of admIds) {
               const st = this.sourceStatuses.get(id);
-              if (st) {
+              if (st && st.enabled) {
                 st.state = 'error';
                 st.lastError = msg;
                 st.errorCount += 1;

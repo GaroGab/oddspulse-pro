@@ -485,6 +485,125 @@ describe('ScraperEngine Stop & Restart Lifecycle', () => {
     expect(capturedFilters.some((f) => Boolean(f.marketStartingBefore))).toBe(true);
     expect(engine.getSnapshot().stats.autoScrapeEnabled).toBe(false);
   });
+
+  it('keeps disabled sources in disabled state during targeted watch cycles so active count never exceeds enabled count', async () => {
+    const startTime = new Date(Date.now() + 2 * 3600_000).toISOString();
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+      if (url.includes('listMarketCatalogue')) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                marketId: '1.999999',
+                marketName: 'Match Odds',
+                marketStartTime: startTime,
+                competition: { name: 'Serie A' },
+                event: { id: 'ev-milan-inter', name: 'Milan v Inter', openDate: startTime },
+                runners: [
+                  { selectionId: 1, runnerName: 'Milan' },
+                  { selectionId: 2, runnerName: 'Inter' },
+                  { selectionId: 3, runnerName: 'The Draw' },
+                ],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('listMarketBook')) {
+        return new Response(
+          JSON.stringify({
+            result: [
+              {
+                marketId: '1.999999',
+                status: 'OPEN',
+                runners: [
+                  { selectionId: 1, ex: { availableToLay: [{ price: 2.1, size: 150 }], availableToBack: [{ price: 2.08, size: 150 }] } },
+                  { selectionId: 2, ex: { availableToLay: [{ price: 3.4, size: 150 }], availableToBack: [{ price: 3.35, size: 150 }] } },
+                  { selectionId: 3, ex: { availableToLay: [{ price: 3.5, size: 150 }], availableToBack: [{ price: 3.45, size: 150 }] } },
+                ],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle') && url.includes('/matchups')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 777001,
+              type: 'matchup',
+              startTime,
+              isLive: false,
+              league: { name: 'Serie A', sport: { id: 29 } },
+              participants: [
+                { alignment: 'home', name: 'Milan' },
+                { alignment: 'away', name: 'Inter' },
+              ],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle') && url.includes('/markets/straight')) {
+        return new Response(
+          JSON.stringify([
+            {
+              matchupId: 777001,
+              type: 'moneyline',
+              period: 0,
+              prices: [
+                { designation: 'home', price: 110 },
+                { designation: 'draw', price: 240 },
+                { designation: 'away', price: 230 },
+              ],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    const engine = new ScraperEngine(undefined, () => true);
+    const enabledSources: AppSettings['enabledSources'] = {
+      ...DEFAULT_SETTINGS.enabledSources,
+      pinnacle: false,
+      betfair_exchange: true,
+    };
+    engine.syncEnabledSources(enabledSources, false);
+
+    const res = await engine.runTargetedWatchCycle(
+      { ...DEFAULT_SETTINGS, enabledSources },
+      {
+        bookmakerIds: ['pinnacle'],
+        exchangeIds: ['betfair_exchange'],
+        sports: ['football'],
+        eventHints: [],
+      }
+    );
+
+    expect(res.skipped).toBe(false);
+    const snap = engine.getSnapshot();
+    const pinnacleStatus = snap.sources.find((s) => s.id === 'pinnacle');
+    const betfairStatus = snap.sources.find((s) => s.id === 'betfair_exchange');
+    expect(pinnacleStatus?.enabled).toBe(false);
+    expect(pinnacleStatus?.state).toBe('disabled');
+    expect(betfairStatus?.enabled).toBe(true);
+    expect(betfairStatus?.state).toBe('ok');
+
+    const okCount = snap.sources.filter((s) => s.state === 'ok').length;
+    const enabledCount = snap.sources.filter((s) => s.enabled).length;
+    expect(okCount).toBeLessThanOrEqual(enabledCount);
+  });
 });
 
 describe('Odds Alignment, Freshness & Live Verification', () => {
