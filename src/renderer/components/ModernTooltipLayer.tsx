@@ -7,12 +7,13 @@ import {
   isTooltipRedundantWithAccessibleName,
   normalizeTooltipText,
   parseTooltipContent,
+  shouldScrollHideTooltip,
   type TooltipPlacement,
   type TooltipTone,
 } from '../utils/tooltipModel';
 
 const TOOLTIP_ID = 'op-modern-tooltip';
-const SHOW_DELAY_MS = 240;
+const SHOW_DELAY_MS = 220;
 const FOCUS_SHOW_DELAY_MS = 140;
 const WARM_WINDOW_MS = 450;
 const HIDE_GRACE_MS = 110;
@@ -23,14 +24,16 @@ interface ActiveTooltipState {
   preferredPlacement: TooltipPlacement | null;
 }
 
-interface StashedTitle {
-  el: Element;
-  text: string;
-}
+/**
+ * Fallback cache of proactively stripped `title` attributes for non-React DOM nodes.
+ * For React-managed elements, `readReactTitleProp` always reads the exact live React prop.
+ */
+const nativeTitleCache = new WeakMap<Element, string>();
 
 /**
  * Reads React 18's live `title` prop directly when present on a host DOM node,
- * so we never resurrect a `title` attribute that React removed while hovered.
+ * so stripping DOM `title` proactively never causes stale tooltips when React
+ * later sets `title={undefined}` or updates `title` dynamically.
  */
 function readReactTitleProp(el: Element): { found: boolean; value: string | undefined } {
   const keys = Object.keys(el);
@@ -54,32 +57,63 @@ function isSkippableElement(el: Element): boolean {
   if (el.id === TOOLTIP_ID) return true;
   if (el.getAttribute('data-native-tooltip') === 'true') return true;
   const tag = el.tagName.toLowerCase();
-  if (tag === 'title' || tag === 'html' || tag === 'body') return true;
+  if (tag === 'title' || tag === 'html' || tag === 'body' || tag === 'head') return true;
   return false;
 }
 
-function getLiveTooltipText(el: Element, stashed: StashedTitle | null): string {
+/**
+ * Proactively strips the native `title` attribute from an element so Chromium
+ * never schedules or paints an OS/native tooltip box before JS hover handlers run.
+ */
+function suppressNativeTitleAttribute(el: Element): boolean {
+  if (isSkippableElement(el)) return false;
+  if (!el.hasAttribute('title')) return false;
+  const raw = el.getAttribute('title') ?? '';
+  if (raw.trim().length > 0) {
+    nativeTitleCache.set(el, raw);
+  } else {
+    nativeTitleCache.delete(el);
+  }
+  el.removeAttribute('title');
+  return true;
+}
+
+function suppressNativeTitlesInSubtree(root: Node): void {
+  if (!(root instanceof Element)) return;
+  suppressNativeTitleAttribute(root);
+  if (typeof root.querySelectorAll === 'function') {
+    const titled = root.querySelectorAll('[title]');
+    for (let i = 0; i < titled.length; i++) {
+      suppressNativeTitleAttribute(titled[i]);
+    }
+  }
+}
+
+function getLiveTooltipText(el: Element): string {
   const explicit = el.getAttribute('data-tooltip');
   if (explicit) {
     const normalized = normalizeTooltipText(explicit);
     if (normalized) return normalized;
   }
 
-  const domTitle = el.getAttribute('title');
-  if (domTitle) {
-    const normalized = normalizeTooltipText(domTitle);
-    if (normalized) return normalized;
-  }
-
-  if (stashed && stashed.el === el) {
-    const reactProp = readReactTitleProp(el);
-    if (reactProp.found) {
-      return normalizeTooltipText(reactProp.value);
+  // If a title attribute was just added before MutationObserver flushed, grab and strip it immediately
+  if (el.hasAttribute('title')) {
+    const domTitle = el.getAttribute('title');
+    suppressNativeTitleAttribute(el);
+    if (domTitle) {
+      const normalized = normalizeTooltipText(domTitle);
+      if (normalized) return normalized;
     }
-    return normalizeTooltipText(stashed.text);
   }
 
-  return '';
+  // For React-managed host elements, `__reactProps$.title` is always the ground-truth live value
+  const reactProp = readReactTitleProp(el);
+  if (reactProp.found) {
+    return normalizeTooltipText(reactProp.value);
+  }
+
+  // Fallback for non-React DOM nodes
+  return normalizeTooltipText(nativeTitleCache.get(el));
 }
 
 function getPreferredPlacement(el: Element): TooltipPlacement | null {
@@ -90,11 +124,7 @@ function getPreferredPlacement(el: Element): TooltipPlacement | null {
   return null;
 }
 
-function findTooltipHostFromPoint(
-  x: number,
-  y: number,
-  stashed: StashedTitle | null
-): { el: Element; text: string } | null {
+function findTooltipHostFromPoint(x: number, y: number): { el: Element; text: string } | null {
   const stack = document.elementsFromPoint(x, y);
   for (let i = 0; i < stack.length; i++) {
     const el = stack[i];
@@ -102,7 +132,7 @@ function findTooltipHostFromPoint(
       return null;
     }
     if (isSkippableElement(el)) continue;
-    const text = getLiveTooltipText(el, stashed);
+    const text = getLiveTooltipText(el);
     if (text) {
       return { el, text };
     }
@@ -110,14 +140,11 @@ function findTooltipHostFromPoint(
   return null;
 }
 
-function findTooltipHostFromElement(
-  start: Element | null,
-  stashed: StashedTitle | null
-): { el: Element; text: string } | null {
+function findTooltipHostFromElement(start: Element | null): { el: Element; text: string } | null {
   let curr: Element | null = start;
   while (curr && curr !== document.body && curr !== document.documentElement) {
     if (!isSkippableElement(curr)) {
-      const text = getLiveTooltipText(curr, stashed);
+      const text = getLiveTooltipText(curr);
       if (text) {
         return { el: curr, text };
       }
@@ -141,10 +168,10 @@ function isPointInsideTooltip(x: number, y: number, tooltipEl: HTMLElement | nul
 
 /**
  * Global Top-Layer Popover Tooltip Engine.
- * Automatically upgrades every `title="..."` and `data-tooltip="..."` attribute
- * across the entire application (including disabled buttons, toolbar icons,
- * modal actions, table cells, and keyboard-focused controls) into a cohesive,
- * theme-harmonized glassmorphic tooltip in the browser Top Layer.
+ * Proactively eliminates native OS `title="..."` tooltips across the entire DOM
+ * and renders every `title` / `data-tooltip` (including on disabled buttons,
+ * toolbar icons, modal actions, table cells, and keyboard-focused controls)
+ * as a cohesive, theme-harmonized glassmorphic tooltip in the browser Top Layer.
  */
 export const ModernTooltipLayer: React.FC = () => {
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -152,9 +179,9 @@ export const ModernTooltipLayer: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
 
   const activeElRef = useRef<Element | null>(null);
-  const stashedRef = useRef<StashedTitle | null>(null);
+  const activeMetaRef = useRef<{ text: string; tone: TooltipTone } | null>(null);
   const ownedAriaElRef = useRef<Element | null>(null);
-  const mutationObserverRef = useRef<MutationObserver | null>(null);
+  const activeObserverRef = useRef<MutationObserver | null>(null);
   const showTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const lastVisibleTsRef = useRef<number>(0);
@@ -172,23 +199,6 @@ export const ModernTooltipLayer: React.FC = () => {
     }
   }, []);
 
-  const restoreStashedTitle = useCallback(() => {
-    const stashed = stashedRef.current;
-    stashedRef.current = null;
-    if (!stashed || !stashed.el.isConnected) return;
-    if (stashed.el.getAttribute('title') !== null) return;
-
-    const reactProp = readReactTitleProp(stashed.el);
-    if (reactProp.found) {
-      if (reactProp.value && reactProp.value.trim().length > 0) {
-        stashed.el.setAttribute('title', reactProp.value);
-      }
-      return;
-    }
-
-    stashed.el.setAttribute('title', stashed.text);
-  }, []);
-
   const clearOwnedAria = useCallback(() => {
     const el = ownedAriaElRef.current;
     ownedAriaElRef.current = null;
@@ -197,10 +207,10 @@ export const ModernTooltipLayer: React.FC = () => {
     }
   }, []);
 
-  const disconnectObserver = useCallback(() => {
-    if (mutationObserverRef.current) {
-      mutationObserverRef.current.disconnect();
-      mutationObserverRef.current = null;
+  const disconnectActiveObserver = useCallback(() => {
+    if (activeObserverRef.current) {
+      activeObserverRef.current.disconnect();
+      activeObserverRef.current = null;
     }
   }, []);
 
@@ -238,19 +248,19 @@ export const ModernTooltipLayer: React.FC = () => {
   const hideImmediately = useCallback(
     (preserveWarmWindow = true) => {
       clearTimers();
-      disconnectObserver();
+      disconnectActiveObserver();
       clearOwnedAria();
-      restoreStashedTitle();
       if (isOpenRef.current && preserveWarmWindow) {
         lastVisibleTsRef.current = Date.now();
       }
       activeElRef.current = null;
+      activeMetaRef.current = null;
       pointerOverTooltipRef.current = false;
       isOpenRef.current = false;
       setIsOpen(false);
       hidePopoverDom();
     },
-    [clearTimers, disconnectObserver, clearOwnedAria, restoreStashedTitle, hidePopoverDom]
+    [clearTimers, disconnectActiveObserver, clearOwnedAria, hidePopoverDom]
   );
 
   const positionTooltip = useCallback(() => {
@@ -284,20 +294,6 @@ export const ModernTooltipLayer: React.FC = () => {
     tooltipEl.dataset.placement = pos.placement;
   }, [hideImmediately]);
 
-  const stashTitleForElement = useCallback(
-    (el: Element) => {
-      if (stashedRef.current && stashedRef.current.el !== el) {
-        restoreStashedTitle();
-      }
-      const domTitle = el.getAttribute('title');
-      if (domTitle !== null) {
-        stashedRef.current = { el, text: domTitle };
-        el.removeAttribute('title');
-      }
-    },
-    [restoreStashedTitle]
-  );
-
   const openForElement = useCallback(
     (el: Element, initialText: string) => {
       if (!el.isConnected) {
@@ -305,13 +301,12 @@ export const ModernTooltipLayer: React.FC = () => {
         return;
       }
 
-      const liveText = getLiveTooltipText(el, stashedRef.current) || initialText;
+      const liveText = getLiveTooltipText(el) || initialText;
       if (!liveText) {
         hideImmediately(false);
         return;
       }
 
-      stashTitleForElement(el);
       const tone = detectTooltipTone(el, liveText);
       const preferredPlacement = getPreferredPlacement(el);
 
@@ -325,34 +320,44 @@ export const ModernTooltipLayer: React.FC = () => {
       }
 
       activeElRef.current = el;
+      activeMetaRef.current = { text: liveText, tone };
       isOpenRef.current = true;
       lastVisibleTsRef.current = Date.now();
-      setActive({ text: liveText, tone, preferredPlacement });
+      setActive((prev) => {
+        if (
+          prev &&
+          prev.text === liveText &&
+          prev.tone === tone &&
+          prev.preferredPlacement === preferredPlacement
+        ) {
+          return prev;
+        }
+        return { text: liveText, tone, preferredPlacement };
+      });
       setIsOpen(true);
     },
-    [stashTitleForElement, clearOwnedAria, hideImmediately]
+    [clearOwnedAria, hideImmediately]
   );
 
   const observeActiveElement = useCallback(
     (el: Element) => {
-      disconnectObserver();
+      disconnectActiveObserver();
       const observer = new MutationObserver(() => {
         if (!el.isConnected) {
           hideImmediately(false);
           return;
         }
-        const domTitle = el.getAttribute('title');
-        if (domTitle !== null) {
-          stashedRef.current = { el, text: domTitle };
-          el.removeAttribute('title');
+        if (el.hasAttribute('title')) {
+          suppressNativeTitleAttribute(el);
         }
-        const liveText = getLiveTooltipText(el, stashedRef.current);
+        const liveText = getLiveTooltipText(el);
         if (!liveText) {
           hideImmediately(false);
           return;
         }
         const tone = detectTooltipTone(el, liveText);
         const preferredPlacement = getPreferredPlacement(el);
+        activeMetaRef.current = { text: liveText, tone };
         setActive((prev) => {
           if (
             prev &&
@@ -377,9 +382,9 @@ export const ModernTooltipLayer: React.FC = () => {
           'aria-disabled',
         ],
       });
-      mutationObserverRef.current = observer;
+      activeObserverRef.current = observer;
     },
-    [disconnectObserver, hideImmediately]
+    [disconnectActiveObserver, hideImmediately]
   );
 
   const scheduleShow = useCallback(
@@ -389,15 +394,23 @@ export const ModernTooltipLayer: React.FC = () => {
         hideTimerRef.current = null;
       }
 
-      stashTitleForElement(el);
-      observeActiveElement(el);
+      const tone = detectTooltipTone(el, text);
 
-      if (activeElRef.current === el && isOpenRef.current) {
-        openForElement(el, text);
-        return;
+      if (activeElRef.current === el) {
+        if (isOpenRef.current) {
+          if (activeMetaRef.current?.text !== text || activeMetaRef.current?.tone !== tone) {
+            openForElement(el, text);
+          }
+          return;
+        }
+        // Keep the existing countdown running on micro mouse movements inside the same trigger
+        if (showTimerRef.current !== null) {
+          return;
+        }
       }
 
       activeElRef.current = el;
+      observeActiveElement(el);
 
       if (showTimerRef.current !== null) {
         window.clearTimeout(showTimerRef.current);
@@ -418,7 +431,7 @@ export const ModernTooltipLayer: React.FC = () => {
         }, effectiveDelay);
       }
     },
-    [stashTitleForElement, observeActiveElement, openForElement]
+    [observeActiveElement, openForElement]
   );
 
   const scheduleHide = useCallback(() => {
@@ -428,9 +441,9 @@ export const ModernTooltipLayer: React.FC = () => {
     }
 
     if (!isOpenRef.current) {
-      disconnectObserver();
-      restoreStashedTitle();
+      disconnectActiveObserver();
       activeElRef.current = null;
+      activeMetaRef.current = null;
       return;
     }
 
@@ -441,7 +454,46 @@ export const ModernTooltipLayer: React.FC = () => {
         hideImmediately(true);
       }
     }, HIDE_GRACE_MS);
-  }, [disconnectObserver, restoreStashedTitle, hideImmediately]);
+  }, [disconnectActiveObserver, hideImmediately]);
+
+  // Proactively strip all native `title` attributes across the entire document so
+  // Chromium can never schedule or render a native OS tooltip on any element.
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+
+    suppressNativeTitlesInSubtree(document.body);
+
+    const rootObserver = new MutationObserver((mutations) => {
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
+        if (m.type === 'attributes' && m.target instanceof Element) {
+          if (suppressNativeTitleAttribute(m.target) && m.target === activeElRef.current) {
+            const liveText = getLiveTooltipText(m.target);
+            if (!liveText) {
+              hideImmediately(false);
+            } else if (isOpenRef.current) {
+              openForElement(m.target, liveText);
+            }
+          }
+        } else if (m.type === 'childList') {
+          for (let j = 0; j < m.addedNodes.length; j++) {
+            suppressNativeTitlesInSubtree(m.addedNodes[j]);
+          }
+        }
+      }
+    });
+
+    rootObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['title'],
+    });
+
+    return () => {
+      rootObserver.disconnect();
+    };
+  }, [hideImmediately, openForElement]);
 
   useLayoutEffect(() => {
     if (!isOpen || !active || !tooltipRef.current) return;
@@ -450,11 +502,9 @@ export const ModernTooltipLayer: React.FC = () => {
   }, [isOpen, active, showPopoverDom, positionTooltip]);
 
   useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-
-      if (isOpenRef.current && isPointInsideTooltip(e.clientX, e.clientY, tooltipRef.current)) {
-        const hitTarget = document.elementFromPoint(e.clientX, e.clientY);
+    const handlePointerAt = (x: number, y: number) => {
+      if (isOpenRef.current && isPointInsideTooltip(x, y, tooltipRef.current)) {
+        const hitTarget = document.elementFromPoint(x, y);
         if (hitTarget && (hitTarget.id === TOOLTIP_ID || tooltipRef.current?.contains(hitTarget))) {
           pointerOverTooltipRef.current = true;
           if (hideTimerRef.current !== null) {
@@ -466,12 +516,21 @@ export const ModernTooltipLayer: React.FC = () => {
       }
       pointerOverTooltipRef.current = false;
 
-      const found = findTooltipHostFromPoint(e.clientX, e.clientY, stashedRef.current);
+      const found = findTooltipHostFromPoint(x, y);
       if (found) {
         scheduleShow(found.el, found.text, SHOW_DELAY_MS);
-      } else if (activeElRef.current || stashedRef.current) {
+      } else if (activeElRef.current) {
         scheduleHide();
       }
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      handlePointerAt(e.clientX, e.clientY);
+    };
+
+    const handleMouseOver = (e: MouseEvent) => {
+      handlePointerAt(e.clientX, e.clientY);
     };
 
     const handlePointerLeaveWindow = () => {
@@ -498,7 +557,7 @@ export const ModernTooltipLayer: React.FC = () => {
       }
       if (!isFocusVisible) return;
 
-      const found = findTooltipHostFromElement(target, stashedRef.current);
+      const found = findTooltipHostFromElement(target);
       if (found) {
         scheduleShow(found.el, found.text, FOCUS_SHOW_DELAY_MS);
       }
@@ -517,9 +576,8 @@ export const ModernTooltipLayer: React.FC = () => {
     };
 
     const handleScroll = (e: Event) => {
-      const target = e.target as Node | null;
-      if (target && tooltipRef.current?.contains(target)) return;
-      if (isOpenRef.current || showTimerRef.current !== null) {
+      if (!isOpenRef.current && showTimerRef.current === null) return;
+      if (shouldScrollHideTooltip(e.target, activeElRef.current, tooltipRef.current)) {
         hideImmediately(false);
       }
     };
@@ -535,6 +593,7 @@ export const ModernTooltipLayer: React.FC = () => {
     };
 
     document.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseover', handleMouseOver, { passive: true });
     document.addEventListener('pointerdown', handlePointerDown, { capture: true });
     document.addEventListener('focusin', handleFocusIn, { passive: true });
     document.addEventListener('focusout', handleFocusOut, { passive: true });
@@ -546,6 +605,7 @@ export const ModernTooltipLayer: React.FC = () => {
 
     return () => {
       document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseover', handleMouseOver);
       document.removeEventListener('pointerdown', handlePointerDown, { capture: true });
       document.removeEventListener('focusin', handleFocusIn);
       document.removeEventListener('focusout', handleFocusOut);

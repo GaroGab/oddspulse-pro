@@ -4,6 +4,7 @@ import {
   detectTooltipTone,
   isTooltipRedundantWithAccessibleName,
   parseTooltipContent,
+  shouldScrollHideTooltip,
 } from './tooltipModel';
 
 function makeMockElement(opts?: {
@@ -151,5 +152,54 @@ describe('computeTooltipPosition', () => {
     );
     expect(pos.placement).toBe('right');
     expect(pos.left).toBe(52 + 10);
+  });
+});
+
+describe('shouldScrollHideTooltip', () => {
+  it('ignores scroll events from unrelated sibling containers like auto-scrolling marquees', () => {
+    const trigger = makeMockElement();
+    const tooltip = makeMockElement();
+    const unrelatedMarquee = {
+      contains: () => false,
+    } as unknown as EventTarget;
+
+    expect(
+      shouldScrollHideTooltip(unrelatedMarquee, trigger, tooltip, {
+        win: {} as EventTarget,
+        doc: {} as EventTarget,
+        docEl: {} as EventTarget,
+        body: {} as EventTarget,
+      })
+    ).toBe(false);
+  });
+
+  it('hides tooltip when a scrollable ancestor of the active trigger scrolls', () => {
+    const trigger = makeMockElement();
+    const tooltip = makeMockElement();
+    const tableScrollParent = {
+      contains: (node: Node | null) => node === (trigger as unknown as Node),
+    } as unknown as EventTarget;
+
+    expect(
+      shouldScrollHideTooltip(tableScrollParent, trigger, tooltip, {
+        win: {} as EventTarget,
+        doc: {} as EventTarget,
+        docEl: {} as EventTarget,
+        body: {} as EventTarget,
+      })
+    ).toBe(true);
+  });
+
+  it('hides tooltip on document/window scroll and ignores scrolling inside the tooltip itself', () => {
+    const trigger = makeMockElement();
+    const win = {} as EventTarget;
+    const tooltipInner = makeMockElement();
+    const tooltip = {
+      contains: (node: Node | null) => node === (tooltipInner as unknown as Node),
+    } as unknown as Element;
+
+    expect(shouldScrollHideTooltip(win, trigger, tooltip, { win })).toBe(true);
+    expect(shouldScrollHideTooltip(tooltip, trigger, tooltip, { win })).toBe(false);
+    expect(shouldScrollHideTooltip(tooltipInner, trigger, tooltip, { win })).toBe(false);
   });
 });

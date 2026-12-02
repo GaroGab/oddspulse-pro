@@ -251,3 +251,60 @@ export function computeTooltipPosition(
 
   return { placement, left, top, arrowX, arrowY };
 }
+
+/**
+ * Determines whether a captured scroll event should dismiss the active tooltip.
+ * Ignores scroll events from unrelated containers (e.g. auto-scrolling filter
+ * marquees like WatchFiltersBanner or sibling panes) and from inside the
+ * tooltip itself.
+ */
+export function shouldScrollHideTooltip(
+  scrollTarget: EventTarget | null,
+  activeTrigger: Element | null,
+  tooltipEl: Element | null,
+  rootRefs?: {
+    win?: EventTarget | null;
+    doc?: EventTarget | null;
+    docEl?: EventTarget | null;
+    body?: EventTarget | null;
+  }
+): boolean {
+  if (!activeTrigger || !scrollTarget) return false;
+
+  const isNodeLike = (v: unknown): v is { contains: (node: Node | null) => boolean } =>
+    typeof v === 'object' && v !== null && typeof (v as Node).contains === 'function';
+
+  if (tooltipEl && isNodeLike(tooltipEl) && scrollTarget !== tooltipEl) {
+    // Check if scrolling inside the tooltip content
+    try {
+      if (tooltipEl.contains(scrollTarget as Node)) return false;
+    } catch {
+      // Ignore cross-type checks
+    }
+  }
+  if (tooltipEl && scrollTarget === tooltipEl) return false;
+
+  const win = rootRefs?.win ?? (typeof window !== 'undefined' ? window : null);
+  const doc = rootRefs?.doc ?? (typeof document !== 'undefined' ? document : null);
+  const docEl = rootRefs?.docEl ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  const body = rootRefs?.body ?? (typeof document !== 'undefined' ? document.body : null);
+
+  if (
+    scrollTarget === win ||
+    scrollTarget === doc ||
+    scrollTarget === docEl ||
+    scrollTarget === body
+  ) {
+    return true;
+  }
+
+  if (isNodeLike(scrollTarget)) {
+    try {
+      return scrollTarget.contains(activeTrigger);
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
