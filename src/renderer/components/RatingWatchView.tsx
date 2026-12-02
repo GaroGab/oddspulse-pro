@@ -486,13 +486,16 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
   const [testSoundPlaying, setTestSoundPlaying] = useState(false);
   const [nowSecTick, setNowSecTick] = useState(() => Date.now());
   const pickerRef = useRef<HTMLDivElement>(null);
-  const advancedDetailsRef = useRef<HTMLDetailsElement>(null);
+  const modalScrollRef = useRef<HTMLDivElement>(null);
+  const advancedDetailsRef = useRef<HTMLDivElement>(null);
+  const isExpandingAdvancedRef = useRef(false);
 
   const formIdPrefix = useId();
   const eventInputId = `${formIdPrefix}-event`;
   const modeGroupName = `${formIdPrefix}-mode`;
   const targetRatingId = `${formIdPrefix}-target-rating`;
   const refundRetentionId = `${formIdPrefix}-refund-retention`;
+  const advancedPanelId = `${formIdPrefix}-advanced-panel`;
   const minLiquidityId = `${formIdPrefix}-min-liquidity`;
   const minOddsId = `${formIdPrefix}-min-odds`;
   const maxOddsId = `${formIdPrefix}-max-odds`;
@@ -1703,7 +1706,10 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                   </div>
 
                   {/* Dialog Scrollable Semantic Sections */}
-                  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5">
+                  <div
+                    ref={modalScrollRef}
+                    className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5"
+                  >
                     {/* Group 1: Obiettivo & Soglia */}
                     <fieldset className="watch-fieldset rounded-xl border border-brand-400/25 bg-brand-500/[0.045] p-3">
                       <legend className="watch-fieldset-legend">
@@ -2088,29 +2094,22 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                     </fieldset>
 
                     {/* Group 3: Progressive Disclosure for Market, Odds, Liquidity & Alert Behavior */}
-                    <details
+                    <div
                       ref={advancedDetailsRef}
                       data-testid="watch-advanced-disclosure"
-                      open={advancedOpen}
+                      data-open={advancedOpen ? 'true' : 'false'}
                       className="watch-disclosure rounded-xl border border-slate-800/90 bg-slate-950/45"
                     >
-                      <summary
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setAdvancedOpen((prev) => {
-                            const next = !prev;
-                            if (next) {
-                              window.setTimeout(() => {
-                                advancedDetailsRef.current?.scrollIntoView({
-                                  behavior: 'smooth',
-                                  block: 'nearest',
-                                });
-                              }, 230);
-                            }
-                            return next;
-                          });
+                      <button
+                        type="button"
+                        aria-expanded={advancedOpen}
+                        aria-controls={advancedPanelId}
+                        onClick={() => {
+                          const next = !advancedOpen;
+                          isExpandingAdvancedRef.current = next;
+                          setAdvancedOpen(next);
                         }}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-900/50"
+                        className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-900/50"
                       >
                         <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-200">
                           <ChevronRight
@@ -2175,9 +2174,41 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                             )}
                           </span>
                         )}
-                      </summary>
+                      </button>
 
-                      <div className="space-y-3 border-t border-slate-800/70 px-3 pb-3 pt-2.5">
+                      <AnimatePresence initial={false}>
+                        {advancedOpen && (
+                          <motion.div
+                            id={advancedPanelId}
+                            key="watch-advanced-panel"
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{
+                              duration: settings.animationsEnabled ? 0.26 : 0,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                            onUpdate={() => {
+                              if (isExpandingAdvancedRef.current && modalScrollRef.current) {
+                                const scroller = modalScrollRef.current;
+                                scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+                              }
+                            }}
+                            onAnimationComplete={() => {
+                              isExpandingAdvancedRef.current = false;
+                            }}
+                            className="overflow-hidden"
+                          >
+                            <motion.div
+                              initial={{ y: -8 }}
+                              animate={{ y: 0 }}
+                              exit={{ y: -6 }}
+                              transition={{
+                                duration: settings.animationsEnabled ? 0.24 : 0,
+                                ease: [0.22, 1, 0.36, 1],
+                              }}
+                              className="space-y-3 border-t border-slate-800/70 px-3 pb-3 pt-2.5"
+                            >
                         {/* Market & Selection */}
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                           <div>
@@ -2354,8 +2385,11 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                             )}
                           </div>
                         </div>
-                      </div>
-                    </details>
+                            </motion.div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
                   </div>
 
                   {/* Pinned Live Cadence & Match Preview Bar */}
