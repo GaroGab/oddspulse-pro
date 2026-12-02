@@ -1,6 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Flame, Sparkles, X } from 'lucide-react';
+import {
+  applyDataUpdate,
+  applyGroupPatch,
+  applyRowPatch,
+  applySnapshotMeta,
+  unpackFullSnapshotWire,
+  unpackOddsmatcherRows,
+} from '../shared/snapshotIpc';
 import {
   buildAutoScrapeSettingsPatch,
   getEffectiveAutoRefreshSec,
@@ -466,19 +474,26 @@ export const App: React.FC = () => {
     api.getValueGuideProgress?.().then(setValueGuideProgress).catch(() => {});
     api.listSavedMultiples?.().then(setSavedMultiples).catch(() => {});
     api.getWelcomeBonusProgress?.().then(setWelcomeBonusProgress).catch(() => {});
-    api.getSnapshot().then(setSnapshot).catch(() => {});
+    api.getSnapshot()
+      .then((wire) => {
+        const snap = wire && 'meta' in wire ? unpackFullSnapshotWire(wire) : wire;
+        setSnapshot(snap);
+      })
+      .catch(() => {});
     api.listWatches?.().then(setRatingWatches).catch(() => {});
     api.getWatchStatus?.().then(setWatchStatus).catch(() => {});
 
-    const unsubScrape = api.onScrapeUpdate((nextSnap) => {
-      setSnapshot(nextSnap);
+    const notifySurebetIfNew = (
+      stats: ScrapeSnapshot['stats'],
+      rows: OddsmatcherRow[] | undefined
+    ) => {
       if (
-        !nextSnap.stats.isRunning &&
-        nextSnap.stats.lastCompletedAt &&
-        nextSnap.stats.lastCompletedAt !== lastSurebetAlertRef.current
+        !stats.isRunning &&
+        stats.lastCompletedAt &&
+        stats.lastCompletedAt !== lastSurebetAlertRef.current
       ) {
-        lastSurebetAlertRef.current = nextSnap.stats.lastCompletedAt;
-        const topSurebet = nextSnap.rows.find((r) => r.isSurebet);
+        lastSurebetAlertRef.current = stats.lastCompletedAt;
+        const topSurebet = rows?.find((r) => r.isSurebet);
         if (topSurebet) {
           if (settingsRef.current.soundEnabled) playSurebetChime();
           pushToast(
@@ -488,6 +503,39 @@ export const App: React.FC = () => {
           );
         }
       }
+    };
+
+    const unsubScrape = api.onScrapeUpdate((nextSnap) => {
+      startTransition(() => {
+        setSnapshot(nextSnap);
+      });
+      notifySurebetIfNew(nextSnap.stats, nextSnap.rows);
+    });
+
+    const unsubScrapeMeta = api.onScrapeMetaUpdate?.((meta) => {
+      setSnapshot((prev) => applySnapshotMeta(prev, meta));
+    });
+
+    const unsubScrapeData = api.onScrapeDataUpdate?.((wire) => {
+      const unpackedRows = wire.packedRows ? unpackOddsmatcherRows(wire.packedRows) : undefined;
+      const update = {
+        meta: wire.meta,
+        rows: unpackedRows,
+        dutcherRows: wire.dutcherRows,
+        backMarketGroups: wire.backMarketGroups,
+      };
+      startTransition(() => {
+        setSnapshot((prev) => applyDataUpdate(prev, update));
+      });
+      notifySurebetIfNew(update.meta.stats, update.rows);
+    });
+
+    const unsubRowPatch = api.onScrapeRowPatch?.((patch) => {
+      setSnapshot((prev) => applyRowPatch(prev, patch));
+    });
+
+    const unsubGroupPatch = api.onScrapeGroupPatch?.((patch) => {
+      setSnapshot((prev) => applyGroupPatch(prev, patch));
     });
 
     const unsubWatches = api.onWatchesUpdated?.((payload) => {
@@ -514,6 +562,10 @@ export const App: React.FC = () => {
 
     return () => {
       unsubScrape();
+      unsubScrapeMeta?.();
+      unsubScrapeData?.();
+      unsubRowPatch?.();
+      unsubGroupPatch?.();
       unsubWatches?.();
       unsubTriggered?.();
       stopPersistentRatingAlarm();
@@ -582,7 +634,7 @@ export const App: React.FC = () => {
       if (window.oddspulse?.stopAutoScrape) {
         const res = await window.oddspulse.stopAutoScrape();
         setSettings(res.settings);
-        setSnapshot(res.snapshot);
+        setSnapshot((prev) => applySnapshotMeta(prev, res.meta));
       } else {
         setSettings((prev) => ({ ...prev, ...buildAutoScrapeSettingsPatch(prev, false) }));
         setSnapshot((prev) => ({
@@ -611,7 +663,7 @@ export const App: React.FC = () => {
       if (window.oddspulse?.startAutoScrape) {
         const res = await window.oddspulse.startAutoScrape();
         setSettings(res.settings);
-        setSnapshot(res.snapshot);
+        setSnapshot((prev) => applySnapshotMeta(prev, res.meta));
       } else {
         setSettings((prev) => ({ ...prev, ...buildAutoScrapeSettingsPatch(prev, true) }));
         setSnapshot((prev) => ({
@@ -1357,30 +1409,41 @@ export const App: React.FC = () => {
     [valueGuideProgress]
   );
   const valueOpportunitiesCount = useMemo(() => {
+    if (workspace !== 'value') return 0;
     if ((snapshot.backMarketGroups?.length ?? 0) === 0 && snapshot.rows.length === 0) return 0;
-    return findValueBets(snapshot, {
-      benchmarkMode: settings.valueDefaultBenchmark || 'sharp_blend',
-      devigMethod: settings.valueDefaultDevig || 'shin',
-      bankroll: settings.valueBankroll || 1000,
-      kellyFraction: settings.valueKellyFraction || 0.25,
-      maxStakePct: settings.valueMaxStakePct || 3,
-      stealthRounding: settings.valueStealthRounding ?? 5,
-      sport: 'ALL',
-      market: 'ALL',
-      softBookmakers: [],
-      minOdds: 1.35,
-      maxOdds: 4.5,
-      minEvPct: settings.valueMinEvPct ?? 2,
-      maxEvPct: settings.valueMaxEvPct ?? 18,
-      minBookmakers: settings.valueMinBookmakers || 4,
-      minExchangeLiquidity: 15,
-      maxExchangeSpreadPct: 4.5,
-      excludeSharpAsSoft: true,
-      dateRange: { mode: 'all', startDate: null, endDate: null },
-      search: '',
-    }).stats.totalOpportunities;
+    return findValueBets(
+      {
+        backMarketGroups: snapshot.backMarketGroups,
+        rows: snapshot.rows,
+        dutcherRows: snapshot.dutcherRows,
+      },
+      {
+        benchmarkMode: settings.valueDefaultBenchmark || 'sharp_blend',
+        devigMethod: settings.valueDefaultDevig || 'shin',
+        bankroll: settings.valueBankroll || 1000,
+        kellyFraction: settings.valueKellyFraction || 0.25,
+        maxStakePct: settings.valueMaxStakePct || 3,
+        stealthRounding: settings.valueStealthRounding ?? 5,
+        sport: 'ALL',
+        market: 'ALL',
+        softBookmakers: [],
+        minOdds: 1.35,
+        maxOdds: 4.5,
+        minEvPct: settings.valueMinEvPct ?? 2,
+        maxEvPct: settings.valueMaxEvPct ?? 18,
+        minBookmakers: settings.valueMinBookmakers || 4,
+        minExchangeLiquidity: 15,
+        maxExchangeSpreadPct: 4.5,
+        excludeSharpAsSoft: true,
+        dateRange: { mode: 'all', startDate: null, endDate: null },
+        search: '',
+      }
+    ).stats.totalOpportunities;
   }, [
-    snapshot,
+    workspace,
+    snapshot.backMarketGroups,
+    snapshot.rows,
+    snapshot.dutcherRows,
     settings.valueDefaultBenchmark,
     settings.valueDefaultDevig,
     settings.valueBankroll,

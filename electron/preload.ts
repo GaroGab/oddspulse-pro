@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
+  PackedScrapeDataWire,
+  ScrapeGroupPatch,
+  ScrapeRowPatch,
+  ScrapeSnapshotMeta,
+} from '../src/shared/snapshotIpc';
+import type {
   AppSettings,
   DisplayInfo,
   RatingWatch,
@@ -44,15 +50,19 @@ export interface OddsPulseAPI {
   snapHalfScreen: (side: 'left' | 'right') => Promise<DisplayInfo>;
   onBoundsChange: (cb: (info: DisplayInfo) => void) => () => void;
 
-  getSnapshot: () => Promise<ScrapeSnapshot>;
-  runScrapeNow: () => Promise<ScrapeSnapshot>;
-  scrapeDateRange: (dateWindow: ScrapeDateWindow) => Promise<ScrapeSnapshot>;
+  getSnapshot: () => Promise<PackedScrapeDataWire | ScrapeSnapshot>;
+  runScrapeNow: () => Promise<ScrapeSnapshotMeta>;
+  scrapeDateRange: (dateWindow: ScrapeDateWindow) => Promise<ScrapeSnapshotMeta>;
   setActiveDateRange: (dateWindow: ScrapeDateWindow | null) => Promise<void>;
   verifyRowQuotes: (req: VerifyRowQuotesRequest) => Promise<VerifyRowQuotesResult>;
   verifyPuntaPunta: (req: VerifyPuntaPuntaRequest) => Promise<VerifyPuntaPuntaResult>;
-  stopAutoScrape: () => Promise<{ settings: AppSettings; snapshot: ScrapeSnapshot }>;
-  startAutoScrape: () => Promise<{ settings: AppSettings; snapshot: ScrapeSnapshot }>;
+  stopAutoScrape: () => Promise<{ settings: AppSettings; meta: ScrapeSnapshotMeta }>;
+  startAutoScrape: () => Promise<{ settings: AppSettings; meta: ScrapeSnapshotMeta }>;
   onScrapeUpdate: (cb: (snapshot: ScrapeSnapshot) => void) => () => void;
+  onScrapeMetaUpdate: (cb: (meta: ScrapeSnapshotMeta) => void) => () => void;
+  onScrapeDataUpdate: (cb: (wire: PackedScrapeDataWire) => void) => () => void;
+  onScrapeRowPatch: (cb: (patch: ScrapeRowPatch) => void) => () => void;
+  onScrapeGroupPatch: (cb: (patch: ScrapeGroupPatch) => void) => () => void;
 
   getSettings: () => Promise<AppSettings>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
@@ -150,6 +160,26 @@ const api: OddsPulseAPI = {
     const listener = (_ev: Electron.IpcRendererEvent, snapshot: ScrapeSnapshot) => cb(snapshot);
     ipcRenderer.on('scraper:update', listener);
     return () => ipcRenderer.removeListener('scraper:update', listener);
+  },
+  onScrapeMetaUpdate: (cb) => {
+    const listener = (_ev: Electron.IpcRendererEvent, meta: ScrapeSnapshotMeta) => cb(meta);
+    ipcRenderer.on('scraper:meta-update', listener);
+    return () => ipcRenderer.removeListener('scraper:meta-update', listener);
+  },
+  onScrapeDataUpdate: (cb) => {
+    const listener = (_ev: Electron.IpcRendererEvent, wire: PackedScrapeDataWire) => cb(wire);
+    ipcRenderer.on('scraper:data-update', listener);
+    return () => ipcRenderer.removeListener('scraper:data-update', listener);
+  },
+  onScrapeRowPatch: (cb) => {
+    const listener = (_ev: Electron.IpcRendererEvent, patch: ScrapeRowPatch) => cb(patch);
+    ipcRenderer.on('scraper:row-patch', listener);
+    return () => ipcRenderer.removeListener('scraper:row-patch', listener);
+  },
+  onScrapeGroupPatch: (cb) => {
+    const listener = (_ev: Electron.IpcRendererEvent, patch: ScrapeGroupPatch) => cb(patch);
+    ipcRenderer.on('scraper:group-patch', listener);
+    return () => ipcRenderer.removeListener('scraper:group-patch', listener);
   },
 
   getSettings: () => ipcRenderer.invoke('settings:get'),

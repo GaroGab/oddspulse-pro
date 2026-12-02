@@ -35,12 +35,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  countEventsByLocalDate,
   EMPTY_DATE_RANGE,
   formatScrapeDateWindowLabel,
   matchesDateRange,
   needsFutureDateScrape,
+  parseTimestampMs,
   resolveScrapeDateWindow,
-  toLocalDateKey,
   type DateRangeValue,
 } from '../../shared/dateRange';
 import {
@@ -602,13 +603,34 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
 
   // Available Bookmaker & Exchange options
   const bookmakerOptions = useMemo(
-    () => buildBookmakerSourceOptions(snapshot, settings.enabledSources),
-    [snapshot, settings.enabledSources]
+    () =>
+      buildBookmakerSourceOptions(
+        {
+          sources: snapshot.sources,
+          rows: snapshot.rows,
+          backMarketGroups: snapshot.backMarketGroups,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        settings.enabledSources
+      ),
+    [
+      snapshot.sources,
+      snapshot.rows,
+      snapshot.backMarketGroups,
+      snapshot.dutcherRows,
+      settings.enabledSources,
+    ]
   );
 
   const exchangeOptions = useMemo(
-    () => buildExchangeSourceOptions(snapshot, settings.enabledSources),
-    [snapshot, settings.enabledSources]
+    () =>
+      buildExchangeSourceOptions(
+        {
+          sources: snapshot.sources,
+        },
+        settings.enabledSources
+      ),
+    [snapshot.sources, settings.enabledSources]
   );
 
   // Prune any bookmaker/exchange from the draft form if deselected in scraper or in error state
@@ -629,8 +651,9 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
     }
   }, [bookmakerOptions, exchangeOptions]);
 
-  // Deduplicated upcoming/live events from snapshot.rows for searchable autocomplete
+  // Deduplicated upcoming/live events from snapshot.rows for searchable autocomplete (only when modal is open)
   const catalogEvents = useMemo(() => {
+    if (!formModalOpen) return [];
     const map = new Map<
       string,
       {
@@ -658,29 +681,25 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
       }
     }
     return Array.from(map.values()).sort(
-      (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+      (a, b) => parseTimestampMs(a.startTime) - parseTimestampMs(b.startTime)
     );
-  }, [snapshot.rows]);
+  }, [formModalOpen, snapshot.rows]);
 
   // Live event density map per local calendar day (YYYY-MM-DD) for calendar day dots
-  const eventDateCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const r of snapshot.rows) {
-      const d = new Date(r.startTime);
-      if (!Number.isFinite(d.getTime())) continue;
-      const key = toLocalDateKey(d);
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-    return counts;
-  }, [snapshot.rows]);
+  const eventDateCounts = useMemo(
+    () => (formModalOpen ? countEventsByLocalDate(snapshot.rows) : {}),
+    [formModalOpen, snapshot.rows]
+  );
 
   const dateFilteredCatalogEvents = useMemo(() => {
+    if (!formModalOpen) return [];
     if (form.dateRange.mode === 'all') return catalogEvents;
     const nowMs = Date.now();
     return catalogEvents.filter((ev) => matchesDateRange(ev.startTime, form.dateRange, nowMs));
-  }, [catalogEvents, form.dateRange]);
+  }, [formModalOpen, catalogEvents, form.dateRange]);
 
   const filteredEventSuggestions = useMemo(() => {
+    if (!formModalOpen || !pickerOpen) return [];
     const q = normalizeWatchQuery(form.eventName);
     const tokens = q ? q.split(' ').filter(Boolean) : [];
     return dateFilteredCatalogEvents
@@ -694,23 +713,25 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
         return tokens.every((t) => hay.includes(t));
       })
       .slice(0, 35);
-  }, [dateFilteredCatalogEvents, form.eventName, form.sport, form.leagues]);
+  }, [formModalOpen, pickerOpen, dateFilteredCatalogEvents, form.eventName, form.sport, form.leagues]);
 
   // Preset + dynamic live competition options filtered by current sport and selected date range
   const competitionOptions = useMemo(
     () =>
-      buildCompetitionOptions(
-        dateFilteredCatalogEvents,
-        form.sport,
-        form.leagues,
-        form.dateRange.mode !== 'all'
-      ),
-    [dateFilteredCatalogEvents, form.sport, form.leagues, form.dateRange.mode]
+      formModalOpen
+        ? buildCompetitionOptions(
+            dateFilteredCatalogEvents,
+            form.sport,
+            form.leagues,
+            form.dateRange.mode !== 'all'
+          )
+        : [],
+    [formModalOpen, dateFilteredCatalogEvents, form.sport, form.leagues, form.dateRange.mode]
   );
 
   const availableCompetitionsCount = useMemo(
-    () => countAvailableCompetitions(dateFilteredCatalogEvents, form.sport),
-    [dateFilteredCatalogEvents, form.sport]
+    () => (formModalOpen ? countAvailableCompetitions(dateFilteredCatalogEvents, form.sport) : 0),
+    [formModalOpen, dateFilteredCatalogEvents, form.sport]
   );
 
   const topCompetitionsForSport = useMemo(
@@ -886,6 +907,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
 
   // Live preview of best match currently present in snapshot.rows for the form
   const draftLiveEval = useMemo(() => {
+    if (!formModalOpen) return null;
     const tempWatch: RatingWatch = {
       ...form,
       id: 'draft',
@@ -899,7 +921,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
     return evaluateRatingWatch(tempWatch, snapshot.rows, {
       includeLiveEvents: settings.includeLiveEvents,
     });
-  }, [form, snapshot.rows, settings.includeLiveEvents]);
+  }, [formModalOpen, form, snapshot.rows, settings.includeLiveEvents]);
 
   const rowById = useMemo(() => {
     const m = new Map<string, OddsmatcherRow>();

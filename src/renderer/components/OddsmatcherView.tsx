@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowDown,
@@ -29,8 +29,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  countEventsByLocalDate,
   formatScrapeDateWindowLabel,
   needsFutureDateScrape,
+  parseTimestampMs,
   resolveScrapeDateWindow,
 } from '../../shared/dateRange';
 import { calculateSingleMatch } from '../../shared/math';
@@ -78,7 +80,6 @@ import {
   DateRangeCalendar,
   EMPTY_DATE_RANGE,
   matchesDateRange,
-  toLocalDateKey,
   type DateRangeValue,
 } from './DateRangeCalendar';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -337,14 +338,37 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     });
   }, [sport]);
 
+  const deferredSearch = useDeferredValue(search);
+
   const bookmakerOptions = useMemo<SourceOption[]>(
-    () => buildBookmakerSourceOptions(snapshot, enabledSources),
-    [snapshot, enabledSources]
+    () =>
+      buildBookmakerSourceOptions(
+        {
+          sources: snapshot.sources,
+          rows: snapshot.rows,
+          backMarketGroups: snapshot.backMarketGroups,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        enabledSources
+      ),
+    [
+      snapshot.sources,
+      snapshot.rows,
+      snapshot.backMarketGroups,
+      snapshot.dutcherRows,
+      enabledSources,
+    ]
   );
 
   const exchangeOptions = useMemo<SourceOption[]>(
-    () => buildExchangeSourceOptions(snapshot, enabledSources),
-    [snapshot, enabledSources]
+    () =>
+      buildExchangeSourceOptions(
+        {
+          sources: snapshot.sources,
+        },
+        enabledSources
+      ),
+    [snapshot.sources, enabledSources]
   );
 
   // Prune any previously selected bookmaker/exchange if it later enters error state
@@ -366,20 +390,16 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
   }, [bookmakerOptions, exchangeOptions]);
 
   // Live event density map per local calendar day (YYYY-MM-DD) for calendar day dots
-  const eventDateCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const r of snapshot.rows) {
-      const d = new Date(r.startTime);
-      if (!Number.isFinite(d.getTime())) continue;
-      const key = toLocalDateKey(d);
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-    return counts;
-  }, [snapshot.rows]);
+  const eventDateCounts = useMemo(
+    () => countEventsByLocalDate(snapshot.rows),
+    [snapshot.rows]
+  );
 
   const enriched = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const nowMs = Date.now();
+    const bookmakerSet = bookmakers.length > 0 ? new Set(bookmakers) : null;
+    const exchangeSet = exchanges.length > 0 ? new Set(exchanges) : null;
 
     const list: Array<{
       row: OddsmatcherRow;
@@ -393,8 +413,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
       if (sport !== 'ALL' && row.sport !== sport) continue;
       if (leagues.length > 0 && !matchesWatchLeagues(leagues, row.league, row.sport)) continue;
       if (market !== 'ALL' && row.marketType !== market) continue;
-      if (bookmakers.length > 0 && !bookmakers.includes(row.bookmakerId)) continue;
-      if (exchanges.length > 0 && !exchanges.includes(row.exchangeId)) continue;
+      if (bookmakerSet && !bookmakerSet.has(row.bookmakerId)) continue;
+      if (exchangeSet && !exchangeSet.has(row.exchangeId)) continue;
       if (row.backOdds < minBack || row.backOdds > maxBack) continue;
       if (row.liquidity < minLiquidity) continue;
       if (onlySurebets && !isRowSurebet(row)) continue;
@@ -443,7 +463,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
           return (a.row.liquidity - b.row.liquidity) * mult;
         case 'startTime':
           return (
-            (new Date(a.row.startTime).getTime() - new Date(b.row.startTime).getTime()) * mult
+            (parseTimestampMs(a.row.startTime) - parseTimestampMs(b.row.startTime)) * mult
           );
       }
     });
@@ -451,7 +471,7 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     return list;
   }, [
     snapshot.rows,
-    search,
+    deferredSearch,
     sport,
     leagues,
     market,

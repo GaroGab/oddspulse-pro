@@ -1,10 +1,21 @@
+import { parseTimestampMs } from '../../shared/dateRange';
 import type { SportKey } from '../../shared/types';
 
+const EURO_NUMBER_FMT = new Intl.NumberFormat('it-IT', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const EVENT_TIME_FMT = new Intl.DateTimeFormat('it-IT', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const EVENT_DATE_FMT = new Intl.DateTimeFormat('it-IT', {
+  day: '2-digit',
+  month: 'short',
+});
+
 export function formatEuro(val: number, withSign = false): string {
-  const abs = Math.abs(val).toLocaleString('it-IT', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const abs = EURO_NUMBER_FMT.format(Math.abs(val));
   if (val < -0.004) return `-€${abs}`;
   if (withSign && val > 0.004) return `+€${abs}`;
   return `€${abs}`;
@@ -19,15 +30,16 @@ export function formatPct(val: number): string {
 }
 
 export function formatEventTime(iso: string): { date: string; time: string; relative: string } {
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) {
+  const ts = parseTimestampMs(iso);
+  if (Number.isNaN(ts)) {
     return { date: '--/--', time: '--:--', relative: '' };
   }
+  const dt = new Date(ts);
   const now = new Date();
-  const diffMs = dt.getTime() - now.getTime();
+  const diffMs = ts - now.getTime();
   const diffMin = Math.round(diffMs / 60000);
 
-  const time = dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const time = EVENT_TIME_FMT.format(dt);
   const isToday =
     dt.getDate() === now.getDate() &&
     dt.getMonth() === now.getMonth() &&
@@ -44,7 +56,7 @@ export function formatEventTime(iso: string): { date: string; time: string; rela
     ? 'Oggi'
     : isTomorrow
     ? 'Domani'
-    : dt.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' });
+    : EVENT_DATE_FMT.format(dt);
 
   let relative = '';
   if (diffMin <= 0) {

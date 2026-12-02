@@ -1,4 +1,4 @@
-import { matchesDateRange, type DateRangeValue } from './dateRange';
+import { matchesDateRange, parseTimestampMs, type DateRangeValue } from './dateRange';
 import type {
   BetMode,
   DutcherRow,
@@ -638,7 +638,7 @@ export function calculateSequentialMultiodds(params: {
 
   // Sort legs chronologically (required for sequential laying!)
   const sorted = [...rows].sort(
-    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+    (a, b) => parseTimestampMs(a.startTime) - parseTimestampMs(b.startTime)
   );
 
   const n = sorted.length;
@@ -692,7 +692,7 @@ export function calculateSequentialMultiodds(params: {
     let gapMin: number | null = null;
     if (i > 0) {
       const diffMs =
-        new Date(sorted[i].startTime).getTime() - new Date(sorted[i - 1].startTime).getTime();
+        parseTimestampMs(sorted[i].startTime) - parseTimestampMs(sorted[i - 1].startTime);
       gapMin = Math.round(diffMs / 60000);
       if (gapMin < minGapMinutes) minGapMinutes = gapMin;
     }
@@ -865,19 +865,21 @@ export function findBestMultiodds(cfg: MultioddsSearchConfig): MultioddsPlan[] {
   const targetLegs = Math.max(2, Math.min(5, Math.floor(legsCount)));
   const q = search?.trim().toLowerCase() ?? '';
   const nowMs = Date.now();
+  const bookmakerSet = bookmakerIds && bookmakerIds.length > 0 ? new Set(bookmakerIds) : null;
+  const exchangeSet = exchangeIds && exchangeIds.length > 0 ? new Set(exchangeIds) : null;
 
   // Filter candidate rows
   const filtered = rows.filter((r) => {
     if (sport !== 'ALL' && r.sport !== sport) return false;
     if (leaguePredicate && !leaguePredicate(r)) return false;
     if (market !== 'ALL' && r.marketType !== market) return false;
-    if (bookmakerIds && bookmakerIds.length > 0) {
-      if (!bookmakerIds.includes(r.bookmakerId)) return false;
+    if (bookmakerSet) {
+      if (!bookmakerSet.has(r.bookmakerId)) return false;
     } else if (bookmakerId && bookmakerId !== 'ALL' && r.bookmakerId !== bookmakerId) {
       return false;
     }
-    if (exchangeIds && exchangeIds.length > 0) {
-      if (!exchangeIds.includes(r.exchangeId)) return false;
+    if (exchangeSet) {
+      if (!exchangeSet.has(r.exchangeId)) return false;
     } else if (exchangeId && exchangeId !== 'ALL' && r.exchangeId !== exchangeId) {
       return false;
     }
@@ -947,14 +949,20 @@ export function findBestMultiodds(cfg: MultioddsSearchConfig): MultioddsPlan[] {
     const remainingNeeded = targetLegs - lockedRows.length;
     if (remainingNeeded < 0 || pool.length < remainingNeeded) continue;
 
-    // Precompute timestamps in minutes for ultra-fast overlap checks
-    const tsMin = (r: OddsmatcherRow) => Math.floor(new Date(r.startTime).getTime() / 60000);
+    // Precompute timestamps in minutes once per candidate for ultra-fast O(1) overlap checks in DFS
+    const tsMinById = new Map<string, number>();
+    for (const r of lockedRows) {
+      tsMinById.set(r.id, Math.floor(parseTimestampMs(r.startTime) / 60000));
+    }
+    for (const r of pool) {
+      tsMinById.set(r.id, Math.floor(parseTimestampMs(r.startTime) / 60000));
+    }
 
     const isTimeCompatible = (chosen: OddsmatcherRow[], candidate: OddsmatcherRow): boolean => {
       if (minGapMinutes <= 0) return true;
-      const tCand = tsMin(candidate);
+      const tCand = tsMinById.get(candidate.id) ?? 0;
       for (const c of chosen) {
-        if (Math.abs(tsMin(c) - tCand) < minGapMinutes) return false;
+        if (Math.abs((tsMinById.get(c.id) ?? 0) - tCand) < minGapMinutes) return false;
       }
       return true;
     };

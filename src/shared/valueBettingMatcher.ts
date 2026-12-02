@@ -1,4 +1,4 @@
-import { matchesDateRange, type DateRangeValue } from './dateRange';
+import { matchesDateRange, parseTimestampMs, type DateRangeValue } from './dateRange';
 import { round2, round3 } from './math';
 import { extractBackMarketGroupsFromSnapshot } from './puntaPuntaMatcher';
 import { matchesWatchLeagues } from './ratingWatch';
@@ -236,7 +236,6 @@ function computePinnacleProbs(
   fairProbs: number[];
   rawOdds: number[];
   overroundPct: number;
-  devigComparison: Record<DevigMethod, DevigResult>;
 } | null {
   const rawOdds: number[] = [];
   for (const oc of outcomes) {
@@ -250,7 +249,6 @@ function computePinnacleProbs(
     fairProbs: res.fairProbs,
     rawOdds,
     overroundPct: res.overroundPct,
-    devigComparison: devigAllMethods(rawOdds),
   };
 }
 
@@ -347,7 +345,6 @@ function computeMarketConsensusProbs(
   avgOdds: number[];
   overroundPct: number;
   bookmakersUsed: number;
-  devigComparison: Record<DevigMethod, DevigResult>;
 } | null {
   // Collect all bookmakers that priced every outcome of this market
   const firstQuotes = quotesBySelection[outcomes[0].key] ?? [];
@@ -396,7 +393,6 @@ function computeMarketConsensusProbs(
     avgOdds,
     overroundPct: round2(overroundSum / totalWeight),
     bookmakersUsed,
-    devigComparison: devigAllMethods(avgOdds),
   };
 }
 
@@ -406,7 +402,34 @@ function resolveBenchmarkForGroup(
   exQuotesBySelection: Record<string, ExchangeOutcomeQuote[]>,
   config: ValueScannerFilterConfig
 ): ComputedBenchmark | null {
+  if (config.benchmarkMode === 'exchange') {
+    const ex = computeExchangeProbs(
+      group.outcomes,
+      exQuotesBySelection,
+      config.minExchangeLiquidity,
+      config.maxExchangeSpreadPct
+    );
+    if (!ex) return null;
+    const pin = computePinnacleProbs(group.outcomes, quotesBySelection, config.devigMethod);
+    return {
+      modeUsed: 'exchange',
+      label: `${ex.bestExchangeLabel} Order Book`,
+      fairProbs: ex.fairProbs,
+      sharpMarketOdds: ex.refOdds,
+      sharpSelectionOdds: ex.refOdds,
+      overroundPct: ex.overroundPct,
+      exchangeLiquidityByIdx: ex.liquidityByIdx,
+      exchangeLayOddsByIdx: ex.layOddsByIdx,
+      exchangeBackOddsByIdx: ex.backOddsByIdx,
+      exchangeSpreadByIdx: ex.spreadByIdx,
+      hasPinnacle: Boolean(pin),
+      hasExchange: true,
+    };
+  }
+
   const pin = computePinnacleProbs(group.outcomes, quotesBySelection, config.devigMethod);
+  if (config.benchmarkMode === 'pinnacle' && !pin) return null;
+
   const ex = computeExchangeProbs(
     group.outcomes,
     exQuotesBySelection,
@@ -433,40 +456,19 @@ function resolveBenchmarkForGroup(
   const exSpread = ex?.spreadByIdx ?? emptyExArr;
 
   if (config.benchmarkMode === 'pinnacle') {
-    if (!pin) return null;
     return {
       modeUsed: 'pinnacle',
       label: 'Pinnacle Sharp',
-      fairProbs: pin.fairProbs,
-      sharpMarketOdds: pin.rawOdds,
-      sharpSelectionOdds: pin.rawOdds,
-      overroundPct: pin.overroundPct,
+      fairProbs: pin!.fairProbs,
+      sharpMarketOdds: pin!.rawOdds,
+      sharpSelectionOdds: pin!.rawOdds,
+      overroundPct: pin!.overroundPct,
       exchangeLiquidityByIdx: exLiq,
       exchangeLayOddsByIdx: exLay,
       exchangeBackOddsByIdx: exBack,
       exchangeSpreadByIdx: exSpread,
       hasPinnacle: true,
       hasExchange: Boolean(ex),
-      devigComparison: pin.devigComparison,
-    };
-  }
-
-  if (config.benchmarkMode === 'exchange') {
-    if (!ex) return null;
-    return {
-      modeUsed: 'exchange',
-      label: `${ex.bestExchangeLabel} Order Book`,
-      fairProbs: ex.fairProbs,
-      sharpMarketOdds: ex.refOdds,
-      sharpSelectionOdds: ex.refOdds,
-      overroundPct: ex.overroundPct,
-      exchangeLiquidityByIdx: ex.liquidityByIdx,
-      exchangeLayOddsByIdx: ex.layOddsByIdx,
-      exchangeBackOddsByIdx: ex.backOddsByIdx,
-      exchangeSpreadByIdx: ex.spreadByIdx,
-      hasPinnacle: Boolean(pin),
-      hasExchange: true,
-      devigComparison: devigAllMethods(ex.refOdds),
     };
   }
 
@@ -491,7 +493,6 @@ function resolveBenchmarkForGroup(
       exchangeSpreadByIdx: exSpread,
       hasPinnacle: Boolean(pin),
       hasExchange: Boolean(ex),
-      devigComparison: cons.devigComparison,
     };
   }
 
@@ -514,7 +515,6 @@ function resolveBenchmarkForGroup(
       exchangeSpreadByIdx: ex.spreadByIdx,
       hasPinnacle: true,
       hasExchange: true,
-      devigComparison: pin.devigComparison,
     };
   }
 
@@ -532,7 +532,6 @@ function resolveBenchmarkForGroup(
       exchangeSpreadByIdx: exSpread,
       hasPinnacle: true,
       hasExchange: false,
-      devigComparison: pin.devigComparison,
     };
   }
 
@@ -550,7 +549,6 @@ function resolveBenchmarkForGroup(
       exchangeSpreadByIdx: ex.spreadByIdx,
       hasPinnacle: false,
       hasExchange: true,
-      devigComparison: devigAllMethods(ex.refOdds),
     };
   }
 
@@ -574,7 +572,6 @@ function resolveBenchmarkForGroup(
     exchangeSpreadByIdx: exSpread,
     hasPinnacle: false,
     hasExchange: false,
-    devigComparison: cons.devigComparison,
   };
 }
 
@@ -642,7 +639,8 @@ export function findValueBets(
   config: ValueScannerFilterConfig
 ): ValueScannerResult {
   const groups = extractBackMarketGroupsFromSnapshot(snapshot);
-  const exFallbackMap = buildExchangeFallbackMap(snapshot.rows);
+  // Build exchange fallback lazily ONLY if any group lacks native exchangeQuotes
+  let exFallbackMap: Map<string, ExchangeOutcomeQuote[]> | null = null;
   const nowMs = config.nowMs ?? Date.now();
   const softSet = config.softBookmakers.length > 0 ? new Set(config.softBookmakers) : null;
   const q = config.search.trim().toLowerCase();
@@ -681,11 +679,14 @@ export function findValueBets(
       quotesBySelection[oc.key].sort((a, b) => b.odds - a.odds);
     }
 
-    // Organize exchange quotes per outcome (native or fallback from snapshot.rows)
-    const rawExQuotes =
-      group.exchangeQuotes && group.exchangeQuotes.length > 0
-        ? group.exchangeQuotes
-        : exFallbackMap.get(group.id) ?? [];
+    // Organize exchange quotes per outcome (native or lazy fallback from snapshot.rows)
+    let rawExQuotes: ExchangeOutcomeQuote[];
+    if (group.exchangeQuotes && group.exchangeQuotes.length > 0) {
+      rawExQuotes = group.exchangeQuotes;
+    } else {
+      if (!exFallbackMap) exFallbackMap = buildExchangeFallbackMap(snapshot.rows);
+      rawExQuotes = exFallbackMap.get(group.id) ?? [];
+    }
     const exQuotesBySelection: Record<string, ExchangeOutcomeQuote[]> = {};
     for (const oc of group.outcomes) exQuotesBySelection[oc.key] = [];
     for (const eq of rawExQuotes) {
@@ -706,8 +707,11 @@ export function findValueBets(
       continue;
     }
 
-    const kickoffMs = Date.parse(group.startTime);
+    const kickoffMs = parseTimestampMs(group.startTime);
     const hoursToKickoff = Number.isFinite(kickoffMs) ? (kickoffMs - nowMs) / 3_600_000 : 24;
+    // Compute multi-method devig comparison lazily only if at least one candidate passes filters
+    let cachedDevigComparison: Record<DevigMethod, DevigResult> | undefined =
+      benchmark.devigComparison;
 
     for (let idx = 0; idx < group.outcomes.length; idx++) {
       const outcome = group.outcomes[idx];
@@ -732,6 +736,10 @@ export function findValueBets(
           const hay =
             `${group.eventName} ${group.league} ${group.marketLabel} ${outcome.label} ${quote.bookmakerName} ${benchmark.label}`.toLowerCase();
           if (!hay.includes(q)) continue;
+        }
+
+        if (!cachedDevigComparison && benchmark.sharpMarketOdds) {
+          cachedDevigComparison = devigAllMethods(benchmark.sharpMarketOdds);
         }
 
         const kelly = calculateKelly({
@@ -814,7 +822,7 @@ export function findValueBets(
             bookmakersInMarket,
             hasPinnacle: benchmark.hasPinnacle,
             hasExchange: benchmark.hasExchange,
-            devigComparison: benchmark.devigComparison,
+            devigComparison: cachedDevigComparison,
           },
           marketQuotesBySelection: quotesBySelection,
           exchangeQuotesBySelection: exQuotesBySelection,
@@ -835,22 +843,33 @@ export function findValueBets(
     else if (sortBy === 'confidence') cmp = a.confidenceScore - b.confidenceScore;
     else if (sortBy === 'softOdds') cmp = a.softOdds - b.softOdds;
     else if (sortBy === 'kellyStake') cmp = a.recommendedStake - b.recommendedStake;
-    else cmp = new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+    else cmp = parseTimestampMs(a.startTime) - parseTimestampMs(b.startTime);
     if (cmp === 0) cmp = a.confidenceScore - b.confidenceScore;
     return cmp * mult;
   });
 
-  const top20 = candidates.slice(0, 20);
+  let highConfidenceCount = 0;
+  let bestEvPct = 0;
+  let totalRecommendedStake = 0;
+  let totalExpectedProfit = 0;
+  let top20EvSum = 0;
+  const top20Len = Math.min(20, candidates.length);
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    if (c.confidenceTier === 'high') highConfidenceCount++;
+    if (i === 0 || c.evPct > bestEvPct) bestEvPct = c.evPct;
+    if (i < top20Len) top20EvSum += c.evPct;
+    totalRecommendedStake += c.recommendedStake;
+    totalExpectedProfit += c.expectedProfit;
+  }
+
   const stats: ValueScannerStats = {
     totalOpportunities: candidates.length,
-    highConfidenceCount: candidates.filter((c) => c.confidenceTier === 'high').length,
-    bestEvPct: candidates.length > 0 ? Math.max(...candidates.map((c) => c.evPct)) : 0,
-    avgEvTop20:
-      top20.length > 0
-        ? round2(top20.reduce((acc, c) => acc + c.evPct, 0) / top20.length)
-        : 0,
-    totalRecommendedStake: round2(candidates.reduce((acc, c) => acc + c.recommendedStake, 0)),
-    totalExpectedProfit: round2(candidates.reduce((acc, c) => acc + c.expectedProfit, 0)),
+    highConfidenceCount,
+    bestEvPct,
+    avgEvTop20: top20Len > 0 ? round2(top20EvSum / top20Len) : 0,
+    totalRecommendedStake: round2(totalRecommendedStake),
+    totalExpectedProfit: round2(totalExpectedProfit),
     pinnacleMarketsCount,
     exchangeMarketsCount,
     totalMarketsAnalyzed,

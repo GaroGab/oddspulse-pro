@@ -216,7 +216,7 @@ export function normalizeTeamName(raw: string): string {
   return TEAM_ALIASES[candidate] ?? candidate;
 }
 
-interface TeamProfile {
+export interface TeamProfile {
   norm: string;
   category: TeamCategory;
   tokens: string[];
@@ -228,7 +228,7 @@ interface TeamProfile {
   indexKeys: string[];
 }
 
-function buildTeamProfile(raw: string): TeamProfile {
+export function buildTeamProfile(raw: string): TeamProfile {
   const norm = normalizeTeamName(raw);
   const category = extractTeamCategory(raw);
   const tokens = norm.split(' ').filter(Boolean);
@@ -274,7 +274,7 @@ function buildTeamProfile(raw: string): TeamProfile {
   };
 }
 
-function profileSimilarity(a: TeamProfile, b: TeamProfile, sport: SportKey): number {
+export function profileSimilarity(a: TeamProfile, b: TeamProfile, sport: SportKey): number {
   if (!a.norm || !b.norm) return 0;
   if (!areCategoriesCompatible(a.category, b.category, sport)) return 0;
   if (a.norm === b.norm) return 1;

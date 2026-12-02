@@ -24,6 +24,57 @@ export function parseLocalDateKey(key: string): Date {
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
+const MAX_DATE_CACHE_SIZE = 4096;
+const timestampParseCache = new Map<string, number>();
+const localDateKeyCache = new Map<string, string | null>();
+const rangeBoundsCache = new Map<string, [number, number]>();
+
+export function parseTimestampMs(startTime: string | number): number {
+  if (typeof startTime === 'number') return startTime;
+  const cached = timestampParseCache.get(startTime);
+  if (cached !== undefined) return cached;
+  const ts = Date.parse(startTime);
+  if (timestampParseCache.size >= MAX_DATE_CACHE_SIZE) {
+    timestampParseCache.clear();
+  }
+  timestampParseCache.set(startTime, ts);
+  return ts;
+}
+
+/**
+ * Counts events per local calendar day (YYYY-MM-DD) using a timestamp-to-day cache
+ * so 40,000+ rows sharing ~200 distinct kickoff times avoid redundant Date allocations.
+ */
+export function countEventsByLocalDate(
+  items: ReadonlyArray<{ startTime: string; eventKey?: string }>,
+  dedupByEventKey = false
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  const seenEvents = dedupByEventKey ? new Set<string>() : null;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (seenEvents && item.eventKey) {
+      if (seenEvents.has(item.eventKey)) continue;
+      seenEvents.add(item.eventKey);
+    }
+    const iso = item.startTime;
+    let key = localDateKeyCache.get(iso);
+    if (key === undefined) {
+      const ts = parseTimestampMs(iso);
+      key = Number.isFinite(ts) ? toLocalDateKey(new Date(ts)) : null;
+      if (localDateKeyCache.size >= MAX_DATE_CACHE_SIZE) {
+        localDateKeyCache.clear();
+      }
+      localDateKeyCache.set(iso, key);
+    }
+    if (key !== null) {
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
 /**
  * Evaluates whether an ISO string or epoch-ms startTime falls within the chosen DateRangeValue.
  */
@@ -33,7 +84,7 @@ export function matchesDateRange(
   nowMs: number = Date.now()
 ): boolean {
   if (filter.mode === 'all') return true;
-  const ts = typeof startTime === 'number' ? startTime : new Date(startTime).getTime();
+  const ts = parseTimestampMs(startTime);
   if (!Number.isFinite(ts)) return true;
 
   if (filter.mode === 'hours') {
@@ -42,11 +93,21 @@ export function matchesDateRange(
   }
 
   if (filter.mode === 'range' && filter.startDate) {
-    const startD = parseLocalDateKey(filter.startDate);
-    startD.setHours(0, 0, 0, 0);
-    const endD = parseLocalDateKey(filter.endDate ?? filter.startDate);
-    endD.setHours(23, 59, 59, 999);
-    return ts >= startD.getTime() && ts <= endD.getTime();
+    const endDateStr = filter.endDate ?? filter.startDate;
+    const boundsKey = `${filter.startDate}|${endDateStr}`;
+    let bounds = rangeBoundsCache.get(boundsKey);
+    if (!bounds) {
+      const startD = parseLocalDateKey(filter.startDate);
+      startD.setHours(0, 0, 0, 0);
+      const endD = parseLocalDateKey(endDateStr);
+      endD.setHours(23, 59, 59, 999);
+      bounds = [startD.getTime(), endD.getTime()];
+      if (rangeBoundsCache.size >= 512) {
+        rangeBoundsCache.clear();
+      }
+      rangeBoundsCache.set(boundsKey, bounds);
+    }
+    return ts >= bounds[0] && ts <= bounds[1];
   }
 
   return true;
@@ -96,7 +157,7 @@ export function matchesScrapeDateWindow(
   dateWindow?: ScrapeDateWindow
 ): boolean {
   if (!dateWindow) return true;
-  const ts = typeof startTime === 'number' ? startTime : new Date(startTime).getTime();
+  const ts = parseTimestampMs(startTime);
   if (!Number.isFinite(ts)) return false;
   return ts >= dateWindow.startMs && ts <= dateWindow.endMs;
 }

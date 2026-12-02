@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowDown,
@@ -22,11 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  countEventsByLocalDate,
   EMPTY_DATE_RANGE,
   formatScrapeDateWindowLabel,
   needsFutureDateScrape,
   resolveScrapeDateWindow,
-  toLocalDateKey,
   type DateRangeValue,
 } from '../../shared/dateRange';
 import type { PuntaPuntaCalcInput } from '../../shared/math';
@@ -303,9 +303,26 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = React.memo(({
   }, [compactLevel, tableDensity]);
   const { rowPad, logoSize, hedgeLogoSize } = tableLayout;
 
+  const deferredSearch = useDeferredValue(search);
+
   const bookmakerOptions = useMemo(
-    () => buildBookmakerSourceOptions(snapshot, enabledSources),
-    [snapshot, enabledSources]
+    () =>
+      buildBookmakerSourceOptions(
+        {
+          sources: snapshot.sources,
+          rows: snapshot.rows,
+          backMarketGroups: snapshot.backMarketGroups,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        enabledSources
+      ),
+    [
+      snapshot.sources,
+      snapshot.rows,
+      snapshot.backMarketGroups,
+      snapshot.dutcherRows,
+      enabledSources,
+    ]
   );
 
   const enabledBookmakers = useMemo(
@@ -338,49 +355,60 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = React.memo(({
     });
   }, [sport]);
 
-  const rawGroups = useMemo(() => extractBackMarketGroupsFromSnapshot(snapshot), [snapshot]);
+  const rawGroups = useMemo(
+    () =>
+      extractBackMarketGroupsFromSnapshot({
+        backMarketGroups: snapshot.backMarketGroups,
+        rows: snapshot.rows,
+        dutcherRows: snapshot.dutcherRows,
+      }),
+    [snapshot.backMarketGroups, snapshot.rows, snapshot.dutcherRows]
+  );
 
   const competitionOptions = useMemo(
     () => buildCompetitionOptions(rawGroups, sport === 'ALL' ? undefined : sport, leagues),
     [rawGroups, sport, leagues]
   );
 
-  const eventDateCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const g of rawGroups) {
-      const d = new Date(g.startTime);
-      if (!Number.isFinite(d.getTime())) continue;
-      const key = toLocalDateKey(d);
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-    return counts;
-  }, [rawGroups]);
+  const eventDateCounts = useMemo(
+    () => countEventsByLocalDate(rawGroups),
+    [rawGroups]
+  );
 
   const { rows: matchedRows, stats } = useMemo(
     () =>
-      findPuntaPuntaMatches(snapshot, {
-        mode,
-        stake,
-        anchorMode,
-        refundAmount,
-        refundRetention,
-        sport,
-        leagues,
-        market,
-        outcomesMode,
-        primaryBookmakers,
-        hedgeBookmakers,
-        minBack,
-        maxBack,
-        minRating,
-        onlySurebets,
-        dateRange,
-        search,
-        sortBy,
-        sortDir,
-      }),
+      findPuntaPuntaMatches(
+        {
+          backMarketGroups: snapshot.backMarketGroups,
+          rows: snapshot.rows,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        {
+          mode,
+          stake,
+          anchorMode,
+          refundAmount,
+          refundRetention,
+          sport,
+          leagues,
+          market,
+          outcomesMode,
+          primaryBookmakers,
+          hedgeBookmakers,
+          minBack,
+          maxBack,
+          minRating,
+          onlySurebets,
+          dateRange,
+          search: deferredSearch,
+          sortBy,
+          sortDir,
+        }
+      ),
     [
-      snapshot,
+      snapshot.backMarketGroups,
+      snapshot.rows,
+      snapshot.dutcherRows,
       mode,
       stake,
       anchorMode,
@@ -397,7 +425,7 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = React.memo(({
       minRating,
       onlySurebets,
       dateRange,
-      search,
+      deferredSearch,
       sortBy,
       sortDir,
     ]

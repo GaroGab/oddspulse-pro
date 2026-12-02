@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  countEventsByLocalDate,
   formatScrapeDateWindowLabel,
   needsFutureDateScrape,
   resolveScrapeDateWindow,
@@ -74,7 +75,6 @@ import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import {
   DateRangeCalendar,
   EMPTY_DATE_RANGE,
-  toLocalDateKey,
   type DateRangeValue,
 } from './DateRangeCalendar';
 import { NumericInput } from './NumericInput';
@@ -376,14 +376,37 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
       [lockedBookmakerId, bookmakerFilters]
     );
 
+    const deferredSearch = useDeferredValue(search);
+
     const bookmakerOptions = useMemo(
-      () => buildBookmakerSourceOptions(snapshot, enabledSources),
-      [snapshot, enabledSources]
+      () =>
+        buildBookmakerSourceOptions(
+          {
+            sources: snapshot.sources,
+            rows: snapshot.rows,
+            backMarketGroups: snapshot.backMarketGroups,
+            dutcherRows: snapshot.dutcherRows,
+          },
+          enabledSources
+        ),
+      [
+        snapshot.sources,
+        snapshot.rows,
+        snapshot.backMarketGroups,
+        snapshot.dutcherRows,
+        enabledSources,
+      ]
     );
 
     const exchangeOptions = useMemo(
-      () => buildExchangeSourceOptions(snapshot, enabledSources),
-      [snapshot, enabledSources]
+      () =>
+        buildExchangeSourceOptions(
+          {
+            sources: snapshot.sources,
+          },
+          enabledSources
+        ),
+      [snapshot.sources, enabledSources]
     );
 
     const competitionOptions = useMemo(
@@ -401,16 +424,10 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
     }, [leagues, topCompetitionsForSport]);
 
     // Live event density map per local calendar day (YYYY-MM-DD) for calendar day dots
-    const eventDateCounts = useMemo(() => {
-      const counts: Record<string, number> = {};
-      for (const r of snapshot.rows) {
-        const d = new Date(r.startTime);
-        if (!Number.isFinite(d.getTime())) continue;
-        const key = toLocalDateKey(d);
-        counts[key] = (counts[key] ?? 0) + 1;
-      }
-      return counts;
-    }, [snapshot.rows]);
+    const eventDateCounts = useMemo(
+      () => countEventsByLocalDate(snapshot.rows),
+      [snapshot.rows]
+    );
 
     const handleDateRangeChange = (next: DateRangeValue, meta?: { pendingEnd?: boolean }) => {
       setState((prev) => ({ ...prev, dateRange: next }));
@@ -425,20 +442,24 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
     const isDateRangeScraping = Boolean(snapshot.stats.isDateRangeScraping);
 
     const autoRatingEstimate = useMemo(() => {
-      const scopedRows = snapshot.rows.filter((r) => {
-        if (
-          effectiveBookmakerFilters.length > 0 &&
-          !effectiveBookmakerFilters.includes(r.bookmakerId)
-        ) {
-          return false;
-        }
-        if (exchangeFilters.length > 0 && !exchangeFilters.includes(r.exchangeId)) return false;
-        return true;
-      });
+      if (mode !== 'rollover') {
+        return { estimatedRating: 96, source: 'default' as const, sampleCount: 0 };
+      }
+      const bookSet =
+        effectiveBookmakerFilters.length > 0 ? new Set(effectiveBookmakerFilters) : null;
+      const exSet = exchangeFilters.length > 0 ? new Set(exchangeFilters) : null;
+      const scopedRows =
+        bookSet || exSet
+          ? snapshot.rows.filter((r) => {
+              if (bookSet && !bookSet.has(r.bookmakerId)) return false;
+              if (exSet && !exSet.has(r.exchangeId)) return false;
+              return true;
+            })
+          : snapshot.rows;
       return computeAutoRolloverRating({
         rows: scopedRows.length > 0 ? scopedRows : snapshot.rows,
       });
-    }, [snapshot.rows, effectiveBookmakerFilters, exchangeFilters]);
+    }, [mode, snapshot.rows, effectiveBookmakerFilters, exchangeFilters]);
 
     const effectiveEstimatedRating = autoEstimatedRating
       ? autoRatingEstimate.estimatedRating
@@ -489,7 +510,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
           rows: snapshot.rows,
           selectedLegs,
           mode,
-          search,
+          search: deferredSearch,
           sport,
           leagues,
           market,
@@ -517,7 +538,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
         snapshot.rows,
         selectedLegs,
         mode,
-        search,
+        deferredSearch,
         sport,
         leagues,
         market,

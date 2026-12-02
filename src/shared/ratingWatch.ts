@@ -110,11 +110,41 @@ const GENERIC_SPORT_LEAGUES = new Set([
   'basketball',
 ]);
 
+const PRESET_BY_VALUE = new Map<string, CompetitionPreset>(
+  COMPETITION_PRESETS.map((p) => [p.value, p])
+);
+const PRESET_BY_LOWER = new Map<string, CompetitionPreset[]>(
+  (() => {
+    const m = new Map<string, CompetitionPreset[]>();
+    for (const p of COMPETITION_PRESETS) {
+      const k = p.value.toLowerCase();
+      const arr = m.get(k);
+      if (arr) arr.push(p);
+      else m.set(k, [p]);
+    }
+    return m;
+  })()
+);
+
+const MAX_WATCH_CACHE_SIZE = 4096;
+const normalizeQueryCache = new Map<string, string>();
+const canonicalCompetitionCache = new Map<string, string | undefined>();
+const watchLeagueMatchCache = new Map<string, boolean>();
+
+function boundedSet<K, V>(cache: Map<K, V>, key: K, val: V): void {
+  if (cache.size >= MAX_WATCH_CACHE_SIZE) {
+    cache.clear();
+  }
+  cache.set(key, val);
+}
+
 /**
  * Normalizes team/event text for accent-insensitive, case-insensitive matching.
  */
 export function normalizeWatchQuery(raw: string): string {
-  return raw
+  const cached = normalizeQueryCache.get(raw);
+  if (cached !== undefined) return cached;
+  const result = raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -122,12 +152,308 @@ export function normalizeWatchQuery(raw: string): string {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  boundedSet(normalizeQueryCache, raw, result);
+  return result;
+}
+
+function hasPhrasePadded(paddedHay: string, phraseNorm: string): boolean {
+  if (!phraseNorm) return false;
+  return paddedHay.includes(` ${phraseNorm} `);
 }
 
 function hasPhrase(hayNorm: string, phraseNorm: string): boolean {
   if (!hayNorm || !phraseNorm) return false;
-  const paddedHay = ` ${hayNorm} `;
-  return paddedHay.includes(` ${phraseNorm} `);
+  return ` ${hayNorm} `.includes(` ${phraseNorm} `);
+}
+
+function matchesCanonicalPresetNorm(
+  presetValue: string,
+  norm: string,
+  paddedHay: string,
+  rowSport?: SportKey
+): boolean {
+  if (!norm) return false;
+
+  const isBasket =
+    rowSport === 'basketball' ||
+    hasPhrasePadded(paddedHay, 'basket') ||
+    hasPhrasePadded(paddedHay, 'basketball') ||
+    hasPhrasePadded(paddedHay, 'lba') ||
+    hasPhrasePadded(paddedHay, 'lega a');
+
+  switch (presetValue) {
+    case 'Serie A':
+      if (isBasket) return false;
+      if (
+        hasPhrasePadded(paddedHay, 'brasile') ||
+        hasPhrasePadded(paddedHay, 'brazil') ||
+        hasPhrasePadded(paddedHay, 'ecuador') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'serie a');
+
+    case 'Serie B':
+      if (isBasket) return false;
+      if (
+        hasPhrasePadded(paddedHay, 'brasile') ||
+        hasPhrasePadded(paddedHay, 'brazil') ||
+        hasPhrasePadded(paddedHay, 'ecuador') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'serie b');
+
+    case 'Serie C':
+      if (isBasket) return false;
+      return hasPhrasePadded(paddedHay, 'serie c');
+
+    case 'Coppa Italia':
+      if (isBasket) return false;
+      if (hasPhrasePadded(paddedHay, 'femminile') || hasPhrasePadded(paddedHay, 'women')) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'coppa italia');
+
+    case 'Premier League':
+      if (
+        hasPhrasePadded(paddedHay, 'russia') ||
+        hasPhrasePadded(paddedHay, 'ucraina') ||
+        hasPhrasePadded(paddedHay, 'ukraine') ||
+        hasPhrasePadded(paddedHay, 'egitto') ||
+        hasPhrasePadded(paddedHay, 'egypt') ||
+        hasPhrasePadded(paddedHay, 'scozia') ||
+        hasPhrasePadded(paddedHay, 'scotland') ||
+        hasPhrasePadded(paddedHay, 'israele') ||
+        hasPhrasePadded(paddedHay, 'kazakistan') ||
+        hasPhrasePadded(paddedHay, 'armenia') ||
+        hasPhrasePadded(paddedHay, 'canada') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'premier league');
+
+    case 'Championship':
+      if (
+        hasPhrasePadded(paddedHay, 'scozia') ||
+        hasPhrasePadded(paddedHay, 'scotland') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'championship');
+
+    case 'FA Cup':
+      if (hasPhrasePadded(paddedHay, 'femminile') || hasPhrasePadded(paddedHay, 'women')) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'fa cup');
+
+    case 'LaLiga':
+      if (
+        hasPhrasePadded(paddedHay, 'laliga 2') ||
+        hasPhrasePadded(paddedHay, 'la liga 2') ||
+        hasPhrasePadded(paddedHay, 'laliga2') ||
+        hasPhrasePadded(paddedHay, 'hypermotion') ||
+        hasPhrasePadded(paddedHay, 'segunda') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return (
+        hasPhrasePadded(paddedHay, 'laliga') ||
+        hasPhrasePadded(paddedHay, 'la liga') ||
+        (hasPhrasePadded(paddedHay, 'primera division') &&
+          (hasPhrasePadded(paddedHay, 'spagna') || hasPhrasePadded(paddedHay, 'spain')))
+      );
+
+    case 'LaLiga 2':
+      if (
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women') ||
+        hasPhrasePadded(paddedHay, 'rfef')
+      ) {
+        return false;
+      }
+      return (
+        hasPhrasePadded(paddedHay, 'laliga 2') ||
+        hasPhrasePadded(paddedHay, 'la liga 2') ||
+        hasPhrasePadded(paddedHay, 'laliga2') ||
+        hasPhrasePadded(paddedHay, 'hypermotion') ||
+        (hasPhrasePadded(paddedHay, 'segunda division') && !hasPhrasePadded(paddedHay, 'b'))
+      );
+
+    case 'Bundesliga':
+      if (
+        hasPhrasePadded(paddedHay, '2 bundesliga') ||
+        hasPhrasePadded(paddedHay, 'bundesliga 2') ||
+        hasPhrasePadded(paddedHay, 'austria') ||
+        hasPhrasePadded(paddedHay, 'frauen') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'bundesliga');
+
+    case '2. Bundesliga':
+      if (
+        hasPhrasePadded(paddedHay, 'austria') ||
+        hasPhrasePadded(paddedHay, 'frauen') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return (
+        hasPhrasePadded(paddedHay, '2 bundesliga') || hasPhrasePadded(paddedHay, 'bundesliga 2')
+      );
+
+    case 'Ligue 1':
+      if (
+        hasPhrasePadded(paddedHay, 'algeria') ||
+        hasPhrasePadded(paddedHay, 'tunisia') ||
+        hasPhrasePadded(paddedHay, 'marocco') ||
+        hasPhrasePadded(paddedHay, 'morocco') ||
+        hasPhrasePadded(paddedHay, 'senegal') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'ligue 1');
+
+    case 'Ligue 2':
+      if (
+        hasPhrasePadded(paddedHay, 'algeria') ||
+        hasPhrasePadded(paddedHay, 'tunisia') ||
+        hasPhrasePadded(paddedHay, 'marocco') ||
+        hasPhrasePadded(paddedHay, 'morocco') ||
+        hasPhrasePadded(paddedHay, 'senegal') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'ligue 2');
+
+    case 'Champions League':
+      if (
+        isBasket ||
+        hasPhrasePadded(paddedHay, 'afc') ||
+        hasPhrasePadded(paddedHay, 'caf') ||
+        hasPhrasePadded(paddedHay, 'concacaf') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'champions league');
+
+    case 'Europa League':
+      return hasPhrasePadded(paddedHay, 'europa league');
+
+    case 'Conference League':
+      return hasPhrasePadded(paddedHay, 'conference league');
+
+    case 'Eredivisie':
+      if (hasPhrasePadded(paddedHay, 'femminile') || hasPhrasePadded(paddedHay, 'women')) {
+        return false;
+      }
+      return hasPhrasePadded(paddedHay, 'eredivisie');
+
+    case 'Eerste Divisie':
+      return (
+        hasPhrasePadded(paddedHay, 'eerste divisie') ||
+        hasPhrasePadded(paddedHay, 'keuken kampioen')
+      );
+
+    case 'Liga Portugal':
+      if (
+        hasPhrasePadded(paddedHay, 'liga portugal 2') ||
+        hasPhrasePadded(paddedHay, 'sabseg') ||
+        hasPhrasePadded(paddedHay, 'meu super') ||
+        hasPhrasePadded(paddedHay, 'segunda liga') ||
+        hasPhrasePadded(paddedHay, 'femminile') ||
+        hasPhrasePadded(paddedHay, 'women')
+      ) {
+        return false;
+      }
+      return (
+        hasPhrasePadded(paddedHay, 'liga portugal') || hasPhrasePadded(paddedHay, 'primeira liga')
+      );
+
+    case 'Liga Portugal 2':
+      return (
+        hasPhrasePadded(paddedHay, 'liga portugal 2') ||
+        hasPhrasePadded(paddedHay, 'sabseg') ||
+        hasPhrasePadded(paddedHay, 'meu super') ||
+        (hasPhrasePadded(paddedHay, 'segunda liga') &&
+          (hasPhrasePadded(paddedHay, 'portogallo') || hasPhrasePadded(paddedHay, 'portugal')))
+      );
+
+    case 'ATP':
+      if (hasPhrasePadded(paddedHay, 'challenger')) return false;
+      return hasPhrasePadded(paddedHay, 'atp');
+
+    case 'WTA':
+      return hasPhrasePadded(paddedHay, 'wta');
+
+    case 'Challenger':
+      return hasPhrasePadded(paddedHay, 'challenger');
+
+    case 'Grand Slam':
+      return (
+        hasPhrasePadded(paddedHay, 'grand slam') ||
+        hasPhrasePadded(paddedHay, 'australian open') ||
+        hasPhrasePadded(paddedHay, 'roland garros') ||
+        hasPhrasePadded(paddedHay, 'french open') ||
+        hasPhrasePadded(paddedHay, 'wimbledon') ||
+        hasPhrasePadded(paddedHay, 'us open')
+      );
+
+    case 'Tornei Internazionali':
+      return (
+        hasPhrasePadded(paddedHay, 'tornei internazionali') ||
+        hasPhrasePadded(paddedHay, 'davis cup') ||
+        hasPhrasePadded(paddedHay, 'coppa davis') ||
+        hasPhrasePadded(paddedHay, 'billie jean king') ||
+        hasPhrasePadded(paddedHay, 'bjk cup') ||
+        hasPhrasePadded(paddedHay, 'fed cup') ||
+        hasPhrasePadded(paddedHay, 'united cup') ||
+        hasPhrasePadded(paddedHay, 'laver cup') ||
+        hasPhrasePadded(paddedHay, 'hopman cup') ||
+        hasPhrasePadded(paddedHay, 'olimpiadi') ||
+        hasPhrasePadded(paddedHay, 'olympic') ||
+        hasPhrasePadded(paddedHay, 'masters 1000')
+      );
+
+    case 'NBA':
+      if (hasPhrasePadded(paddedHay, 'wnba')) return false;
+      return hasPhrasePadded(paddedHay, 'nba');
+
+    case 'Eurolega':
+      return hasPhrasePadded(paddedHay, 'eurolega') || hasPhrasePadded(paddedHay, 'euroleague');
+
+    case 'Serie A Basket':
+      return (
+        isBasket &&
+        (hasPhrasePadded(paddedHay, 'serie a') ||
+          hasPhrasePadded(paddedHay, 'lba') ||
+          hasPhrasePadded(paddedHay, 'lega a'))
+      );
+
+    default:
+      return false;
+  }
 }
 
 function matchesCanonicalPreset(
@@ -137,268 +463,7 @@ function matchesCanonicalPreset(
 ): boolean {
   const norm = normalizeWatchQuery(rowLeague);
   if (!norm) return false;
-
-  const isBasket =
-    rowSport === 'basketball' ||
-    hasPhrase(norm, 'basket') ||
-    hasPhrase(norm, 'basketball') ||
-    hasPhrase(norm, 'lba') ||
-    hasPhrase(norm, 'lega a');
-
-  switch (presetValue) {
-    case 'Serie A':
-      if (isBasket) return false;
-      if (
-        hasPhrase(norm, 'brasile') ||
-        hasPhrase(norm, 'brazil') ||
-        hasPhrase(norm, 'ecuador') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'serie a');
-
-    case 'Serie B':
-      if (isBasket) return false;
-      if (
-        hasPhrase(norm, 'brasile') ||
-        hasPhrase(norm, 'brazil') ||
-        hasPhrase(norm, 'ecuador') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'serie b');
-
-    case 'Serie C':
-      if (isBasket) return false;
-      return hasPhrase(norm, 'serie c');
-
-    case 'Coppa Italia':
-      if (isBasket) return false;
-      if (hasPhrase(norm, 'femminile') || hasPhrase(norm, 'women')) return false;
-      return hasPhrase(norm, 'coppa italia');
-
-    case 'Premier League':
-      if (
-        hasPhrase(norm, 'russia') ||
-        hasPhrase(norm, 'ucraina') ||
-        hasPhrase(norm, 'ukraine') ||
-        hasPhrase(norm, 'egitto') ||
-        hasPhrase(norm, 'egypt') ||
-        hasPhrase(norm, 'scozia') ||
-        hasPhrase(norm, 'scotland') ||
-        hasPhrase(norm, 'israele') ||
-        hasPhrase(norm, 'kazakistan') ||
-        hasPhrase(norm, 'armenia') ||
-        hasPhrase(norm, 'canada') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'premier league');
-
-    case 'Championship':
-      if (
-        hasPhrase(norm, 'scozia') ||
-        hasPhrase(norm, 'scotland') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'championship');
-
-    case 'FA Cup':
-      if (hasPhrase(norm, 'femminile') || hasPhrase(norm, 'women')) return false;
-      return hasPhrase(norm, 'fa cup');
-
-    case 'LaLiga':
-      if (
-        hasPhrase(norm, 'laliga 2') ||
-        hasPhrase(norm, 'la liga 2') ||
-        hasPhrase(norm, 'laliga2') ||
-        hasPhrase(norm, 'hypermotion') ||
-        hasPhrase(norm, 'segunda') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return (
-        hasPhrase(norm, 'laliga') ||
-        hasPhrase(norm, 'la liga') ||
-        (hasPhrase(norm, 'primera division') &&
-          (hasPhrase(norm, 'spagna') || hasPhrase(norm, 'spain')))
-      );
-
-    case 'LaLiga 2':
-      if (hasPhrase(norm, 'femminile') || hasPhrase(norm, 'women') || hasPhrase(norm, 'rfef')) {
-        return false;
-      }
-      return (
-        hasPhrase(norm, 'laliga 2') ||
-        hasPhrase(norm, 'la liga 2') ||
-        hasPhrase(norm, 'laliga2') ||
-        hasPhrase(norm, 'hypermotion') ||
-        (hasPhrase(norm, 'segunda division') && !hasPhrase(norm, 'b'))
-      );
-
-    case 'Bundesliga':
-      if (
-        hasPhrase(norm, '2 bundesliga') ||
-        hasPhrase(norm, 'bundesliga 2') ||
-        hasPhrase(norm, 'austria') ||
-        hasPhrase(norm, 'frauen') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'bundesliga');
-
-    case '2. Bundesliga':
-      if (
-        hasPhrase(norm, 'austria') ||
-        hasPhrase(norm, 'frauen') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, '2 bundesliga') || hasPhrase(norm, 'bundesliga 2');
-
-    case 'Ligue 1':
-      if (
-        hasPhrase(norm, 'algeria') ||
-        hasPhrase(norm, 'tunisia') ||
-        hasPhrase(norm, 'marocco') ||
-        hasPhrase(norm, 'morocco') ||
-        hasPhrase(norm, 'senegal') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'ligue 1');
-
-    case 'Ligue 2':
-      if (
-        hasPhrase(norm, 'algeria') ||
-        hasPhrase(norm, 'tunisia') ||
-        hasPhrase(norm, 'marocco') ||
-        hasPhrase(norm, 'morocco') ||
-        hasPhrase(norm, 'senegal') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'ligue 2');
-
-    case 'Champions League':
-      if (
-        isBasket ||
-        hasPhrase(norm, 'afc') ||
-        hasPhrase(norm, 'caf') ||
-        hasPhrase(norm, 'concacaf') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'champions league');
-
-    case 'Europa League':
-      return hasPhrase(norm, 'europa league');
-
-    case 'Conference League':
-      return hasPhrase(norm, 'conference league');
-
-    case 'Eredivisie':
-      if (hasPhrase(norm, 'femminile') || hasPhrase(norm, 'women')) return false;
-      return hasPhrase(norm, 'eredivisie');
-
-    case 'Eerste Divisie':
-      return hasPhrase(norm, 'eerste divisie') || hasPhrase(norm, 'keuken kampioen');
-
-    case 'Liga Portugal':
-      if (
-        hasPhrase(norm, 'liga portugal 2') ||
-        hasPhrase(norm, 'sabseg') ||
-        hasPhrase(norm, 'meu super') ||
-        hasPhrase(norm, 'segunda liga') ||
-        hasPhrase(norm, 'femminile') ||
-        hasPhrase(norm, 'women')
-      ) {
-        return false;
-      }
-      return hasPhrase(norm, 'liga portugal') || hasPhrase(norm, 'primeira liga');
-
-    case 'Liga Portugal 2':
-      return (
-        hasPhrase(norm, 'liga portugal 2') ||
-        hasPhrase(norm, 'sabseg') ||
-        hasPhrase(norm, 'meu super') ||
-        (hasPhrase(norm, 'segunda liga') &&
-          (hasPhrase(norm, 'portogallo') || hasPhrase(norm, 'portugal')))
-      );
-
-    case 'ATP':
-      if (hasPhrase(norm, 'challenger')) return false;
-      return hasPhrase(norm, 'atp');
-
-    case 'WTA':
-      return hasPhrase(norm, 'wta');
-
-    case 'Challenger':
-      return hasPhrase(norm, 'challenger');
-
-    case 'Grand Slam':
-      return (
-        hasPhrase(norm, 'grand slam') ||
-        hasPhrase(norm, 'australian open') ||
-        hasPhrase(norm, 'roland garros') ||
-        hasPhrase(norm, 'french open') ||
-        hasPhrase(norm, 'wimbledon') ||
-        hasPhrase(norm, 'us open')
-      );
-
-    case 'Tornei Internazionali':
-      return (
-        hasPhrase(norm, 'tornei internazionali') ||
-        hasPhrase(norm, 'davis cup') ||
-        hasPhrase(norm, 'coppa davis') ||
-        hasPhrase(norm, 'billie jean king') ||
-        hasPhrase(norm, 'bjk cup') ||
-        hasPhrase(norm, 'fed cup') ||
-        hasPhrase(norm, 'united cup') ||
-        hasPhrase(norm, 'laver cup') ||
-        hasPhrase(norm, 'hopman cup') ||
-        hasPhrase(norm, 'olimpiadi') ||
-        hasPhrase(norm, 'olympic') ||
-        hasPhrase(norm, 'masters 1000')
-      );
-
-    case 'NBA':
-      if (hasPhrase(norm, 'wnba')) return false;
-      return hasPhrase(norm, 'nba');
-
-    case 'Eurolega':
-      return hasPhrase(norm, 'eurolega') || hasPhrase(norm, 'euroleague');
-
-    case 'Serie A Basket':
-      return (
-        isBasket &&
-        (hasPhrase(norm, 'serie a') || hasPhrase(norm, 'lba') || hasPhrase(norm, 'lega a'))
-      );
-
-    default:
-      return false;
-  }
+  return matchesCanonicalPresetNorm(presetValue, norm, ` ${norm} `, rowSport);
 }
 
 /**
@@ -411,28 +476,46 @@ export function resolveCanonicalCompetition(
 ): string | undefined {
   const trimmed = rawLeague?.trim();
   if (!trimmed || trimmed === 'ALL') return undefined;
+
+  const cacheKey = `${sport ?? ''}\0${trimmed}`;
+  if (canonicalCompetitionCache.has(cacheKey)) {
+    return canonicalCompetitionCache.get(cacheKey);
+  }
+
   const norm = normalizeWatchQuery(trimmed);
-  if (!norm || GENERIC_SPORT_LEAGUES.has(norm)) return undefined;
+  if (!norm || GENERIC_SPORT_LEAGUES.has(norm)) {
+    boundedSet(canonicalCompetitionCache, cacheKey, undefined);
+    return undefined;
+  }
 
-  const exactPreset = COMPETITION_PRESETS.find(
-    (p) => p.value.toLowerCase() === trimmed.toLowerCase() && (!sport || p.sport === sport)
-  );
-  if (exactPreset) return exactPreset.value;
+  const exactCandidates = PRESET_BY_LOWER.get(trimmed.toLowerCase());
+  if (exactCandidates) {
+    const exactPreset = exactCandidates.find((p) => !sport || p.sport === sport);
+    if (exactPreset) {
+      boundedSet(canonicalCompetitionCache, cacheKey, exactPreset.value);
+      return exactPreset.value;
+    }
+  }
 
-  for (const preset of COMPETITION_PRESETS) {
+  const padded = ` ${norm} `;
+  for (let i = 0; i < COMPETITION_PRESETS.length; i++) {
+    const preset = COMPETITION_PRESETS[i];
     if (sport && preset.sport !== sport) continue;
-    if (matchesCanonicalPreset(preset.value, trimmed, sport)) {
+    if (matchesCanonicalPresetNorm(preset.value, norm, padded, sport)) {
+      boundedSet(canonicalCompetitionCache, cacheKey, preset.value);
       return preset.value;
     }
   }
+
+  boundedSet(canonicalCompetitionCache, cacheKey, trimmed);
   return trimmed;
 }
 
 export function inferSportFromLeague(watchLeague: string | undefined): SportKey | undefined {
   if (!watchLeague) return undefined;
   const canonical = resolveCanonicalCompetition(watchLeague);
-  const preset = COMPETITION_PRESETS.find((p) => p.value === canonical);
-  return preset?.sport;
+  if (!canonical) return undefined;
+  return PRESET_BY_VALUE.get(canonical)?.sport;
 }
 
 /**
@@ -446,24 +529,44 @@ export function matchesWatchLeague(
   const trimmed = watchLeague?.trim();
   if (!trimmed || trimmed === 'ALL') return true;
 
-  const canonicalWatch = resolveCanonicalCompetition(trimmed);
-  if (!canonicalWatch) return true;
+  const cacheKey = `${trimmed}\0${rowSport ?? ''}\0${rowLeague}`;
+  const cached = watchLeagueMatchCache.get(cacheKey);
+  if (cached !== undefined) return cached;
 
-  const matchedPreset = COMPETITION_PRESETS.find((p) => p.value === canonicalWatch);
-  if (matchedPreset) {
-    if (rowSport && matchedPreset.sport !== rowSport) return false;
-    return matchesCanonicalPreset(canonicalWatch, rowLeague, rowSport);
+  const canonicalWatch = resolveCanonicalCompetition(trimmed);
+  if (!canonicalWatch) {
+    boundedSet(watchLeagueMatchCache, cacheKey, true);
+    return true;
   }
 
-  const normWatch = normalizeWatchQuery(trimmed);
-  const normRow = normalizeWatchQuery(rowLeague);
-  if (!normWatch) return true;
-  if (!normRow) return false;
-  if (normRow === normWatch || hasPhrase(normRow, normWatch)) return true;
+  let matched: boolean;
+  const matchedPreset = PRESET_BY_VALUE.get(canonicalWatch);
+  if (matchedPreset) {
+    if (rowSport && matchedPreset.sport !== rowSport) {
+      matched = false;
+    } else {
+      matched = matchesCanonicalPreset(canonicalWatch, rowLeague, rowSport);
+    }
+  } else {
+    const normWatch = normalizeWatchQuery(trimmed);
+    const normRow = normalizeWatchQuery(rowLeague);
+    if (!normWatch) {
+      matched = true;
+    } else if (!normRow) {
+      matched = false;
+    } else if (normRow === normWatch || hasPhrase(normRow, normWatch)) {
+      matched = true;
+    } else {
+      const tokens = tokenizeWatchPart(trimmed);
+      matched =
+        tokens.length === 0
+          ? normRow.includes(normWatch)
+          : tokens.every((tok) => hasPhrase(normRow, tok) || normRow.includes(tok));
+    }
+  }
 
-  const tokens = tokenizeWatchPart(trimmed);
-  if (tokens.length === 0) return normRow.includes(normWatch);
-  return tokens.every((tok) => hasPhrase(normRow, tok) || normRow.includes(tok));
+  boundedSet(watchLeagueMatchCache, cacheKey, matched);
+  return matched;
 }
 
 /**
@@ -487,6 +590,8 @@ export function getWatchLeagues(
   return [];
 }
 
+const watchLeaguesArrayCache = new WeakMap<readonly string[], Map<string, boolean>>();
+
 /**
  * Checks whether a candidate row's league matches at least one of the selected competitions.
  * When `watchLeagues` is empty or undefined, all competitions match.
@@ -497,11 +602,40 @@ export function matchesWatchLeagues(
   rowSport?: SportKey
 ): boolean {
   if (!watchLeagues) return true;
-  const list = (Array.isArray(watchLeagues) ? watchLeagues : [watchLeagues])
-    .map((l) => l.trim())
-    .filter((l) => Boolean(l) && l !== 'ALL');
-  if (list.length === 0) return true;
-  return list.some((lg) => matchesWatchLeague(lg, rowLeague, rowSport));
+  if (typeof watchLeagues === 'string') {
+    const t = watchLeagues.trim();
+    if (!t || t === 'ALL') return true;
+    return matchesWatchLeague(t, rowLeague, rowSport);
+  }
+  if (watchLeagues.length === 0) return true;
+
+  let perListCache = watchLeaguesArrayCache.get(watchLeagues);
+  const rowKey = `${rowSport ?? ''}\0${rowLeague}`;
+  if (perListCache) {
+    const cached = perListCache.get(rowKey);
+    if (cached !== undefined) return cached;
+  } else {
+    perListCache = new Map<string, boolean>();
+    watchLeaguesArrayCache.set(watchLeagues, perListCache);
+  }
+
+  let hasAnyValidFilter = false;
+  let matched = false;
+  for (let i = 0; i < watchLeagues.length; i++) {
+    const trimmed = watchLeagues[i].trim();
+    if (!trimmed || trimmed === 'ALL') continue;
+    hasAnyValidFilter = true;
+    if (matchesWatchLeague(trimmed, rowLeague, rowSport)) {
+      matched = true;
+      break;
+    }
+  }
+
+  const result = hasAnyValidFilter ? matched : true;
+  if (perListCache.size < MAX_WATCH_CACHE_SIZE) {
+    perListCache.set(rowKey, result);
+  }
+  return result;
 }
 
 function sportHintLabelIt(sport: SportKey): string {
@@ -542,16 +676,15 @@ export function buildCompetitionOptions(
       evSet = new Set<string>();
       seenEventKeysPerLeague.set(canonical, evSet);
     }
-    const isNewEvent = !evSet.has(evId);
-    if (isNewEvent) evSet.add(evId);
-
-    const isPreset = COMPETITION_PRESETS.some((p) => p.value === canonical);
-    if (!isPreset && isNewEvent) {
-      const cur = extraDynamicLeagues.get(canonical);
-      if (cur) {
-        cur.count += 1;
-      } else {
-        extraDynamicLeagues.set(canonical, { label: canonical, sport: it.sport, count: 1 });
+    if (!evSet.has(evId)) {
+      evSet.add(evId);
+      if (!PRESET_BY_VALUE.has(canonical)) {
+        const cur = extraDynamicLeagues.get(canonical);
+        if (cur) {
+          cur.count += 1;
+        } else {
+          extraDynamicLeagues.set(canonical, { label: canonical, sport: it.sport, count: 1 });
+        }
       }
     }
   }

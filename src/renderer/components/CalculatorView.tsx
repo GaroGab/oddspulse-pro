@@ -431,25 +431,27 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
       [ppOdds, ppOutcomesCount]
     );
 
-    const pbAutoRatingInfo = useMemo(
-      () =>
-        computeAutoRolloverRating({
-          rows: snapshot?.rows,
-          currentBackOdds: backOdds,
-          currentLayOdds: layOdds,
-          currentCommission: commissionPct / 100,
-        }),
-      [snapshot?.rows, backOdds, layOdds, commissionPct]
-    );
+    const pbAutoRatingInfo = useMemo(() => {
+      if (mode !== 'rollover' || calcType !== 'punta-banca') {
+        return { estimatedRating: 96, source: 'default' as const, sampleCount: 0 };
+      }
+      return computeAutoRolloverRating({
+        rows: snapshot?.rows,
+        currentBackOdds: backOdds,
+        currentLayOdds: layOdds,
+        currentCommission: commissionPct / 100,
+      });
+    }, [mode, calcType, snapshot?.rows, backOdds, layOdds, commissionPct]);
 
-    const ppAutoRatingInfo = useMemo(
-      () =>
-        computeAutoPuntaPuntaRolloverRating({
-          dutcherRows: snapshot?.dutcherRows,
-          currentOdds: activePpOdds,
-        }),
-      [snapshot?.dutcherRows, activePpOdds]
-    );
+    const ppAutoRatingInfo = useMemo(() => {
+      if (mode !== 'rollover' || calcType !== 'punta-punta') {
+        return { estimatedRating: 95, source: 'default' as const, sampleCount: 0 };
+      }
+      return computeAutoPuntaPuntaRolloverRating({
+        dutcherRows: snapshot?.dutcherRows,
+        currentOdds: activePpOdds,
+      });
+    }, [mode, calcType, snapshot?.dutcherRows, activePpOdds]);
 
     const effectivePbRating = autoEstimatedRating
       ? pbAutoRatingInfo.estimatedRating

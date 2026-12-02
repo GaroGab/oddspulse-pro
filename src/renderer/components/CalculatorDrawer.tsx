@@ -262,16 +262,19 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowId]);
 
-  const autoRatingInfo = useMemo(
-    () =>
-      computeAutoRolloverRating({
-        rows: snapshotRows,
-        currentBackOdds: backOdds,
-        currentLayOdds: layOdds,
-        currentCommission: commissionPct / 100,
-      }),
-    [snapshotRows, backOdds, layOdds, commissionPct]
-  );
+  const isDrawerVisible = Boolean(row || renderedRow);
+
+  const autoRatingInfo = useMemo(() => {
+    if (!isDrawerVisible || mode !== 'rollover') {
+      return { estimatedRating: 96, source: 'default' as const, sampleCount: 0 };
+    }
+    return computeAutoRolloverRating({
+      rows: snapshotRows,
+      currentBackOdds: backOdds,
+      currentLayOdds: layOdds,
+      currentCommission: commissionPct / 100,
+    });
+  }, [isDrawerVisible, mode, snapshotRows, backOdds, layOdds, commissionPct]);
 
   const effectiveEstimatedRating = autoEstimatedRating
     ? autoRatingInfo.estimatedRating

@@ -19,7 +19,12 @@ import {
   isAbortError,
   throwIfAborted,
 } from './httpClient';
-import { matchesEventHints, teamSimilarity } from './matchLinker';
+import {
+  buildTeamProfile,
+  matchesEventHints,
+  profileSimilarity,
+  type TeamProfile,
+} from './matchLinker';
 
 const FEED_BASE = 'https://400.flashscore.ninja/400/x/feed';
 const GQL_BASE = 'https://global.ds.lsapp.eu/odds/pq_graphql';
@@ -227,10 +232,21 @@ function selectTargetDirettaEvents(
   exchangeMarkets: RawScrapedMarket[],
   maxEvents = 135
 ): ScheduledDirettaEvent[] {
-  // Deduplicate unique exchange events by sport + eventId
+  // Cache TeamProfile per unique raw team string to avoid rebuilding NFD/regex/bigrams O(N*M) times
+  const profileCache = new Map<string, TeamProfile>();
+  const getProfile = (raw: string): TeamProfile => {
+    let p = profileCache.get(raw);
+    if (!p) {
+      p = buildTeamProfile(raw);
+      profileCache.set(raw, p);
+    }
+    return p;
+  };
+
+  // Deduplicate unique exchange events by sport + eventId and precompute team profiles
   const exEventsBySport = new Map<
     SportKey,
-    Array<{ home: string; away: string; startMs: number }>
+    Array<{ homeProf: TeamProfile; awayProf: TeamProfile; startMs: number }>
   >();
   const seenEx = new Set<string>();
 
@@ -238,10 +254,14 @@ function selectTargetDirettaEvents(
     const k = `${em.sport}:${em.sourceId}:${em.eventId}`;
     if (seenEx.has(k)) continue;
     seenEx.add(k);
-    const startMs = new Date(em.startTime).getTime();
+    const startMs = Date.parse(em.startTime);
     if (!Number.isFinite(startMs)) continue;
     const arr = exEventsBySport.get(em.sport) ?? [];
-    arr.push({ home: em.homeTeam, away: em.awayTeam, startMs });
+    arr.push({
+      homeProf: getProfile(em.homeTeam),
+      awayProf: getProfile(em.awayTeam),
+      startMs,
+    });
     exEventsBySport.set(em.sport, arr);
   }
 
@@ -254,19 +274,30 @@ function selectTargetDirettaEvents(
     if (!exList || exList.length === 0) continue;
 
     let hit = false;
+    let evHomeProf: TeamProfile | null = null;
+    let evAwayProf: TeamProfile | null = null;
+
     for (const ex of exList) {
       if (Math.abs(ex.startMs - ev.startMs) > TIME_WIN) continue;
-      const sh = teamSimilarity(ev.homeTeam, ex.home, ev.sport);
-      const sa = teamSimilarity(ev.awayTeam, ex.away, ev.sport);
-      if ((sh + sa) / 2 >= 0.76 && Math.min(sh, sa) >= 0.62) {
-        hit = true;
-        break;
+      if (!evHomeProf) {
+        evHomeProf = getProfile(ev.homeTeam);
+        evAwayProf = getProfile(ev.awayTeam);
       }
-      const shSw = teamSimilarity(ev.homeTeam, ex.away, ev.sport);
-      const saSw = teamSimilarity(ev.awayTeam, ex.home, ev.sport);
-      if ((shSw + saSw) / 2 >= 0.8 && Math.min(shSw, saSw) >= 0.68) {
-        hit = true;
-        break;
+      const sh = profileSimilarity(evHomeProf, ex.homeProf, ev.sport);
+      if (sh >= 0.62) {
+        const sa = profileSimilarity(evAwayProf!, ex.awayProf, ev.sport);
+        if ((sh + sa) / 2 >= 0.76 && sa >= 0.62) {
+          hit = true;
+          break;
+        }
+      }
+      const shSw = profileSimilarity(evHomeProf, ex.awayProf, ev.sport);
+      if (shSw >= 0.68) {
+        const saSw = profileSimilarity(evAwayProf!, ex.homeProf, ev.sport);
+        if ((shSw + saSw) / 2 >= 0.8 && saSw >= 0.68) {
+          hit = true;
+          break;
+        }
       }
     }
 
@@ -314,7 +345,8 @@ function extractMarketsFromOddsResponse(
   blocks: DirettaEventOddsBlock[],
   activeSpecsByBookmakerId: Map<number, AdmBookmakerSpec>,
   outBySource: Map<SourceId, RawScrapedMarket[]>,
-  cacheAgeSec = 0
+  cacheAgeSec = 0,
+  seenBySource?: Map<SourceId, Set<string>>
 ) {
   // Prioritize FULL_TIME_OVER_TIME / FULL_TIME_INCLUDING_OVERTIME over FULL_TIME for basketball H2H
   const orderedBlocks =
@@ -425,7 +457,14 @@ function extractMarketsFromOddsResponse(
 
     const bucket = outBySource.get(spec.sourceId)!;
     // Prevent duplicate market type for same event+bookie (e.g., FULL_TIME_OVER_TIME vs FULL_TIME)
-    if (bucket.some((m) => m.eventId === ev.eventId && m.marketType === marketType)) continue;
+    const seenKeys = seenBySource?.get(spec.sourceId);
+    const dedupKey = `${ev.eventId}|${marketType}`;
+    if (seenKeys) {
+      if (seenKeys.has(dedupKey)) continue;
+      seenKeys.add(dedupKey);
+    } else if (bucket.some((m) => m.eventId === ev.eventId && m.marketType === marketType)) {
+      continue;
+    }
 
     bucket.push({
       sourceId: spec.sourceId,
@@ -556,7 +595,11 @@ export async function scrapeItalianAdmBookmakers(params: {
   const enabledSet = new Set(enabledSourceIds);
   const activeSpecs = ITALIAN_ADM_BOOKMAKERS.filter((s) => enabledSet.has(s.sourceId));
   const marketsBySource = new Map<SourceId, RawScrapedMarket[]>();
-  for (const s of activeSpecs) marketsBySource.set(s.sourceId, []);
+  const seenBySource = new Map<SourceId, Set<string>>();
+  for (const s of activeSpecs) {
+    marketsBySource.set(s.sourceId, []);
+    seenBySource.set(s.sourceId, new Set());
+  }
 
   if (activeSpecs.length === 0) {
     return { marketsBySource, latencyMs: 0, scannedEvents: 0 };
@@ -620,7 +663,8 @@ export async function scrapeItalianAdmBookmakers(params: {
             oddsBlocks,
             activeSpecsByBkId,
             marketsBySource,
-            cacheAgeSec
+            cacheAgeSec,
+            seenBySource
           );
         }
       } catch (err) {

@@ -1,4 +1,4 @@
-import { matchesDateRange, type DateRangeValue } from './dateRange';
+import { matchesDateRange, parseTimestampMs, type DateRangeValue } from './dateRange';
 import { calculatePuntaPunta, round2, type PuntaPuntaCalcInput } from './math';
 import { matchesWatchLeagues } from './ratingWatch';
 import type {
@@ -488,7 +488,7 @@ export function findPuntaPuntaMatches(
     else if (sortBy === 'profit') cmp = a.guaranteedProfit - b.guaranteedProfit;
     else if (sortBy === 'backOdds') cmp = a.primaryLeg.odds - b.primaryLeg.odds;
     else if (sortBy === 'impliedProb') cmp = a.lavagnaPct - b.lavagnaPct;
-    else cmp = new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+    else cmp = parseTimestampMs(a.startTime) - parseTimestampMs(b.startTime);
     return cmp * mult;
   });
 

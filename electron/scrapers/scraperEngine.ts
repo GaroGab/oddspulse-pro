@@ -6,6 +6,7 @@ import {
 import { quickRatings, round2 } from '../../src/shared/math';
 import { computeConnectionDiagnostic } from '../../src/shared/networkHealth';
 import { ADM_BATCH_SOURCES, KAMBI_SOURCES, XSPORT_SOURCES } from '../../src/shared/ratingWatch';
+import type { ScraperUpdateHint } from '../../src/shared/snapshotIpc';
 import {
   SOURCE_CATALOG,
   type AppSettings,
@@ -100,10 +101,13 @@ export class ScraperEngine {
   private dateRangeAbortController: AbortController | null = null;
   private dateRangeCyclePromise: Promise<ScrapeSnapshot> | null = null;
   private kambiLock: Promise<void> = Promise.resolve();
-  private onUpdate?: (snapshot: ScrapeSnapshot) => void;
+  private onUpdate?: (snapshot: ScrapeSnapshot, hint?: ScraperUpdateHint) => void;
   private checkOnline: () => boolean;
 
-  constructor(onUpdate?: (snapshot: ScrapeSnapshot) => void, checkOnline?: () => boolean) {
+  constructor(
+    onUpdate?: (snapshot: ScrapeSnapshot, hint?: ScraperUpdateHint) => void,
+    checkOnline?: () => boolean
+  ) {
     this.onUpdate = onUpdate;
     this.checkOnline = checkOnline ?? (() => true);
     for (const cfg of SOURCE_CATALOG) {
@@ -198,7 +202,7 @@ export class ScraperEngine {
       },
     };
     if (emit) {
-      this.onUpdate?.(this.lastSnapshot);
+      this.onUpdate?.(this.lastSnapshot, { kind: 'meta' });
     }
     return this.lastSnapshot;
   }
@@ -326,7 +330,7 @@ export class ScraperEngine {
         nextAutoRefreshAt: this.nextAutoRefreshAt,
       },
     };
-    this.onUpdate?.(this.lastSnapshot);
+    this.onUpdate?.(this.lastSnapshot, { kind: 'meta' });
   }
 
   private async runSingleSource(
@@ -1195,7 +1199,7 @@ export class ScraperEngine {
             nextAutoRefreshAt: this.nextAutoRefreshAt,
           },
         };
-        this.onUpdate?.(this.lastSnapshot);
+        this.onUpdate?.(this.lastSnapshot, { kind: 'full' });
         return this.lastSnapshot;
       } finally {
         if (this.dateRangeAbortController === abortController) {
@@ -1273,7 +1277,7 @@ export class ScraperEngine {
             nextAutoRefreshAt: this.nextAutoRefreshAt,
           },
         };
-        this.onUpdate?.(this.lastSnapshot);
+        this.onUpdate?.(this.lastSnapshot, { kind: 'meta' });
         return this.lastSnapshot;
       }
 
@@ -1360,7 +1364,7 @@ export class ScraperEngine {
           nextAutoRefreshAt: this.nextAutoRefreshAt,
         },
       };
-      this.onUpdate?.(this.lastSnapshot);
+      this.onUpdate?.(this.lastSnapshot, { kind: 'full' });
       return this.lastSnapshot;
     } finally {
       if (this.activeCycleAbortController === abortController) {
@@ -1765,7 +1769,7 @@ export class ScraperEngine {
           surebetsCount: merged.filter((r) => r.isSurebet).length,
         },
       };
-      this.onUpdate?.(this.lastSnapshot);
+      this.onUpdate?.(this.lastSnapshot, { kind: 'rows' });
 
       return {
         skipped: false,
@@ -2329,7 +2333,14 @@ export class ScraperEngine {
             surebetsCount: nextRows.filter((r) => r.isSurebet).length,
           },
         };
-        this.onUpdate?.(this.lastSnapshot);
+        this.onUpdate?.(this.lastSnapshot, {
+          kind: 'row-patch',
+          rowPatch: {
+            action: 'remove',
+            rowId: req.rowId,
+            stats: this.lastSnapshot.stats,
+          },
+        });
       } else if (bookmaker.liveOdds || exchange.liveOdds) {
         const nextBack = bookmaker.liveOdds ?? existingRow.backOdds;
         const nextLay = exchange.liveOdds ?? existingRow.layOdds;
@@ -2388,7 +2399,15 @@ export class ScraperEngine {
             surebetsCount: nextRows.filter((r) => r.isSurebet).length,
           },
         };
-        this.onUpdate?.(this.lastSnapshot);
+        this.onUpdate?.(this.lastSnapshot, {
+          kind: 'row-patch',
+          rowPatch: {
+            action: 'upsert',
+            rowId: existingRow.id,
+            row: updatedRow,
+            stats: this.lastSnapshot.stats,
+          },
+        });
       }
     }
 
@@ -2460,20 +2479,25 @@ export class ScraperEngine {
         return q;
       });
       if (mutated) {
+        const updatedGroup = {
+          ...existingGroup,
+          quotes: nextQuotes,
+          updatedAt: Math.min(...nextQuotes.map((q) => q.updatedAt)),
+        };
         const nextGroups = this.lastSnapshot.backMarketGroups.map((g) =>
-          g.id === existingGroup.id
-            ? {
-                ...g,
-                quotes: nextQuotes,
-                updatedAt: Math.min(...nextQuotes.map((q) => q.updatedAt)),
-              }
-            : g
+          g.id === existingGroup.id ? updatedGroup : g
         );
         this.lastSnapshot = {
           ...this.lastSnapshot,
           backMarketGroups: nextGroups,
         };
-        this.onUpdate?.(this.lastSnapshot);
+        this.onUpdate?.(this.lastSnapshot, {
+          kind: 'group-patch',
+          groupPatch: {
+            groupId: existingGroup.id,
+            group: updatedGroup,
+          },
+        });
       }
     }
 

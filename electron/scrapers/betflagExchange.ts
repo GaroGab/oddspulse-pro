@@ -94,6 +94,17 @@ function asArray<T>(val: T | T[] | undefined | null): T[] {
   return Array.isArray(val) ? val : [val];
 }
 
+const ROME_DATETIME_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Rome',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
 /**
  * Converts an Italy local ISO string ("2026-11-21T18:00:00") accurately to UTC ISO
  * honoring Europe/Rome CET (+1) and CEST (+2) daylight saving transitions.
@@ -103,17 +114,8 @@ function romeLocalToUtcIso(dtStr: string): string {
   if (!m) return new Date(dtStr).toISOString();
   const [, y, mo, d, h, mi, s = '00'] = m;
   const guessUtc = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s);
-  // Determine Europe/Rome offset at guessUtc
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Rome',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date(guessUtc));
+  // Determine Europe/Rome offset at guessUtc using cached Intl formatter
+  const parts = ROME_DATETIME_FMT.formatToParts(new Date(guessUtc));
   const map: Record<string, number> = {};
   for (const p of parts) {
     if (p.type !== 'literal') map[p.type] = Number(p.value);

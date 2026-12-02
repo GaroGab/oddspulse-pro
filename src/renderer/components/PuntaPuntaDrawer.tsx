@@ -218,14 +218,17 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [row, onClose]);
 
-  const autoRatingInfo = useMemo(
-    () =>
-      computeAutoPuntaPuntaRolloverRating({
-        dutcherRows,
-        currentOdds: legs.map((l) => Math.max(1.01, l.odds || 1.01)),
-      }),
-    [dutcherRows, legs]
-  );
+  const isDrawerOpen = Boolean(row);
+
+  const autoRatingInfo = useMemo(() => {
+    if (!isDrawerOpen || mode !== 'rollover') {
+      return { estimatedRating: 95, source: 'default' as const, sampleCount: 0 };
+    }
+    return computeAutoPuntaPuntaRolloverRating({
+      dutcherRows,
+      currentOdds: legs.map((l) => Math.max(1.01, l.odds || 1.01)),
+    });
+  }, [isDrawerOpen, mode, dutcherRows, legs]);
 
   const effectiveEstimatedRating = autoEstimatedRating
     ? autoRatingInfo.estimatedRating

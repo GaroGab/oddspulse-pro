@@ -8,6 +8,14 @@ import {
   sanitizeIgnoredWatchEvents,
 } from '../src/shared/ratingWatch';
 import {
+  extractSnapshotMeta,
+  packFullSnapshotWire,
+  packOddsmatcherRows,
+  type PackedScrapeDataWire,
+  type ScraperUpdateHint,
+  type ScrapeSnapshotMeta,
+} from '../src/shared/snapshotIpc';
+import {
   DEFAULT_SETTINGS,
   THEME_CATALOG,
   type AppSettings,
@@ -60,6 +68,10 @@ let scraperEngine: ScraperEngine;
 let refreshTimer: NodeJS.Timeout | null = null;
 let bootScrapeTimer: NodeJS.Timeout | null = null;
 let watchTimer: NodeJS.Timeout | null = null;
+let metaFlushTimer: NodeJS.Timeout | null = null;
+let pendingMetaUpdate: ScrapeSnapshotMeta | null = null;
+let lastSentMetaStateKey = '';
+let watchesWriteQueue: Promise<void> = Promise.resolve();
 let currentSettings: AppSettings = { ...DEFAULT_SETTINGS };
 let trackedBets: TrackedBet[] = [];
 let valueBets: ValueBetRecord[] = [];
@@ -169,12 +181,13 @@ function loadRatingWatches(): RatingWatch[] {
 }
 
 function saveRatingWatches(watches: RatingWatch[]): void {
-  try {
-    const filePath = getStorePath('oddspulse-watches.json');
-    fs.writeFileSync(filePath, JSON.stringify(watches, null, 2), 'utf-8');
-  } catch {
-    // Ignore
-  }
+  const filePath = getStorePath('oddspulse-watches.json');
+  const payload = JSON.stringify(watches, null, 2);
+  watchesWriteQueue = watchesWriteQueue
+    .then(() => fs.promises.writeFile(filePath, payload, 'utf-8'))
+    .catch(() => {
+      // Ignore disk write error
+    });
 }
 
 function loadWelcomeBonusProgress(): WelcomeBonusProgressMap {
@@ -555,10 +568,79 @@ async function runFullCycleAndReschedule(): Promise<ScrapeSnapshot> {
   }
 }
 
-function broadcastSnapshot(snapshot: ScrapeSnapshot) {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('scraper:update', snapshot);
+function clearPendingMetaUpdate(): void {
+  if (metaFlushTimer) {
+    clearTimeout(metaFlushTimer);
+    metaFlushTimer = null;
   }
+  pendingMetaUpdate = null;
+}
+
+function flushMetaUpdate(): void {
+  if (metaFlushTimer) {
+    clearTimeout(metaFlushTimer);
+    metaFlushTimer = null;
+  }
+  const meta = pendingMetaUpdate;
+  pendingMetaUpdate = null;
+  if (meta && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('scraper:meta-update', meta);
+  }
+}
+
+function buildMetaStateKey(meta: ScrapeSnapshotMeta): string {
+  return `${meta.stats.isRunning}|${Boolean(meta.stats.isDateRangeScraping)}|${Boolean(
+    meta.stats.autoScrapeEnabled
+  )}|${meta.stats.nextAutoRefreshAt ?? ''}`;
+}
+
+function broadcastSnapshot(snapshot: ScrapeSnapshot, hint?: ScraperUpdateHint) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  if (hint?.kind === 'meta') {
+    const meta = extractSnapshotMeta(snapshot);
+    const stateKey = buildMetaStateKey(meta);
+    pendingMetaUpdate = meta;
+    // Flush immediately on lifecycle transitions (start/stop/timer) or idle;
+    // coalesce rapid per-source progress bursts during active scraping (120ms).
+    if (
+      stateKey !== lastSentMetaStateKey ||
+      (!meta.stats.isRunning && !meta.stats.isDateRangeScraping)
+    ) {
+      lastSentMetaStateKey = stateKey;
+      flushMetaUpdate();
+    } else if (!metaFlushTimer) {
+      metaFlushTimer = setTimeout(flushMetaUpdate, 120);
+    }
+    return;
+  }
+
+  if (hint?.kind === 'row-patch' && hint.rowPatch) {
+    mainWindow.webContents.send('scraper:row-patch', hint.rowPatch);
+    return;
+  }
+
+  if (hint?.kind === 'group-patch' && hint.groupPatch) {
+    mainWindow.webContents.send('scraper:group-patch', hint.groupPatch);
+    return;
+  }
+
+  // Full or rows-only data update supersedes any queued meta update
+  clearPendingMetaUpdate();
+  const meta = extractSnapshotMeta(snapshot);
+  lastSentMetaStateKey = buildMetaStateKey(meta);
+
+  if (hint?.kind === 'rows') {
+    const wire: PackedScrapeDataWire = {
+      meta,
+      packedRows: packOddsmatcherRows(snapshot.rows),
+    };
+    mainWindow.webContents.send('scraper:data-update', wire);
+    return;
+  }
+
+  const wire = packFullSnapshotWire(snapshot);
+  mainWindow.webContents.send('scraper:data-update', wire);
 }
 
 function getDisplayInfo(): DisplayInfo {
@@ -656,8 +738,8 @@ app.whenReady().then(() => {
   valueGuideProgress = loadValueGuideProgress();
 
   scraperEngine = new ScraperEngine(
-    (snapshot) => {
-      broadcastSnapshot(snapshot);
+    (snapshot, hint) => {
+      broadcastSnapshot(snapshot, hint);
       if (
         !snapshot.stats.isRunning &&
         snapshot.stats.lastCompletedAt &&
@@ -755,12 +837,14 @@ app.whenReady().then(() => {
   });
 
   // Scraper IPC
-  ipcMain.handle('scraper:getSnapshot', () => scraperEngine.getSnapshot());
+  ipcMain.handle('scraper:getSnapshot', () => packFullSnapshotWire(scraperEngine.getSnapshot()));
   ipcMain.handle('scraper:runNow', async () => {
-    return await runFullCycleAndReschedule();
+    const snap = await runFullCycleAndReschedule();
+    return extractSnapshotMeta(snap);
   });
   ipcMain.handle('scraper:scrapeDateRange', async (_ev, dateWindow: ScrapeDateWindow) => {
-    return await scraperEngine.runDateRangeCycle(currentSettings, dateWindow);
+    const snap = await scraperEngine.runDateRangeCycle(currentSettings, dateWindow);
+    return extractSnapshotMeta(snap);
   });
   ipcMain.handle('scraper:setActiveDateRange', (_ev, dateWindow: ScrapeDateWindow | null) => {
     scraperEngine.setActiveDateWindow(dateWindow);
@@ -781,7 +865,7 @@ app.whenReady().then(() => {
       { autoScrapeEnabled: false, nextAutoRefreshAt: null },
       true
     );
-    return { settings: currentSettings, snapshot };
+    return { settings: currentSettings, meta: extractSnapshotMeta(snapshot) };
   });
   ipcMain.handle('scraper:startAuto', () => {
     const patch = buildAutoScrapeSettingsPatch(currentSettings, true);
@@ -792,7 +876,7 @@ app.whenReady().then(() => {
       false
     );
     void runFullCycleAndReschedule();
-    return { settings: currentSettings, snapshot: scraperEngine.getSnapshot() };
+    return { settings: currentSettings, meta: extractSnapshotMeta(scraperEngine.getSnapshot()) };
   });
 
   // Settings IPC
@@ -1238,6 +1322,7 @@ app.on('window-all-closed', () => {
   if (refreshTimer) clearTimeout(refreshTimer);
   if (bootScrapeTimer) clearTimeout(bootScrapeTimer);
   if (watchTimer) clearTimeout(watchTimer);
+  clearPendingMetaUpdate();
   if (process.platform !== 'darwin') {
     app.quit();
   }

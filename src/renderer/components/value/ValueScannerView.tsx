@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -19,6 +19,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { countEventsByLocalDate } from '../../../shared/dateRange';
 import {
   buildCompetitionOptions,
   getTopCompetitionValues,
@@ -57,7 +58,6 @@ import { CustomMultiSelect, CustomSelect } from '../CustomSelect';
 import {
   DateRangeCalendar,
   EMPTY_DATE_RANGE,
-  toLocalDateKey,
   type DateRangeValue,
 } from '../DateRangeCalendar';
 import { SpotlightCard } from '../MotionPrimitives';
@@ -187,10 +187,28 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
       });
     }, [sport]);
 
+    const deferredSearch = useDeferredValue(search);
+    // Bucket time at 30s intervals for Value scanner recomputation while keeping 5s nowTick for age badges
+    const scanNowBucket = Math.floor(nowTick / 30_000) * 30_000;
+
     const bookmakerOptions = useMemo<SourceOption[]>(() => {
-      const all = buildBookmakerSourceOptions(snapshot, settings.enabledSources);
+      const all = buildBookmakerSourceOptions(
+        {
+          sources: snapshot.sources,
+          rows: snapshot.rows,
+          backMarketGroups: snapshot.backMarketGroups,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        settings.enabledSources
+      );
       return all.filter((o) => o.id !== 'pinnacle');
-    }, [snapshot, settings.enabledSources]);
+    }, [
+      snapshot.sources,
+      snapshot.rows,
+      snapshot.backMarketGroups,
+      snapshot.dutcherRows,
+      settings.enabledSources,
+    ]);
 
     const competitionOptions = useMemo(() => {
       const sourceEvents =
@@ -210,21 +228,11 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
     }, [leagues, topCompetitionsForSport]);
 
     const eventDateCounts = useMemo(() => {
-      const seen = new Set<string>();
-      const counts: Record<string, number> = {};
       const list =
         snapshot.backMarketGroups && snapshot.backMarketGroups.length > 0
           ? snapshot.backMarketGroups
           : snapshot.rows;
-      for (const item of list) {
-        if (seen.has(item.eventKey)) continue;
-        seen.add(item.eventKey);
-        const dt = new Date(item.startTime);
-        if (Number.isNaN(dt.getTime())) continue;
-        const key = toLocalDateKey(dt);
-        counts[key] = (counts[key] ?? 0) + 1;
-      }
-      return counts;
+      return countEventsByLocalDate(list, true);
     }, [snapshot.backMarketGroups, snapshot.rows]);
 
     const limitedBookmakerIds = useMemo(() => {
@@ -237,31 +245,38 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
     }, [settings.valueBookmakerHealth]);
 
     const scanResult = useMemo(() => {
-      const raw = findValueBets(snapshot, {
-        benchmarkMode: settings.valueDefaultBenchmark || 'sharp_blend',
-        devigMethod: settings.valueDefaultDevig || 'shin',
-        bankroll: settings.valueBankroll || 1000,
-        kellyFraction: settings.valueKellyFraction || 0.25,
-        maxStakePct: settings.valueMaxStakePct || 3,
-        stealthRounding: settings.valueStealthRounding ?? 5,
-        sport,
-        leagues,
-        market,
-        softBookmakers,
-        minOdds,
-        maxOdds,
-        minEvPct,
-        maxEvPct,
-        minBookmakers: settings.valueMinBookmakers || 4,
-        minExchangeLiquidity,
-        maxExchangeSpreadPct: 4.5,
-        excludeSharpAsSoft: true,
-        dateRange,
-        search,
-        sortBy,
-        sortDir,
-        nowMs: nowTick,
-      });
+      const raw = findValueBets(
+        {
+          backMarketGroups: snapshot.backMarketGroups,
+          rows: snapshot.rows,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        {
+          benchmarkMode: settings.valueDefaultBenchmark || 'sharp_blend',
+          devigMethod: settings.valueDefaultDevig || 'shin',
+          bankroll: settings.valueBankroll || 1000,
+          kellyFraction: settings.valueKellyFraction || 0.25,
+          maxStakePct: settings.valueMaxStakePct || 3,
+          stealthRounding: settings.valueStealthRounding ?? 5,
+          sport,
+          leagues,
+          market,
+          softBookmakers,
+          minOdds,
+          maxOdds,
+          minEvPct,
+          maxEvPct,
+          minBookmakers: settings.valueMinBookmakers || 4,
+          minExchangeLiquidity,
+          maxExchangeSpreadPct: 4.5,
+          excludeSharpAsSoft: true,
+          dateRange,
+          search: deferredSearch,
+          sortBy,
+          sortDir,
+          nowMs: scanNowBucket,
+        }
+      );
 
       if (!excludeLimitedBooks || limitedBookmakerIds.size === 0) return raw;
       const filteredRows = raw.rows.filter(
@@ -269,17 +284,26 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
           !limitedBookmakerIds.has(r.bookmakerId.toLowerCase()) &&
           !limitedBookmakerIds.has(r.bookmakerName.toLowerCase())
       );
+      let highConfidenceCount = 0;
+      let bestEvPct = 0;
+      for (let i = 0; i < filteredRows.length; i++) {
+        const c = filteredRows[i];
+        if (c.confidenceTier === 'high') highConfidenceCount++;
+        if (i === 0 || c.evPct > bestEvPct) bestEvPct = c.evPct;
+      }
       return {
         rows: filteredRows,
         stats: {
           ...raw.stats,
           totalOpportunities: filteredRows.length,
-          highConfidenceCount: filteredRows.filter((c) => c.confidenceTier === 'high').length,
-          bestEvPct: filteredRows.length > 0 ? Math.max(...filteredRows.map((c) => c.evPct)) : 0,
+          highConfidenceCount,
+          bestEvPct,
         },
       };
     }, [
-      snapshot,
+      snapshot.backMarketGroups,
+      snapshot.rows,
+      snapshot.dutcherRows,
       settings.valueDefaultBenchmark,
       settings.valueDefaultDevig,
       settings.valueBankroll,
@@ -299,10 +323,10 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
       excludeLimitedBooks,
       limitedBookmakerIds,
       dateRange,
-      search,
+      deferredSearch,
       sortBy,
       sortDir,
-      nowTick,
+      scanNowBucket,
     ]);
 
     const selectedCandidate = useMemo(

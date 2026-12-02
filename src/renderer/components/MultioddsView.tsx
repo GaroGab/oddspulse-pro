@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  countEventsByLocalDate,
   formatScrapeDateWindowLabel,
   needsFutureDateScrape,
   resolveScrapeDateWindow,
@@ -66,7 +67,6 @@ import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import {
   DateRangeCalendar,
   EMPTY_DATE_RANGE,
-  toLocalDateKey,
   type DateRangeValue,
 } from './DateRangeCalendar';
 import {
@@ -203,33 +203,43 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showFiltersDialog, showBestPlanDialog]);
 
+  const isAutoTab = activeSubTab === 'auto';
+  const deferredSearch = useDeferredValue(search);
+
   const effectiveBookmakers = useMemo(
     () => (lockedRows.length > 0 ? [lockedRows[0].bookmakerId] : bookmakerIds),
     [lockedRows, bookmakerIds]
   );
 
   const autoRatingEstimate = useMemo(() => {
-    const scopedRows = snapshot.rows.filter((r) => {
-      if (effectiveBookmakers.length > 0 && !effectiveBookmakers.includes(r.bookmakerId)) {
-        return false;
-      }
-      if (exchangeIds.length > 0 && !exchangeIds.includes(r.exchangeId)) {
-        return false;
-      }
-      return true;
-    });
+    if (!isAutoTab || mode !== 'rollover') {
+      return { estimatedRating: 96, source: 'default' as const, sampleCount: 0 };
+    }
+    const bookSet = effectiveBookmakers.length > 0 ? new Set(effectiveBookmakers) : null;
+    const exSet = exchangeIds.length > 0 ? new Set(exchangeIds) : null;
+    const scopedRows =
+      bookSet || exSet
+        ? snapshot.rows.filter((r) => {
+            if (bookSet && !bookSet.has(r.bookmakerId)) return false;
+            if (exSet && !exSet.has(r.exchangeId)) return false;
+            return true;
+          })
+        : snapshot.rows;
     return computeAutoRolloverRating({
       rows: scopedRows.length > 0 ? scopedRows : snapshot.rows,
     });
-  }, [snapshot.rows, effectiveBookmakers, exchangeIds]);
+  }, [isAutoTab, mode, snapshot.rows, effectiveBookmakers, exchangeIds]);
 
   const effectiveEstimatedRating = autoEstimatedRating
     ? autoRatingEstimate.estimatedRating
     : manualEstimatedRating;
 
   const competitionOptions = useMemo(
-    () => buildCompetitionOptions(snapshot.rows, sport === 'ALL' ? undefined : sport, leagues),
-    [snapshot.rows, sport, leagues]
+    () =>
+      isAutoTab
+        ? buildCompetitionOptions(snapshot.rows, sport === 'ALL' ? undefined : sport, leagues)
+        : [],
+    [isAutoTab, snapshot.rows, sport, leagues]
   );
 
   const topCompetitionsForSport = useMemo(() => getTopCompetitionValues(sport), [sport]);
@@ -254,13 +264,34 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
   }, [sport]);
 
   const bookmakerOptions = useMemo<SourceOption[]>(
-    () => buildBookmakerSourceOptions(snapshot, enabledSources),
-    [snapshot, enabledSources]
+    () =>
+      buildBookmakerSourceOptions(
+        {
+          sources: snapshot.sources,
+          rows: snapshot.rows,
+          backMarketGroups: snapshot.backMarketGroups,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        enabledSources
+      ),
+    [
+      snapshot.sources,
+      snapshot.rows,
+      snapshot.backMarketGroups,
+      snapshot.dutcherRows,
+      enabledSources,
+    ]
   );
 
   const exchangeOptions = useMemo<SourceOption[]>(
-    () => buildExchangeSourceOptions(snapshot, enabledSources),
-    [snapshot, enabledSources]
+    () =>
+      buildExchangeSourceOptions(
+        {
+          sources: snapshot.sources,
+        },
+        enabledSources
+      ),
+    [snapshot.sources, enabledSources]
   );
 
   // Prune previously selected bookmakers/exchanges if they enter error state
@@ -282,16 +313,10 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
   }, [bookmakerOptions, exchangeOptions]);
 
   // Live event density map per local calendar day (YYYY-MM-DD) for calendar day dots
-  const eventDateCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const r of snapshot.rows) {
-      const d = new Date(r.startTime);
-      if (!Number.isFinite(d.getTime())) continue;
-      const key = toLocalDateKey(d);
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-    return counts;
-  }, [snapshot.rows]);
+  const eventDateCounts = useMemo(
+    () => (isAutoTab ? countEventsByLocalDate(snapshot.rows) : {}),
+    [isAutoTab, snapshot.rows]
+  );
 
   const handleDateRangeChange = (next: DateRangeValue, meta?: { pendingEnd?: boolean }) => {
     setDateRange(next);
@@ -381,7 +406,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
   ]);
 
   const plans = useMemo(() => {
-    if (snapshot.rows.length === 0) return [];
+    if (!isAutoTab || snapshot.rows.length === 0) return [];
     return findBestMultiodds({
       rows: snapshot.rows,
       bookmakerIds: effectiveBookmakers,
@@ -393,7 +418,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
           ? (r) => matchesWatchLeagues(leagues, r.league, r.sport)
           : undefined,
       dateRange,
-      search,
+      search: deferredSearch,
       minRating,
       onlySurebets,
       noSurebets,
@@ -418,6 +443,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
       maxResults: 35,
     });
   }, [
+    isAutoTab,
     snapshot.rows,
     effectiveBookmakers,
     exchangeIds,
@@ -425,7 +451,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
     market,
     leagues,
     dateRange,
-    search,
+    deferredSearch,
     minRating,
     onlySurebets,
     noSurebets,
@@ -549,7 +575,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
 
         <SlidingPillTrack
           activeKey={activeSubTab}
-          measureDep={`${savedMultiples.length}_${activeSavedCount}_${plans.length}`}
+          measureDep={`${savedMultiples.length}_${activeSavedCount}_${isAutoTab ? plans.length : 'AUTO'}`}
           pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400 shadow-glow"
           className="flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
         >
@@ -617,7 +643,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                   : 'bg-slate-800 text-slate-300'
               }`}
             >
-              {plans.length}
+              {isAutoTab ? plans.length : 'AUTO'}
             </span>
           </button>
         </SlidingPillTrack>

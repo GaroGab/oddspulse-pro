@@ -89,6 +89,77 @@ function createSourceOptionResolver(
   return { catalogEntries, buildOption };
 }
 
+const rowsExtraBookiesCache = new WeakMap<
+  ReadonlyArray<{ bookmakerId: string; bookmakerName: string }>,
+  Map<string, string>
+>();
+const groupsExtraBookiesCache = new WeakMap<
+  ReadonlyArray<{ quotes: ReadonlyArray<{ bookmakerId: string; bookmakerName: string }> }>,
+  Map<string, string>
+>();
+const dutcherExtraBookiesCache = new WeakMap<
+  ReadonlyArray<{ legs: ReadonlyArray<{ bookmakerId: string; bookmakerName: string }> }>,
+  Map<string, string>
+>();
+
+const CATALOG_BOOKMAKER_IDS = new Set<string>(
+  SOURCE_CATALOG.filter((s) => s.kind === 'bookmaker').map((s) => s.id)
+);
+
+function getExtraBookiesFromRows(
+  rows: ReadonlyArray<{ bookmakerId: string; bookmakerName: string }>
+): Map<string, string> {
+  let cached = rowsExtraBookiesCache.get(rows);
+  if (cached) return cached;
+  cached = new Map<string, string>();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!CATALOG_BOOKMAKER_IDS.has(r.bookmakerId) && !cached.has(r.bookmakerId)) {
+      cached.set(r.bookmakerId, r.bookmakerName);
+    }
+  }
+  rowsExtraBookiesCache.set(rows, cached);
+  return cached;
+}
+
+function getExtraBookiesFromGroups(
+  groups: ReadonlyArray<{ quotes: ReadonlyArray<{ bookmakerId: string; bookmakerName: string }> }>
+): Map<string, string> {
+  let cached = groupsExtraBookiesCache.get(groups);
+  if (cached) return cached;
+  cached = new Map<string, string>();
+  for (let i = 0; i < groups.length; i++) {
+    const quotes = groups[i].quotes;
+    for (let j = 0; j < quotes.length; j++) {
+      const q = quotes[j];
+      if (!CATALOG_BOOKMAKER_IDS.has(q.bookmakerId) && !cached.has(q.bookmakerId)) {
+        cached.set(q.bookmakerId, q.bookmakerName);
+      }
+    }
+  }
+  groupsExtraBookiesCache.set(groups, cached);
+  return cached;
+}
+
+function getExtraBookiesFromDutcher(
+  dutcherRows: ReadonlyArray<{ legs: ReadonlyArray<{ bookmakerId: string; bookmakerName: string }> }>
+): Map<string, string> {
+  let cached = dutcherExtraBookiesCache.get(dutcherRows);
+  if (cached) return cached;
+  cached = new Map<string, string>();
+  for (let i = 0; i < dutcherRows.length; i++) {
+    const legs = dutcherRows[i].legs;
+    for (let j = 0; j < legs.length; j++) {
+      const leg = legs[j];
+      if (!CATALOG_BOOKMAKER_IDS.has(leg.bookmakerId) && !cached.has(leg.bookmakerId)) {
+        cached.set(leg.bookmakerId, leg.bookmakerName);
+      }
+    }
+  }
+  dutcherExtraBookiesCache.set(dutcherRows, cached);
+  return cached;
+}
+
 /**
  * Build bookmaker filter options combining live source status, scraper enabled flags
  * (marking deselected bookmakers or errored sites as disabled with an explanatory tooltip),
@@ -110,22 +181,41 @@ export function buildBookmakerSourceOptions(
     map.set(s.id, buildOption(s.id, s.name, s));
   }
 
-  for (const r of snapshot.rows) {
-    if (!map.has(r.bookmakerId)) {
-      map.set(r.bookmakerId, buildOption(r.bookmakerId, r.bookmakerName));
+  // Fast path: if all catalog bookmakers are already present in snapshot.sources,
+  // only add cached non-catalog bookmakers discovered from rows/groups/dutcher (O(1) WeakMap hit).
+  const hasAllCatalogInSources = map.size >= CATALOG_BOOKMAKER_IDS.size;
+  if (hasAllCatalogInSources) {
+    for (const [id, name] of getExtraBookiesFromRows(snapshot.rows)) {
+      if (!map.has(id)) map.set(id, buildOption(id, name));
     }
-  }
-  for (const g of snapshot.backMarketGroups ?? []) {
-    for (const q of g.quotes) {
-      if (!map.has(q.bookmakerId)) {
-        map.set(q.bookmakerId, buildOption(q.bookmakerId, q.bookmakerName));
+    if (snapshot.backMarketGroups && snapshot.backMarketGroups.length > 0) {
+      for (const [id, name] of getExtraBookiesFromGroups(snapshot.backMarketGroups)) {
+        if (!map.has(id)) map.set(id, buildOption(id, name));
       }
     }
-  }
-  for (const dr of snapshot.dutcherRows ?? []) {
-    for (const leg of dr.legs) {
-      if (!map.has(leg.bookmakerId)) {
-        map.set(leg.bookmakerId, buildOption(leg.bookmakerId, leg.bookmakerName));
+    if (snapshot.dutcherRows && snapshot.dutcherRows.length > 0) {
+      for (const [id, name] of getExtraBookiesFromDutcher(snapshot.dutcherRows)) {
+        if (!map.has(id)) map.set(id, buildOption(id, name));
+      }
+    }
+  } else {
+    for (const r of snapshot.rows) {
+      if (!map.has(r.bookmakerId)) {
+        map.set(r.bookmakerId, buildOption(r.bookmakerId, r.bookmakerName));
+      }
+    }
+    for (const g of snapshot.backMarketGroups ?? []) {
+      for (const q of g.quotes) {
+        if (!map.has(q.bookmakerId)) {
+          map.set(q.bookmakerId, buildOption(q.bookmakerId, q.bookmakerName));
+        }
+      }
+    }
+    for (const dr of snapshot.dutcherRows ?? []) {
+      for (const leg of dr.legs) {
+        if (!map.has(leg.bookmakerId)) {
+          map.set(leg.bookmakerId, buildOption(leg.bookmakerId, leg.bookmakerName));
+        }
       }
     }
   }

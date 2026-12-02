@@ -113,6 +113,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
 
     const valueNavItems: PaletteItem[] = [
@@ -449,17 +450,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       onRun: () => onSelectTheme(t.id),
     }));
 
-    // Live events matching query (or top 5 highest-rating rows when query is empty)
-    const sortedRows = [...snapshot.rows].sort((a, b) => b.ratingNormal - a.ratingNormal);
-    const matchingRows = (
-      q
-        ? sortedRows.filter((r) =>
-            `${r.eventName} ${r.league} ${r.selectionLabel} ${r.bookmakerName} ${r.exchangeName}`
-              .toLowerCase()
-              .includes(q)
-          )
-        : sortedRows
-    ).slice(0, q ? 10 : 4);
+    // Live events matching query (or top 4 highest-rating rows when query is empty) without sorting all 40k rows
+    const topLimit = q ? 10 : 4;
+    const matchingRows: OddsmatcherRow[] = [];
+    for (const r of snapshot.rows) {
+      if (q) {
+        const hay = `${r.eventName} ${r.league} ${r.selectionLabel} ${r.bookmakerName} ${r.exchangeName}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      if (
+        matchingRows.length < topLimit ||
+        r.ratingNormal > matchingRows[matchingRows.length - 1].ratingNormal
+      ) {
+        let pos = matchingRows.length;
+        while (pos > 0 && r.ratingNormal > matchingRows[pos - 1].ratingNormal) {
+          pos--;
+        }
+        matchingRows.splice(pos, 0, r);
+        if (matchingRows.length > topLimit) matchingRows.pop();
+      }
+    }
 
     const liveEventItems: PaletteItem[] = matchingRows.map((row) => ({
       id: `row-${row.id}`,
@@ -499,6 +509,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       ...filterStatic(themeItems),
     ];
   }, [
+    open,
     query,
     workspace,
     snapshot.rows,

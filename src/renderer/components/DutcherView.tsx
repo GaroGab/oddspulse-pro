@@ -97,6 +97,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
   const [selectedMatcherRow, setSelectedMatcherRow] = useState<PuntaPuntaCandidateRow | null>(null);
 
   const filtered = useMemo(() => {
+    if (subTab !== 'auto') return [];
     const q = search.trim().toLowerCase();
     return snapshot.dutcherRows.filter((d) => {
       if (sport !== 'ALL' && d.sport !== sport) return false;
@@ -108,16 +109,31 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
       }
       return true;
     });
-  }, [snapshot.dutcherRows, search, sport, market, onlySurebets]);
+  }, [subTab, snapshot.dutcherRows, search, sport, market, onlySurebets]);
 
   const surebetsCount = useMemo(
-    () => snapshot.dutcherRows.filter((d) => d.isSurebet).length,
-    [snapshot.dutcherRows]
+    () => (subTab === 'auto' ? snapshot.dutcherRows.filter((d) => d.isSurebet).length : 0),
+    [subTab, snapshot.dutcherRows]
   );
 
   const enabledBookmakers = useMemo(
-    () => getEnabledBookmakerOptions(snapshot, enabledSources),
-    [snapshot, enabledSources]
+    () =>
+      getEnabledBookmakerOptions(
+        {
+          sources: snapshot.sources,
+          rows: snapshot.rows,
+          backMarketGroups: snapshot.backMarketGroups,
+          dutcherRows: snapshot.dutcherRows,
+        },
+        enabledSources
+      ),
+    [
+      snapshot.sources,
+      snapshot.rows,
+      snapshot.backMarketGroups,
+      snapshot.dutcherRows,
+      enabledSources,
+    ]
   );
   const hasInsufficientBookmakers = enabledBookmakers.length < 2;
   const hasActiveFilters =

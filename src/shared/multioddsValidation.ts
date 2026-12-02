@@ -1,4 +1,4 @@
-import { matchesDateRange } from './dateRange';
+import { matchesDateRange, parseTimestampMs } from './dateRange';
 import { isRowSurebet, matchesWatchLeagues } from './ratingWatch';
 import type { BetMode, DateRangeValue, MarketType, OddsmatcherRow, SportKey } from './types';
 
@@ -42,36 +42,66 @@ function formatShortGap(mins: number): string {
  */
 export function sortMultipleLegs(legs: OddsmatcherRow[]): OddsmatcherRow[] {
   return [...legs].sort(
-    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+    (a, b) => parseTimestampMs(a.startTime) - parseTimestampMs(b.startTime)
   );
 }
 
-/**
- * Validates whether a live event row can be added to a sequential Matched Betting multiple:
- * - Requires startTime at least `minGapMinutes` (default 120 = 2 hours) away from EVERY selected leg
- * - Enforces same bookmaker across all selections
- * - Rejects duplicate matches (same `eventKey`), already started events, invalid odds, or €0 liquidity
- */
-export function validateManualMultipleCandidate(
-  candidate: OddsmatcherRow,
-  selectedLegs: OddsmatcherRow[],
-  options: ValidateCandidateOptions = {}
-): ManualMultipleValidation {
-  const { minGapMinutes = 120, maxLegs = 8, nowMs = Date.now() } = options;
-  const sorted = sortMultipleLegs(selectedLegs);
+interface PreparedSelectedLegsContext {
+  sorted: OddsmatcherRow[];
+  idToStep: Map<string, number>;
+  eventToStep: Map<string, number>;
+  timestamps: number[];
+  firstBookmakerId: string | null;
+  firstBookmakerName: string;
+}
 
-  if (sorted.some((l) => l.id === candidate.id)) {
-    const idx = sorted.findIndex((l) => l.id === candidate.id) + 1;
+function prepareSelectedLegsContext(selectedLegs: OddsmatcherRow[]): PreparedSelectedLegsContext {
+  const sorted = sortMultipleLegs(selectedLegs);
+  const idToStep = new Map<string, number>();
+  const eventToStep = new Map<string, number>();
+  const timestamps = new Array<number>(sorted.length);
+  for (let i = 0; i < sorted.length; i++) {
+    const leg = sorted[i];
+    if (!idToStep.has(leg.id)) idToStep.set(leg.id, i + 1);
+    if (!eventToStep.has(leg.eventKey)) eventToStep.set(leg.eventKey, i + 1);
+    timestamps[i] = parseTimestampMs(leg.startTime);
+  }
+  return {
+    sorted,
+    idToStep,
+    eventToStep,
+    timestamps,
+    firstBookmakerId: sorted[0]?.bookmakerId ?? null,
+    firstBookmakerName: sorted[0]?.bookmakerName ?? '',
+  };
+}
+
+const VALIDATION_OK: ManualMultipleValidation = {
+  eligible: true,
+  reason: 'ok',
+  shortLabel: null,
+  detail: null,
+};
+
+function validateWithContext(
+  candidate: OddsmatcherRow,
+  ctx: PreparedSelectedLegsContext,
+  minGapMinutes: number,
+  maxLegs: number,
+  nowMs: number
+): ManualMultipleValidation {
+  const alreadyStep = ctx.idToStep.get(candidate.id);
+  if (alreadyStep !== undefined) {
     return {
       eligible: false,
       reason: 'already_selected',
-      shortLabel: `Step ${idx}`,
-      detail: `Questo esito è già inserito nella tua multipla allo Step ${idx}.`,
-      conflictStepIndex: idx,
+      shortLabel: `Step ${alreadyStep}`,
+      detail: `Questo esito è già inserito nella tua multipla allo Step ${alreadyStep}.`,
+      conflictStepIndex: alreadyStep,
     };
   }
 
-  if (sorted.length >= maxLegs) {
+  if (ctx.sorted.length >= maxLegs) {
     return {
       eligible: false,
       reason: 'max_legs',
@@ -80,7 +110,7 @@ export function validateManualMultipleCandidate(
     };
   }
 
-  const candTs = new Date(candidate.startTime).getTime();
+  const candTs = parseTimestampMs(candidate.startTime);
   if (!Number.isFinite(candTs) || candTs <= nowMs) {
     return {
       eligible: false,
@@ -112,34 +142,33 @@ export function validateManualMultipleCandidate(
     };
   }
 
-  if (sorted.length > 0 && candidate.bookmakerId !== sorted[0].bookmakerId) {
+  if (ctx.firstBookmakerId !== null && candidate.bookmakerId !== ctx.firstBookmakerId) {
     return {
       eligible: false,
       reason: 'different_bookmaker',
       shortLabel: 'Book diverso',
-      detail: `La multipla richiede lo stesso bookmaker (${sorted[0].bookmakerName}).`,
+      detail: `La multipla richiede lo stesso bookmaker (${ctx.firstBookmakerName}).`,
     };
   }
 
-  const dupIdx = sorted.findIndex((l) => l.eventKey === candidate.eventKey);
-  if (dupIdx !== -1) {
+  const dupStep = ctx.eventToStep.get(candidate.eventKey);
+  if (dupStep !== undefined) {
     return {
       eligible: false,
       reason: 'same_event',
       shortLabel: 'Stesso evento',
-      detail: `Evento già presente allo Step ${dupIdx + 1}: non puoi inserire due esiti dello stesso match.`,
-      conflictStepIndex: dupIdx + 1,
+      detail: `Evento già presente allo Step ${dupStep}: non puoi inserire due esiti dello stesso match.`,
+      conflictStepIndex: dupStep,
     };
   }
 
-  if (minGapMinutes > 0 && sorted.length > 0) {
+  if (minGapMinutes > 0 && ctx.sorted.length > 0) {
     const requiredMs = minGapMinutes * 60_000;
     let worstIdx = -1;
     let smallestDiffMs = Infinity;
 
-    for (let i = 0; i < sorted.length; i++) {
-      const legTs = new Date(sorted[i].startTime).getTime();
-      const diffMs = Math.abs(candTs - legTs);
+    for (let i = 0; i < ctx.timestamps.length; i++) {
+      const diffMs = Math.abs(candTs - ctx.timestamps[i]);
       if (diffMs < requiredMs && diffMs < smallestDiffMs) {
         smallestDiffMs = diffMs;
         worstIdx = i;
@@ -154,19 +183,30 @@ export function validateManualMultipleCandidate(
         eligible: false,
         reason: 'time_gap',
         shortLabel: gapMin === 0 ? 'Stesso orario' : `Gap < ${reqStr} (${gapStr})`,
-        detail: `Distanza ${gapStr} da Step ${worstIdx + 1} (${sorted[worstIdx].eventName}): servono almeno ${reqStr} tra eventi consecutivi.`,
+        detail: `Distanza ${gapStr} da Step ${worstIdx + 1} (${ctx.sorted[worstIdx].eventName}): servono almeno ${reqStr} tra eventi consecutivi.`,
         conflictStepIndex: worstIdx + 1,
         gapMinutes: gapMin,
       };
     }
   }
 
-  return {
-    eligible: true,
-    reason: 'ok',
-    shortLabel: null,
-    detail: null,
-  };
+  return VALIDATION_OK;
+}
+
+/**
+ * Validates whether a live event row can be added to a sequential Matched Betting multiple:
+ * - Requires startTime at least `minGapMinutes` (default 120 = 2 hours) away from EVERY selected leg
+ * - Enforces same bookmaker across all selections
+ * - Rejects duplicate matches (same `eventKey`), already started events, invalid odds, or €0 liquidity
+ */
+export function validateManualMultipleCandidate(
+  candidate: OddsmatcherRow,
+  selectedLegs: OddsmatcherRow[],
+  options: ValidateCandidateOptions = {}
+): ManualMultipleValidation {
+  const { minGapMinutes = 120, maxLegs = 8, nowMs = Date.now() } = options;
+  const ctx = prepareSelectedLegsContext(selectedLegs);
+  return validateWithContext(candidate, ctx, minGapMinutes, maxLegs, nowMs);
 }
 
 export interface FilterManualMultioddsCatalogInput {
@@ -235,8 +275,14 @@ export function filterManualMultioddsCatalog(
   } = input;
 
   const q = search.trim().toLowerCase();
+  const selectedCtx = prepareSelectedLegsContext(selectedLegs);
   const lockedBookmakerId = selectedLegs[0]?.bookmakerId ?? null;
-  const effectiveBookmakerIds = lockedBookmakerId ? [lockedBookmakerId] : bookmakerIds;
+  const effectiveBookmakerSet = lockedBookmakerId
+    ? new Set<string>([lockedBookmakerId])
+    : bookmakerIds.length > 0
+      ? new Set<string>(bookmakerIds)
+      : null;
+  const exchangeSet = exchangeIds.length > 0 ? new Set<string>(exchangeIds) : null;
   const effMinOdds = minLegOdds > 0 ? minLegOdds : 1.01;
   const effMaxOdds = maxLegOdds >= 1.05 ? maxLegOdds : Infinity;
 
@@ -248,8 +294,8 @@ export function filterManualMultioddsCatalog(
     if (sport !== 'ALL' && row.sport !== sport) continue;
     if (leagues.length > 0 && !matchesWatchLeagues(leagues, row.league, row.sport)) continue;
     if (market !== 'ALL' && row.marketType !== market) continue;
-    if (exchangeIds.length > 0 && !exchangeIds.includes(row.exchangeId)) continue;
-    if (effectiveBookmakerIds.length > 0 && !effectiveBookmakerIds.includes(row.bookmakerId)) {
+    if (exchangeSet && !exchangeSet.has(row.exchangeId)) continue;
+    if (effectiveBookmakerSet && !effectiveBookmakerSet.has(row.bookmakerId)) {
       continue;
     }
 
@@ -271,11 +317,7 @@ export function filterManualMultioddsCatalog(
       if (!hay.includes(q)) continue;
     }
 
-    const validation = validateManualMultipleCandidate(row, selectedLegs, {
-      minGapMinutes,
-      maxLegs,
-      nowMs,
-    });
+    const validation = validateWithContext(row, selectedCtx, minGapMinutes, maxLegs, nowMs);
 
     if (validation.eligible) eligibleCount++;
     else if (validation.reason !== 'already_selected') ineligibleCount++;
