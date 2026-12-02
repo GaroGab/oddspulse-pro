@@ -174,13 +174,13 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
   return (
     <div className="flex h-full flex-col gap-4 overflow-hidden">
       {/* Top Header + Subtab Switcher */}
-      <div className="glass-panel flex flex-col gap-3 rounded-2xl p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
+      <div className="glass-panel shrink-0 flex flex-col gap-3 rounded-2xl p-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
               <Scale className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <h1 className="font-display text-base font-bold text-white">
                 {subTab === 'auto'
                   ? 'Dutcher & Surebet Scanner (Bookmaker vs Bookmaker)'
@@ -189,26 +189,27 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
               <p className="text-[11px] text-slate-400">
                 {subTab === 'auto'
                   ? 'Copertura a 2 o 3 esiti senza Exchange confrontando in tempo reale le quote migliori tra tutti i bookmaker.'
-                  : 'Confronta manualmente qualsiasi bookmaker Punta 1 con le coperture migliori usando tutti i filtri e le modalità dell\'Oddsmatcher.'}
+                  : 'Confronta qualsiasi bookmaker Punta 1 con le coperture migliori usando filtri e modalità dell\'Oddsmatcher.'}
               </p>
             </div>
           </div>
 
           <SlidingPillTrack
             activeKey={subTab}
-            pillClassName="rounded-lg bg-brand-500 shadow-[0_0_14px_rgba(245,158,11,0.35)]"
-            className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+            measureDep={snapshot.dutcherRows.length}
+            pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400 shadow-glow"
+            className="flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
           >
             <button
               type="button"
               data-pill-key="auto"
               data-testid="dutcher-subtab-auto"
               onClick={() => setSubTab('auto')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                subTab === 'auto' ? 'font-bold text-slate-950' : 'text-slate-400 hover:text-slate-200'
+              className={`relative z-10 inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                subTab === 'auto' ? 'text-slate-950' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Zap className="h-3.5 w-3.5" />
+              <Zap className="h-3.5 w-3.5 shrink-0" />
               Scanner Automatico
               <span
                 className={`rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
@@ -225,11 +226,11 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
               data-pill-key="matcher"
               data-testid="dutcher-subtab-matcher"
               onClick={() => setSubTab('matcher')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                subTab === 'matcher' ? 'font-bold text-slate-950' : 'text-slate-400 hover:text-slate-200'
+              className={`relative z-10 inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                subTab === 'matcher' ? 'text-slate-950' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Table2 className="h-3.5 w-3.5" />
+              <Table2 className="h-3.5 w-3.5 shrink-0" />
               Oddsmatcher Punta-Punta
             </button>
           </SlidingPillTrack>

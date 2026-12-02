@@ -255,15 +255,15 @@ export const ValueCalculatorView: React.FC<ValueCalculatorViewProps> = ({
   return (
     <div
       data-testid="value-calculator-view"
-      className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto pr-1 pb-4"
+      className="scroll-shadow-y h-full min-h-0 space-y-3.5 overflow-y-auto [scrollbar-gutter:stable] pr-1 pb-4"
     >
       {/* Header + Sub-tabs */}
-      <header className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex items-center gap-3">
+      <header className="glass-panel flex flex-col gap-3 rounded-2xl px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-400/45 bg-gradient-to-br from-sky-500/25 to-emerald-500/20 text-sky-300">
             <Calculator className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-base font-bold text-white">
               Calcolatore Quantitativo Value Betting
             </h1>
@@ -275,15 +275,15 @@ export const ValueCalculatorView: React.FC<ValueCalculatorViewProps> = ({
 
         <SlidingPillTrack
           activeKey={subTab}
-          className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+          className="inline-flex shrink-0 items-stretch rounded-xl border border-slate-800 bg-slate-950/90 p-1"
           pillClassName="rounded-lg border border-emerald-400/45 bg-emerald-500/20"
         >
           {(
             [
-              { id: 'devig', label: 'No-Vig & Devig', icon: <Scale className="h-3.5 w-3.5" /> },
-              { id: 'kelly', label: 'Kelly & Bankroll', icon: <Target className="h-3.5 w-3.5" /> },
-              { id: 'clv', label: 'CLV & Quote', icon: <TrendingUp className="h-3.5 w-3.5" /> },
-              { id: 'skill', label: 'Skill vs Fortuna', icon: <Award className="h-3.5 w-3.5" /> },
+              { id: 'devig', label: 'No-Vig & Devig', icon: <Scale className="h-3.5 w-3.5 shrink-0" /> },
+              { id: 'kelly', label: 'Kelly & Bankroll', icon: <Target className="h-3.5 w-3.5 shrink-0" /> },
+              { id: 'clv', label: 'CLV & Quote', icon: <TrendingUp className="h-3.5 w-3.5 shrink-0" /> },
+              { id: 'skill', label: 'Skill vs Fortuna', icon: <Award className="h-3.5 w-3.5 shrink-0" /> },
             ] as const
           ).map((t) => (
             <button
@@ -292,7 +292,7 @@ export const ValueCalculatorView: React.FC<ValueCalculatorViewProps> = ({
               data-pill-key={t.id}
               data-testid={`vb-calc-tab-${t.id}`}
               onClick={() => setSubTab(t.id)}
-              className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                 subTab === t.id ? 'text-emerald-200' : 'text-slate-400 hover:text-white'
               }`}
             >

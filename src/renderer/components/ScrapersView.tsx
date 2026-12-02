@@ -174,23 +174,23 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
           <div className="aurora-bar h-[2px] w-full shrink-0" />
 
           {/* Sticky Top Navigation Bar */}
-          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-950/85 px-5 py-2.5">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-950/85 px-5 py-2.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => setActivePage('overview')}
                 data-testid="back-to-scrapers"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-xs font-bold text-slate-200 transition-colors hover:border-brand-400/55 hover:bg-slate-800/90 hover:text-white"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-1.5 text-xs font-bold text-slate-200 transition-colors hover:border-brand-400/55 hover:bg-slate-800/90 hover:text-white"
               >
                 <ArrowLeft className="h-3.5 w-3.5 text-brand-300" />
                 <span>Torna al Motore Scraping</span>
               </button>
 
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-sm font-bold text-white">
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate font-display text-sm font-bold text-white">
                   Bookmaker & Fonti Live
                 </h1>
-                <span className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                <span className="shrink-0 whitespace-nowrap rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
                   {telemetryStats.okCount} / {telemetryStats.enabledCount} connesse
                 </span>
               </div>
@@ -202,7 +202,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
               whileTap={{ scale: 0.96 }}
               onClick={onRunScrape}
               disabled={snapshot.stats.isRunning}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-300 to-accent-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-glow transition hover:brightness-110 disabled:opacity-60"
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-brand-300 to-accent-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-glow transition hover:brightness-110 disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${snapshot.stats.isRunning ? 'animate-spin' : ''}`} />
               {snapshot.stats.isRunning ? 'Scansione in corso...' : 'Aggiorna Fonti'}
@@ -368,6 +368,10 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
 
                         {/* Enable/Disable Toggle */}
                         <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isEnabled}
+                          aria-label={`${isEnabled ? 'Disattiva' : 'Attiva'} fonte ${src.name}`}
                           onClick={() => toggleSource(src.id)}
                           className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
                             isEnabled ? 'bg-brand-400' : 'bg-slate-700'
@@ -487,20 +491,22 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
   return (
     <div className="view-enter flex h-full flex-col gap-3.5 overflow-y-auto pr-1 pb-2">
       {/* Top Engine Control Bar */}
-      <div className="glass-panel shrink-0 flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
-        <div className="flex items-center gap-3">
-          <RadarScannerIcon
-            active={Boolean(snapshot.stats.isRunning || autoScrapeActive)}
-            size={42}
-          />
-          <div>
+      <div className="glass-panel shrink-0 flex flex-col gap-3 rounded-2xl p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="shrink-0">
+            <RadarScannerIcon
+              active={Boolean(snapshot.stats.isRunning || autoScrapeActive)}
+              size={42}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-base font-bold text-white">
                 Motore di Scraping Live & Telemetria
               </h1>
               <span
                 data-testid="scrapers-auto-status-badge"
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${
                   autoScrapeActive
                     ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
                     : 'border-amber-400/40 bg-amber-500/15 text-amber-300'
@@ -522,7 +528,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {autoScrapeActive || snapshot.stats.isRunning ? (
             <motion.button
               key="scrapers-auto-stop"
@@ -980,9 +986,9 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden border-t border-slate-800/80"
             >
-              <div className="max-h-72 overflow-y-auto bg-black/45 p-3 font-mono text-[11px] space-y-1">
+              <div className="modal-scroll scroll-shadow-y select-text max-h-72 overflow-y-auto bg-black/45 p-3 font-mono text-[11px] space-y-1">
                 {filteredLogs.length === 0 ? (
-                  <div className="text-slate-600">
+                  <div className="text-slate-400">
                     {snapshot.logs.length === 0
                       ? 'In attesa di eventi dallo scraper...'
                       : 'Nessun evento registrato per questo filtro.'}
@@ -990,7 +996,7 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
                 ) : (
                   filteredLogs.map((log) => (
                     <div key={log.id} className="flex items-start gap-2.5 leading-relaxed">
-                      <span className="shrink-0 text-slate-600">
+                      <span className="shrink-0 text-slate-500">
                         {new Date(log.timestamp).toLocaleTimeString('it-IT')}
                       </span>
                       <span

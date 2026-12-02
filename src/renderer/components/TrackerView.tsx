@@ -290,15 +290,15 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   return (
     <div
       data-testid="profit-tracker-view"
-      className="relative flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto pr-1 pb-4"
+      className="relative h-full min-h-0 space-y-3.5 overflow-y-auto [scrollbar-gutter:stable] pr-1 pb-4"
     >
       {/* Topbar Profit Tracker */}
-      <header className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="glass-panel flex flex-col gap-3 rounded-2xl px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
             <TrendingUp className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-base font-extrabold tracking-tight text-white">
                 Profit <span className="text-brand-300">Tracker</span>
@@ -308,7 +308,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   type="button"
                   onClick={handleJumpFirstPending}
                   title="Vai alla prima operazione in corso nel calendario"
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200 transition hover:bg-amber-500/25"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200 transition hover:bg-amber-500/25"
                 >
                   <Clock className="h-3 w-3" />
                   {aggregates.pendingCount} in corso ({formatSignedEuro(aggregates.pendingExpectedTotal)})
@@ -321,23 +321,23 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {/* Switcher vista Calendario / Registro & Grafici */}
           <SlidingPillTrack
             activeKey={subTab}
             pillClassName="rounded-lg bg-slate-800 shadow-inner"
-            className="flex items-center rounded-xl border border-slate-800 bg-slate-950/85 p-0.5"
+            className="flex shrink-0 items-center rounded-xl border border-slate-800 bg-slate-950/85 p-0.5"
           >
             <button
               type="button"
               data-pill-key="calendar"
               data-testid="tracker-tab-calendar"
               onClick={() => setSubTab('calendar')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 subTab === 'calendar' ? 'text-brand-200' : 'text-slate-400 hover:text-white'
               }`}
             >
-              <CalendarDays className="h-3.5 w-3.5" />
+              <CalendarDays className="h-3.5 w-3.5 shrink-0" />
               Calendario
             </button>
             <button
@@ -345,11 +345,11 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               data-pill-key="ledger"
               data-testid="tracker-tab-ledger"
               onClick={() => setSubTab('ledger')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 subTab === 'ledger' ? 'text-brand-200' : 'text-slate-400 hover:text-white'
               }`}
             >
-              <BarChart3 className="h-3.5 w-3.5" />
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
               Registro &amp; Grafici
             </button>
           </SlidingPillTrack>

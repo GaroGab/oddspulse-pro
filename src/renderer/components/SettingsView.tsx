@@ -25,6 +25,7 @@ import {
   type ThemeId,
 } from '../../shared/types';
 import { SlidingPillTrack } from './SlidingPillTrack';
+import { getSliderProgressStyle } from '../utils/a11y';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -195,14 +196,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto pr-1">
+    <div className="scroll-shadow-y h-full space-y-4 overflow-y-auto [scrollbar-gutter:stable] pr-1">
       {/* Header */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-accent-500 text-slate-950 shadow-glow">
+      <div className="glass-panel flex flex-col gap-3 rounded-2xl p-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-accent-500 text-slate-950 shadow-glow">
             <Settings className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-base font-bold text-white">
               Impostazioni Schermata, Layout & Terminale
             </h1>
@@ -214,7 +215,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <button
           onClick={() => void resetDefaults()}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700/80 bg-slate-900/80 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           Ripristina Predefiniti
@@ -384,8 +385,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="glass-card rounded-xl p-3">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-slate-300">Larghezza (px)</label>
+                <label htmlFor="settings-window-width" className="text-[11px] font-semibold text-slate-300">
+                  Larghezza (px)
+                </label>
                 <input
+                  id="settings-window-width"
                   type="number"
                   min={960}
                   max={displayInfo.workAreaWidth}
@@ -397,14 +401,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <input
                 type="range"
+                aria-label="Larghezza finestra in pixel"
                 min={960}
                 max={Math.max(1280, displayInfo.workAreaWidth)}
                 step={20}
                 value={draftWidth}
+                style={getSliderProgressStyle(draftWidth, 960, Math.max(1280, displayInfo.workAreaWidth))}
                 onChange={(e) => setDraftWidth(parseInt(e.target.value, 10))}
                 className="pulse-slider mt-3 w-full"
               />
-              <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+              <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-400">
                 <span>960px</span>
                 <span>Max {displayInfo.workAreaWidth}px</span>
               </div>
@@ -412,8 +418,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="glass-card rounded-xl p-3">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-slate-300">Altezza (px)</label>
+                <label htmlFor="settings-window-height" className="text-[11px] font-semibold text-slate-300">
+                  Altezza (px)
+                </label>
                 <input
+                  id="settings-window-height"
                   type="number"
                   min={620}
                   max={displayInfo.workAreaHeight}
@@ -425,14 +434,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <input
                 type="range"
+                aria-label="Altezza finestra in pixel"
                 min={620}
                 max={Math.max(760, displayInfo.workAreaHeight)}
                 step={20}
                 value={draftHeight}
+                style={getSliderProgressStyle(draftHeight, 620, Math.max(760, displayInfo.workAreaHeight))}
                 onChange={(e) => setDraftHeight(parseInt(e.target.value, 10))}
                 className="pulse-slider mt-3 w-full"
               />
-              <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+              <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-400">
                 <span>620px</span>
                 <span>Max {displayInfo.workAreaHeight}px</span>
               </div>
@@ -585,10 +596,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <input
               type="range"
+              aria-label="Zoom schermata interfaccia"
               min={0.75}
               max={1.35}
               step={0.05}
               value={settings.uiScale}
+              style={getSliderProgressStyle(settings.uiScale, 0.75, 1.35)}
               onChange={(e) => void applyZoom(parseFloat(e.target.value))}
               className="pulse-slider mt-3 w-full"
             />
@@ -596,11 +609,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {ZOOM_PRESETS.map((z) => (
                 <button
                   key={z.label}
+                  type="button"
                   onClick={() => void applyZoom(z.val)}
                   className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                     Math.abs(settings.uiScale - z.val) < 0.02
                       ? 'border-brand-400/60 bg-brand-500/20 text-brand-200'
-                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                      : 'border-slate-700/80 bg-slate-950 text-slate-300 hover:border-slate-600 hover:text-white'
                   }`}
                 >
                   {z.label}
@@ -621,19 +635,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <input
               type="range"
+              aria-label="Larghezza finestra calcolatore Punta-Banca"
               min={460}
-              max={760}
+              max={920}
               step={10}
               value={settings.drawerWidth}
+              style={getSliderProgressStyle(settings.drawerWidth, 460, 920)}
               onChange={(e) =>
                 onUpdateSettings({ drawerWidth: parseInt(e.target.value, 10) })
               }
               className="pulse-slider mt-3 w-full"
             />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+            <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-400">
               <span>Compatta (460px)</span>
-              <span>Media (610px)</span>
-              <span>Ampia • Default (760px)</span>
+              <span>2 Colonne (760px)</span>
+              <span>Ampia (920px)</span>
             </div>
           </div>
         </div>
@@ -642,7 +658,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center gap-2">
             <LayoutPanelLeft className="h-4 w-4 text-accent-400" />
             <h2 className="font-display text-sm font-bold text-white">
-              Spazi, Densità Tabelle & Effetti Visivi
+              Spazi, Densità Tabelle &amp; Effetti Visivi
             </h2>
           </div>
 
@@ -651,10 +667,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <div className="text-xs font-semibold text-white">Barra Laterale Compatta</div>
               <div className="text-[11px] text-slate-400">
-                Riduci la sidebar a sole icone (76px) per allargare le tabelle Oddsmatcher.
+                Riduci la sidebar a sole icone (80px) per allargare le tabelle Oddsmatcher.
               </div>
             </div>
             <button
+              type="button"
+              role="switch"
+              aria-checked={settings.sidebarCompact}
+              aria-label="Barra laterale compatta"
               onClick={() => onUpdateSettings({ sidebarCompact: !settings.sidebarCompact })}
               className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
                 settings.sidebarCompact ? 'bg-brand-400' : 'bg-slate-700'
@@ -693,7 +713,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className={`relative z-10 rounded-lg py-1.5 text-xs font-semibold transition ${
                     settings.tableDensity === d.id
                       ? 'text-slate-950'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   {d.label}
@@ -708,7 +728,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Sparkles className="h-4 w-4 text-brand-300" />
               <div>
                 <div className="text-xs font-semibold text-white">
-                  Effetti Visivi Aurora & Animazioni
+                  Effetti Visivi Aurora &amp; Animazioni
                 </div>
                 <div className="text-[11px] text-slate-400">
                   Sfondo luminoso animato, glow ambientale e transizioni fluide.
@@ -716,6 +736,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
             <button
+              type="button"
+              role="switch"
+              aria-checked={settings.animationsEnabled}
+              aria-label="Effetti visivi Aurora e animazioni"
               onClick={() => onUpdateSettings({ animationsEnabled: !settings.animationsEnabled })}
               className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
                 settings.animationsEnabled ? 'bg-brand-400' : 'bg-slate-700'
@@ -742,6 +766,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
             <button
+              type="button"
+              role="switch"
+              aria-checked={settings.showOddsmatcherKpis ?? true}
+              aria-label="Mostra schede riepilogo KPI nell'Oddsmatcher"
               onClick={() =>
                 onUpdateSettings({ showOddsmatcherKpis: !(settings.showOddsmatcherKpis ?? true) })
               }
@@ -770,10 +798,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-slate-500">
+            <label htmlFor="settings-default-stake" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Puntata Default (€)
             </label>
             <input
+              id="settings-default-stake"
               type="number"
               min={1}
               step={5}
@@ -781,15 +810,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) =>
                 onUpdateSettings({ defaultStake: Math.max(1, parseFloat(e.target.value) || 10) })
               }
-              className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-brand-200 focus:border-brand-400 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-brand-200 focus:border-brand-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-slate-500">
+            <label htmlFor="settings-bf-comm" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Comm. Betfair EX (%)
             </label>
             <input
+              id="settings-bf-comm"
               type="number"
               min={0}
               max={15}
@@ -800,15 +830,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   betfairCommission: Math.max(0, (parseFloat(e.target.value) || 0) / 100),
                 })
               }
-              className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-amber-300 focus:border-brand-400 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-amber-300 focus:border-brand-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-slate-500">
+            <label htmlFor="settings-betflag-comm" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Comm. Betflag EX (%)
             </label>
             <input
+              id="settings-betflag-comm"
               type="number"
               min={0}
               max={15}
@@ -819,15 +850,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   betflagCommission: Math.max(0, (parseFloat(e.target.value) || 0) / 100),
                 })
               }
-              className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-sky-300 focus:border-brand-400 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-sky-300 focus:border-brand-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-slate-500">
+            <label htmlFor="settings-smarkets-comm" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Comm. Smarkets (%)
             </label>
             <input
+              id="settings-smarkets-comm"
               type="number"
               min={0}
               max={15}
@@ -838,15 +870,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   smarketsCommission: Math.max(0, (parseFloat(e.target.value) || 0) / 100),
                 })
               }
-              className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-emerald-300 focus:border-brand-400 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-emerald-300 focus:border-brand-400 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-slate-500">
+            <label htmlFor="settings-bankroll-ex" className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Bankroll Exchange (€)
             </label>
             <input
+              id="settings-bankroll-ex"
               type="number"
               min={0}
               step={50}
@@ -856,7 +889,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   bankrollExchange: Math.max(0, parseFloat(e.target.value) || 0),
                 })
               }
-              className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-white focus:border-brand-400 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 font-mono text-xs font-bold text-white focus:border-brand-400 focus:outline-none"
             />
           </div>
         </div>
@@ -876,12 +909,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div className="glass-card flex items-center justify-between rounded-xl px-3.5 py-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="glass-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
             <div>
-              <div className="text-xs font-semibold text-white">Command Palette &amp; Ricerca</div>
+              <div className="text-xs font-semibold text-white">Command Palette</div>
               <div className="text-[10px] text-slate-400">
-                Cerca partite live, cambia tema o avvia lo scraper
+                Cerca partite live, temi o azioni
               </div>
             </div>
             <kbd className="shrink-0 rounded-lg border border-brand-400/40 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-brand-200">
@@ -889,23 +922,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </kbd>
           </div>
 
-          <div className="glass-card flex items-center justify-between rounded-xl px-3.5 py-2.5">
+          <div className="glass-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
             <div>
-              <div className="text-xs font-semibold text-white">Cambio Rapido Sezione</div>
+              <div className="text-xs font-semibold text-white">Cambio Sezione</div>
               <div className="text-[10px] text-slate-400">
-                Salta da Oddsmatcher (1) fino a Impostazioni (8)
+                Salta rapidamente tra le viste
               </div>
             </div>
             <kbd className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-slate-200">
-              Alt + 1..8
+              Alt + 1..9
             </kbd>
           </div>
 
-          <div className="glass-card flex items-center justify-between rounded-xl px-3.5 py-2.5">
+          <div className="glass-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
             <div>
-              <div className="text-xs font-semibold text-white">Chiusura Modali / Menu</div>
+              <div className="text-xs font-semibold text-white">Ricerca Tabella</div>
               <div className="text-[10px] text-slate-400">
-                Chiude calcolatore, calendario o filtri aperti
+                Focus rapido sul filtro Oddsmatcher
+              </div>
+            </div>
+            <kbd className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-slate-200">
+              /
+            </kbd>
+          </div>
+
+          <div className="glass-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
+            <div>
+              <div className="text-xs font-semibold text-white">Chiusura Modali</div>
+              <div className="text-[10px] text-slate-400">
+                Chiude calcolatore, calendario o menu
               </div>
             </div>
             <kbd className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] font-bold text-slate-200">

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -146,10 +146,33 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
     const [pageSize, setPageSize] = useState<number>(60);
     const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
     const [nowTick, setNowTick] = useState(() => Date.now());
+    const [sortAnnouncement, setSortAnnouncement] = useState('');
+    const searchInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
       const id = setInterval(() => setNowTick(Date.now()), 5000);
       return () => clearInterval(id);
+    }, []);
+
+    useEffect(() => {
+      const onSlashKey = (e: KeyboardEvent) => {
+        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setShowFilters(true);
+        requestAnimationFrame(() => searchInputRef.current?.focus());
+      };
+      window.addEventListener('keydown', onSlashKey);
+      return () => window.removeEventListener('keydown', onSlashKey);
     }, []);
 
     // Keep sport/leagues synchronized
@@ -290,14 +313,35 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
       [selectedCandidateId, scanResult.rows]
     );
 
-    const handleSort = (key: ValueBetSortKey) => {
-      if (sortBy === key) {
-        setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
-      } else {
-        setSortBy(key);
-        setSortDir(key === 'startTime' ? 'asc' : 'desc');
-      }
+    const SORT_COL_LABELS: Record<ValueBetSortKey, string> = {
+      startTime: 'Data ed Evento',
+      softOdds: 'Quota Soft',
+      evPct: 'Edge EV%',
+      kellyStake: 'Stake Kelly',
+      expectedProfit: 'EV Atteso',
+      confidence: 'Confidenza',
     };
+
+    const handleSort = (key: ValueBetSortKey) => {
+      const nextDir: 'asc' | 'desc' =
+        sortBy === key
+          ? sortDir === 'desc'
+            ? 'asc'
+            : 'desc'
+          : key === 'startTime'
+          ? 'asc'
+          : 'desc';
+      setSortBy(key);
+      setSortDir(nextDir);
+      setSortAnnouncement(
+        `Tabella ordinata per ${SORT_COL_LABELS[key]}, ordine ${
+          nextDir === 'asc' ? 'crescente' : 'decrescente'
+        }.`
+      );
+    };
+
+    const getAriaSort = (col: ValueBetSortKey): 'ascending' | 'descending' | 'none' =>
+      sortBy !== col ? 'none' : sortDir === 'asc' ? 'ascending' : 'descending';
 
     const handleResetFilters = () => {
       setSearch('');
@@ -404,17 +448,17 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
         className="flex h-full min-h-0 flex-col gap-3 overflow-hidden"
       >
         {/* Top Action & Value Parameter Bar */}
-        <header className="glass-panel flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="glass-panel shrink-0 flex flex-col gap-2.5 rounded-2xl px-4 py-2.5 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/45 bg-gradient-to-br from-emerald-500/25 to-teal-500/20 text-emerald-300 shadow-[0_0_20px_-6px_rgba(16,185,129,0.55)]">
               <Target className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h1 className="truncate font-display text-base font-bold text-white">
                   Scanner Value Betting +EV
                 </h1>
-                <span className="rounded-md border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                <span className="shrink-0 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
                   LIVE
                 </span>
               </div>
@@ -424,7 +468,7 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {/* Dedicated Value Bankroll quick edit */}
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 px-2.5 py-1">
               <Coins className="h-3.5 w-3.5 text-emerald-300" />
@@ -460,7 +504,12 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
               ))}
             </div>
 
-            <QuickPresetsMenu items={presets} onReset={handleResetFilters} buttonLabel="Preset +EV" />
+            <QuickPresetsMenu
+              items={presets}
+              onReset={handleResetFilters}
+              buttonLabel="Preset +EV"
+              menuTitle="Preset Rapidi Value Betting"
+            />
 
             <button
               type="button"
@@ -473,6 +522,8 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
 
             <button
               type="button"
+              aria-pressed={showKpis}
+              aria-label="Mostra o nascondi scheda KPI"
               onClick={() => setShowKpis((v) => !v)}
               title="Mostra/nascondi KPI"
               className={`rounded-lg border p-1.5 transition ${
@@ -486,6 +537,7 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
 
             <button
               type="button"
+              aria-pressed={showFilters}
               onClick={() => setShowFilters((v) => !v)}
               title="Mostra/nascondi filtri"
               className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
@@ -582,7 +634,7 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
 
         {/* Filter Bar */}
         {showFilters && (
-          <section className="glass-panel space-y-2.5 rounded-2xl p-3">
+          <search aria-label="Filtri Scanner Value Betting" className="glass-panel block space-y-2.5 rounded-2xl p-3">
             {/* Row 1: Sharp Benchmark, Devig, Stealth, Sport, Market, DateRange */}
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
               <div>
@@ -694,16 +746,19 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
               <div className="relative min-w-[180px] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
-                  type="text"
+                  ref={searchInputRef}
+                  type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cerca squadra, campionato o bookmaker..."
+                  placeholder="Cerca evento, lega o book... (/)"
+                  aria-label="Cerca squadra, campionato o bookmaker"
                   data-testid="vb-scanner-search"
                   className="w-full rounded-lg border border-slate-800 bg-slate-950 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
                 />
                 {search && (
                   <button
                     type="button"
+                    aria-label="Cancella ricerca"
                     onClick={() => setSearch('')}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
                   >
@@ -816,7 +871,7 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
                 <span>Reset</span>
               </button>
             </div>
-          </section>
+          </search>
         )}
 
         {/* Main Table Container */}
@@ -894,68 +949,91 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
               </div>
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div
+              role="region"
+              aria-label="Tabella opportunità Value Betting"
+              tabIndex={0}
+              className="table-scroll-region min-h-0 flex-1 overflow-auto focus:outline-none"
+            >
+              <div role="status" aria-live="polite" className="visually-hidden">
+                {sortAnnouncement}
+              </div>
               <table className="w-full min-w-[1040px] border-collapse text-left">
-                <thead className="sticky top-0 z-20 border-b border-slate-800 bg-[var(--bg-thead)] text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <caption className="visually-hidden">
+                  Opportunità Value Betting ordinate per colonna selezionata
+                </caption>
+                <thead className="sticky-thead sticky top-0 z-20 border-b border-slate-800 bg-[var(--bg-thead)] text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   <tr>
-                    <th className="px-3 py-2.5">
+                    <th scope="col" aria-sort={getAriaSort('startTime')} className="px-3 py-2.5">
                       <button
                         type="button"
+                        data-no-press="true"
+                        aria-description="Ordinabile"
                         onClick={() => handleSort('startTime')}
                         className="flex items-center gap-1 hover:text-white"
                       >
                         Data / Evento <SortIcon col="startTime" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5">Mercato &amp; Esito</th>
-                    <th className="px-3 py-2.5">Bookmaker Soft</th>
-                    <th className="px-3 py-2.5 text-right">
+                    <th scope="col" className="px-3 py-2.5">Mercato &amp; Esito</th>
+                    <th scope="col" className="px-3 py-2.5">Bookmaker Soft</th>
+                    <th scope="col" aria-sort={getAriaSort('softOdds')} className="px-3 py-2.5 text-right">
                       <button
                         type="button"
+                        data-no-press="true"
+                        aria-description="Ordinabile"
                         onClick={() => handleSort('softOdds')}
                         className="ml-auto flex items-center gap-1 hover:text-white"
                       >
                         Soft / Fair <SortIcon col="softOdds" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5 text-right">
+                    <th scope="col" aria-sort={getAriaSort('evPct')} className="px-3 py-2.5 text-right">
                       <button
                         type="button"
+                        data-no-press="true"
+                        aria-description="Ordinabile"
                         onClick={() => handleSort('evPct')}
                         className="ml-auto flex items-center gap-1 hover:text-white"
                       >
                         Edge (+EV%) <SortIcon col="evPct" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5 text-right">
+                    <th scope="col" aria-sort={getAriaSort('kellyStake')} className="px-3 py-2.5 text-right">
                       <button
                         type="button"
+                        data-no-press="true"
+                        aria-description="Ordinabile"
                         onClick={() => handleSort('kellyStake')}
                         className="ml-auto flex items-center gap-1 hover:text-white"
                       >
                         Stake Kelly <SortIcon col="kellyStake" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5 text-right">
+                    <th scope="col" aria-sort={getAriaSort('expectedProfit')} className="px-3 py-2.5 text-right">
                       <button
                         type="button"
+                        data-no-press="true"
+                        aria-description="Ordinabile"
                         onClick={() => handleSort('expectedProfit')}
                         className="ml-auto flex items-center gap-1 hover:text-white"
                       >
                         EV Atteso <SortIcon col="expectedProfit" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5">Benchmark Sharp</th>
-                    <th className="px-3 py-2.5 text-center">
+                    <th scope="col" className="px-3 py-2.5">Benchmark Sharp</th>
+                    <th scope="col" aria-sort={getAriaSort('confidence')} className="px-3 py-2.5 text-center">
                       <button
                         type="button"
+                        data-no-press="true"
+                        aria-description="Ordinabile"
                         onClick={() => handleSort('confidence')}
                         className="mx-auto flex items-center gap-1 hover:text-white"
                       >
                         Conf. <SortIcon col="confidence" />
                       </button>
                     </th>
-                    <th className="px-3 py-2.5 text-right">Azione</th>
+                    <th scope="col" className="px-3 py-2.5 text-right">Azione</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-xs">
@@ -967,7 +1045,7 @@ export const ValueScannerView: React.FC<ValueScannerViewProps> = React.memo(
                         key={row.id}
                         data-testid="vb-scanner-row"
                         onClick={() => setSelectedCandidateId(row.id)}
-                        className="cursor-pointer transition-colors hover:bg-emerald-500/[0.06]"
+                        className="table-row-interactive cursor-pointer transition-colors hover:bg-emerald-500/[0.06]"
                       >
                         {/* Event & Kickoff */}
                         <td className={`px-3 ${rowPad} max-w-[230px]`}>

@@ -138,15 +138,15 @@ export const ValueSimulatorView: React.FC<ValueSimulatorViewProps> = ({ settings
   return (
     <div
       data-testid="value-simulator-view"
-      className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto pr-1 pb-4"
+      className="scroll-shadow-y h-full min-h-0 space-y-3.5 overflow-y-auto [scrollbar-gutter:stable] pr-1 pb-4"
     >
       {/* Header */}
-      <header className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex items-center gap-3">
+      <header className="glass-panel flex flex-col gap-3 rounded-2xl px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/45 bg-gradient-to-br from-violet-500/25 to-emerald-500/20 text-violet-300">
             <Activity className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-base font-bold text-white">
               Simulatore Varianza &amp; Monte Carlo
             </h1>
@@ -156,7 +156,7 @@ export const ValueSimulatorView: React.FC<ValueSimulatorViewProps> = ({ settings
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {SIM_PRESETS.map((p) => (
             <button
               key={p.id}

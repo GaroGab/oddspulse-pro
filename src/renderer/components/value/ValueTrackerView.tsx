@@ -50,6 +50,7 @@ import {
   exportValueTrackerToJson,
   type ValueBetInput,
 } from '../../../shared/valueTracker';
+import { useDialogFocus } from '../../utils/a11y';
 import { formatEuro, formatOdds } from '../../utils/format';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { BookmakerIcon } from '../BookmakerIcon';
@@ -146,6 +147,8 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [deletedUndo, setDeletedUndo] = useState<ValueBetRecord | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const manualDialogRef = useRef<HTMLFormElement>(null);
+  useDialogFocus(dialogOpen, manualDialogRef);
 
   // Manual Bet Dialog state
   const [draftDate, setDraftDate] = useState<string>(todayIso());
@@ -344,20 +347,20 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
   return (
     <div
       data-testid="value-tracker-view"
-      className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto pr-1 pb-4"
+      className="scroll-shadow-y h-full min-h-0 space-y-3.5 overflow-y-auto [scrollbar-gutter:stable] pr-1 pb-4"
     >
       {/* Header */}
-      <header className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex items-center gap-3">
+      <header className="glass-panel flex flex-col gap-3 rounded-2xl px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/45 bg-gradient-to-br from-emerald-500/25 to-sky-500/20 text-emerald-300">
             <BarChart3 className="h-5 w-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-base font-bold text-white">
                 Tracker Value Bets &amp; CLV
               </h1>
-              <span className="rounded-md border border-emerald-400/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-emerald-300">
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-emerald-400/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-emerald-300">
                 ISOLATO DAL MATCHED BETTING
               </span>
             </div>
@@ -367,7 +370,7 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 px-2.5 py-1">
             <Coins className="h-3.5 w-3.5 text-emerald-300" />
             <span className="text-[10px] font-semibold uppercase text-slate-400">BR Iniziale</span>
@@ -541,17 +544,18 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
       </div>
 
       {/* Sub-tab Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-h-[38px] flex-wrap items-center justify-between gap-2">
         <SlidingPillTrack
           activeKey={subTab}
-          className="inline-flex rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+          measureDep={bets.length}
+          className="inline-flex shrink-0 items-stretch rounded-xl border border-slate-800 bg-slate-950/90 p-1"
           pillClassName="rounded-lg border border-emerald-400/45 bg-emerald-500/20"
         >
           {(
             [
-              { id: 'ledger', label: `Diario Giocate (${bets.length})`, icon: <TrendingUp className="h-3.5 w-3.5" /> },
-              { id: 'analytics', label: 'Grafici EV vs Reale & p-Value', icon: <Award className="h-3.5 w-3.5" /> },
-              { id: 'health', label: 'Salute Bookmaker ADM', icon: <HeartPulse className="h-3.5 w-3.5" /> },
+              { id: 'ledger', label: `Diario Giocate (${bets.length})`, icon: <TrendingUp className="h-3.5 w-3.5 shrink-0" /> },
+              { id: 'analytics', label: 'Grafici EV vs Reale & p-Value', icon: <Award className="h-3.5 w-3.5 shrink-0" /> },
+              { id: 'health', label: 'Salute Bookmaker ADM', icon: <HeartPulse className="h-3.5 w-3.5 shrink-0" /> },
             ] as const
           ).map((t) => (
             <button
@@ -560,7 +564,7 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
               data-pill-key={t.id}
               data-testid={`vb-tracker-tab-${t.id}`}
               onClick={() => setSubTab(t.id)}
-              className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                 subTab === t.id ? 'text-emerald-200' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -1053,6 +1057,12 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Nuova Value Bet"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setDialogOpen(false);
+                  }
+                }}
                 className="fixed inset-0 z-[130] flex items-center justify-center p-4"
               >
                 <motion.div
@@ -1064,12 +1074,14 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
                   className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm"
                 />
                 <motion.form
+                  ref={manualDialogRef}
+                  tabIndex={-1}
                   initial={{ opacity: 0, scale: 0.96, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 8 }}
                   transition={{ duration: 0.18 }}
                   onSubmit={(e) => void handleSubmitManual(e)}
-                  className="relative z-10 w-full max-w-lg space-y-3.5 rounded-2xl border border-emerald-400/40 bg-[var(--bg-modal-solid)] p-5 shadow-2xl"
+                  className="modal-scroll relative z-10 max-h-[90vh] w-full max-w-lg space-y-3.5 overflow-y-auto rounded-2xl border border-emerald-400/40 bg-[var(--bg-modal-solid)] p-5 shadow-2xl focus:outline-none"
                 >
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-base font-bold text-white">
@@ -1077,6 +1089,7 @@ export const ValueTrackerView: React.FC<ValueTrackerViewProps> = ({
                     </h2>
                     <button
                       type="button"
+                      aria-label="Chiudi finestra"
                       onClick={() => setDialogOpen(false)}
                       className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
                     >

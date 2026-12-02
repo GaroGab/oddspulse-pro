@@ -1171,16 +1171,18 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Header & Live Radar Telemetry */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-        <div className="flex items-center gap-3">
-          <RadarScannerIcon active={status.activeCount > 0 || status.isPolling} size={42} />
-          <div>
-            <div className="flex items-center gap-2">
+      <div className="glass-panel shrink-0 flex flex-col gap-3 rounded-2xl p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="shrink-0">
+            <RadarScannerIcon active={status.activeCount > 0 || status.isPolling} size={42} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-base font-bold text-white">
                 Radar Rating — Tracking & Avvisi Mirati
               </h1>
               {status.activeCount > 0 && (
-                <span className="flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                   {status.activeCount} ATTIV{status.activeCount === 1 ? 'O' : 'I'}
                 </span>
@@ -1192,7 +1194,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {/* Adaptive Frequency Pill */}
           <div
             data-testid="radar-frequency-pill"
@@ -1696,6 +1698,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                       <QuickPresetsMenu
                         data-testid="watch-quick-presets-btn"
                         menuTestId="watch-quick-presets-menu"
+                        menuTitle="Preset Rapidi Radar Rating"
                         items={watchPresets}
                         activeCount={activeWatchPresetsCount}
                         onReset={() => {
@@ -1722,7 +1725,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                   {/* Dialog Scrollable Semantic Sections */}
                   <div
                     ref={modalScrollRef}
-                    className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5"
+                    className="modal-scroll scroll-shadow-y min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5"
                   >
                     {/* Group 1: Obiettivo & Soglia */}
                     <fieldset className="watch-fieldset rounded-xl border border-brand-400/25 bg-brand-500/[0.045] p-3">

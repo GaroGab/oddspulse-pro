@@ -532,12 +532,12 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Multiodds Subsection Switcher */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-brand-400 text-slate-950 shadow-glow-accent">
+      <div className="glass-panel shrink-0 flex flex-col gap-2.5 rounded-2xl px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-brand-400 text-slate-950 shadow-glow-accent">
             <Layers className="h-4 w-4" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-sm font-bold text-white">
               Multiodds Pro — Multiple & Bancata Sequenziale
             </h1>
@@ -551,18 +551,18 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
           activeKey={activeSubTab}
           measureDep={`${savedMultiples.length}_${activeSavedCount}_${plans.length}`}
           pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400 shadow-glow"
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+          className="flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
         >
           <button
             type="button"
             data-pill-key="manual"
             data-testid="multiodds-subtab-manual"
             onClick={() => setActiveSubTab('manual')}
-            className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+            className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
               activeSubTab === 'manual' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <ListPlus className="h-3.5 w-3.5" />
+            <ListPlus className="h-3.5 w-3.5 shrink-0" />
             Costruttore Manuale
             <span
               className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
@@ -580,11 +580,11 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
             data-pill-key="saved"
             data-testid="multiodds-subtab-saved"
             onClick={() => setActiveSubTab('saved')}
-            className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+            className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
               activeSubTab === 'saved' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <BookmarkCheck className="h-3.5 w-3.5" />
+            <BookmarkCheck className="h-3.5 w-3.5 shrink-0" />
             Multiple Salvate
             <span
               className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
@@ -604,11 +604,11 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
             data-pill-key="auto"
             data-testid="multiodds-subtab-auto"
             onClick={() => setActiveSubTab('auto')}
-            className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+            className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
               activeSubTab === 'auto' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
             Ottimizzatore Automatico
             <span
               className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
@@ -1220,6 +1220,9 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
           <AnimatePresence>
             {showFiltersDialog && (
               <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Filtri Ottimizzatore Multipla"
                 className="fixed inset-0 top-12 z-50 flex items-center justify-center p-4 sm:p-6"
                 data-testid="multi-auto-filters-dialog"
               >
@@ -1283,7 +1286,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
               </div>
 
               {/* Dialog Scrollable Body */}
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+              <div className="modal-scroll scroll-shadow-y min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
                 {/* SECTION 1: Exclusive Multiodds Filters */}
                 <section
                   data-testid="multi-auto-section-exclusive"
@@ -1982,6 +1985,9 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
           <AnimatePresence>
             {showBestPlanDialog && (
               <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Miglior Multipla Live"
                 className="fixed inset-0 top-12 z-50 flex items-center justify-center p-4 sm:p-6"
                 data-testid="multi-auto-best-dialog"
               >

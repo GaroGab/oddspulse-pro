@@ -448,15 +448,15 @@ export const ValueGuidesView: React.FC<ValueGuidesViewProps> = ({
   return (
     <div
       data-testid="value-guides-view"
-      className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto pr-1 pb-4"
+      className="scroll-shadow-y h-full min-h-0 space-y-3.5 overflow-y-auto [scrollbar-gutter:stable] pr-1 pb-4"
     >
       {/* Header + Progress */}
-      <header className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
-        <div className="flex items-center gap-3">
+      <header className="glass-panel flex flex-col gap-3 rounded-2xl px-4 py-3.5 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-400/45 bg-gradient-to-br from-sky-500/25 to-emerald-500/20 text-sky-300">
             <BookOpen className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-base font-bold text-white">
               Accademia &amp; Guide Value Betting (+EV)
             </h1>
@@ -466,7 +466,7 @@ export const ValueGuidesView: React.FC<ValueGuidesViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <div className="w-44">
             <div className="flex justify-between font-mono text-[10px] text-slate-300">
               <span>Progresso studio</span>
@@ -488,7 +488,7 @@ export const ValueGuidesView: React.FC<ValueGuidesViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SlidingPillTrack
           activeKey={categoryFilter}
-          className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+          className="inline-flex shrink-0 items-stretch rounded-xl border border-slate-800 bg-slate-950/90 p-1"
           pillClassName="rounded-lg border border-sky-400/45 bg-sky-500/20"
         >
           {(
@@ -506,7 +506,7 @@ export const ValueGuidesView: React.FC<ValueGuidesViewProps> = ({
               type="button"
               data-pill-key={c.k}
               onClick={() => setCategoryFilter(c.k)}
-              className={`relative z-10 rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
+              className={`relative z-10 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
                 categoryFilter === c.k ? 'text-sky-200' : 'text-slate-400 hover:text-white'
               }`}
             >

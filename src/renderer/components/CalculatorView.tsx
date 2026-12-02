@@ -32,6 +32,7 @@ import type {
 } from '../../shared/types';
 import { formatEuro, formatOdds, formatPct, ratingTone } from '../utils/format';
 import { playCopyTick } from '../utils/sound';
+import { getSliderProgressStyle } from '../utils/a11y';
 import { AnimatedNumber } from './AnimatedNumber';
 import { PayoffEquilibriumBar } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
@@ -208,10 +209,12 @@ const BalanceBiasCard: React.FC<BalanceBiasCardProps> = ({
 
                 <input
                   type="range"
+                  aria-label="Bilanciamento Underlay o Overlay"
                   min={-1}
                   max={1}
                   step={0.05}
                   value={balanceBias}
+                  style={getSliderProgressStyle(balanceBias, -1, 1)}
                   data-testid={`${testIdPrefix}-slider`}
                   onChange={(e) => onChange(parseFloat(e.target.value))}
                   className="pulse-slider mt-1 w-full"
@@ -785,11 +788,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
 
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-2 pr-1">
+        <div className="scroll-shadow-y min-h-0 flex-1 space-y-3 overflow-y-auto [scrollbar-gutter:stable] pb-2 pr-1">
         {/* Top Header Card + Mode Selector */}
         <div className="glass-panel rounded-2xl p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
                 {calcType === 'punta-punta' ? (
                   <Scale className="h-4 w-4" />
@@ -797,40 +800,40 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                   <Calculator className="h-4 w-4" />
                 )}
               </div>
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <h1 className="font-display text-base font-bold text-white">
                     Calcolatore Bonus & Quote Libere
                   </h1>
-                  <span className="rounded-md border border-brand-400/35 bg-brand-400/15 px-2 py-0.5 font-mono text-[10px] font-bold text-brand-200">
+                  <span className="shrink-0 whitespace-nowrap rounded-md border border-brand-400/35 bg-brand-400/15 px-2 py-0.5 font-mono text-[10px] font-bold text-brand-200">
                     {calcType === 'punta-punta' ? 'PUNTA-PUNTA' : 'PUNTA-BANCA'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
                   {calcType === 'punta-punta'
                     ? 'Calcola le puntate di copertura tra 2, 3 o 4 bookmaker senza Exchange per qualsiasi tipologia di bonus.'
-                    : 'Calcola istantaneamente puntata, bancata, responsabilità e profitti su qualsiasi quota per Normale, Freebet SNR, Bonus SR, Rimborso RF e Rollover.'}
+                    : 'Calcola puntata, bancata, responsabilità e profitti per Normale, Freebet SNR, Bonus SR, Rimborso RF e Rollover.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {/* Calculator Type Toggle: Punta-Banca vs Punta-Punta */}
               <SlidingPillTrack
                 activeKey={calcType}
                 pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400 shadow-glow"
-                className="flex items-center rounded-xl border border-slate-800 bg-slate-950/95 p-1"
+                className="flex shrink-0 items-center rounded-xl border border-slate-800 bg-slate-950/95 p-1"
               >
                 <button
                   type="button"
                   data-pill-key="punta-banca"
                   data-testid="calc-type-punta-banca"
                   onClick={() => setCalcType('punta-banca')}
-                  className={`relative z-10 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                     calcType === 'punta-banca' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  <Calculator className="h-3.5 w-3.5" />
+                  <Calculator className="h-3.5 w-3.5 shrink-0" />
                   Punta - Banca
                 </button>
                 <button
@@ -838,11 +841,11 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
                   data-pill-key="punta-punta"
                   data-testid="calc-type-punta-punta"
                   onClick={() => setCalcType('punta-punta')}
-                  className={`relative z-10 flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                     calcType === 'punta-punta' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  <Scale className="h-3.5 w-3.5" />
+                  <Scale className="h-3.5 w-3.5 shrink-0" />
                   Punta - Punta
                 </button>
               </SlidingPillTrack>
@@ -850,9 +853,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = React.memo(
               <button
                 type="button"
                 onClick={handleReset}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white"
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-brand-400/40 hover:text-white"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                 Ripristina
               </button>
             </div>

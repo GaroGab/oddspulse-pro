@@ -56,6 +56,7 @@ import {
   type DeadlineFeasibilityLevel,
 } from '../../shared/welcomeBonusSimulator';
 import { formatEuro } from '../utils/format';
+import { getSliderProgressStyle } from '../utils/a11y';
 import { playCopyTick } from '../utils/sound';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BookmakerIcon } from './BookmakerIcon';
@@ -397,7 +398,7 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
       <div
         ref={detailScrollRef}
         onScroll={handleDetailScroll}
-        className="h-full flex-1 overflow-y-auto"
+        className="h-full flex-1 overflow-y-auto [scrollbar-gutter:stable]"
       >
         {/* Banner Completo del Bonus — scorre via verso l'alto lasciando spazio al contenuto */}
         <div
@@ -503,17 +504,17 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
             activeKey={detailTab}
             measureDep={completedStepsCount}
             pillClassName="rounded-lg border border-brand-400/45 bg-brand-400/20"
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-800/90 bg-slate-900/90 p-1"
+            className="inline-flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800/90 bg-slate-900/90 p-1"
           >
             <button
               type="button"
               data-pill-key="guide"
               onClick={() => setDetailTab('guide')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 detailTab === 'guide' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <BookOpen className="h-3.5 w-3.5" />
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
               <span>
                 Guida Step-by-Step ({completedStepsCount}/{totalStepsCount})
               </span>
@@ -522,22 +523,22 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
               type="button"
               data-pill-key="simulator"
               onClick={() => setDetailTab('simulator')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 detailTab === 'simulator' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Calculator className="h-3.5 w-3.5" />
+              <Calculator className="h-3.5 w-3.5 shrink-0" />
               <span>Simulatore Profitto</span>
             </button>
             <button
               type="button"
               data-pill-key="terms"
               onClick={() => setDetailTab('terms')}
-              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 detailTab === 'terms' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <FileWarning className="h-3.5 w-3.5" />
+              <FileWarning className="h-3.5 w-3.5 shrink-0" />
               <span>Termini &amp; Condizioni</span>
             </button>
           </SlidingPillTrack>
@@ -880,10 +881,16 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
                       <div className="mt-2 flex items-center gap-3">
                         <input
                           type="range"
+                          aria-label="Deposito Iniziale in euro"
                           min={guide.simulationModel.minDeposit}
                           max={guide.simulationModel.maxDeposit}
                           step={5}
                           value={simDeposit}
+                          style={getSliderProgressStyle(
+                            simDeposit,
+                            guide.simulationModel.minDeposit,
+                            guide.simulationModel.maxDeposit
+                          )}
                           onChange={(e) => setSimDeposit(Number(e.target.value))}
                           className="pulse-slider flex-1"
                         />
@@ -916,10 +923,16 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
                       </div>
                       <input
                         type="range"
+                        aria-label={guide.simulationModel.variableRollover.label}
                         min={guide.simulationModel.variableRollover.min}
                         max={guide.simulationModel.variableRollover.max}
                         step={1}
                         value={simRollover}
+                        style={getSliderProgressStyle(
+                          simRollover,
+                          guide.simulationModel.variableRollover.min,
+                          guide.simulationModel.variableRollover.max
+                        )}
                         onChange={(e) => setSimRollover(Number(e.target.value))}
                         className="pulse-slider mt-2 w-full"
                       />
@@ -938,10 +951,12 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
                         </div>
                         <input
                           type="range"
+                          aria-label="Rating Medio Singole"
                           min={90}
                           max={100}
                           step={0.5}
                           value={simSingleRating}
+                          style={getSliderProgressStyle(simSingleRating, 90, 100)}
                           onChange={(e) => setSimSingleRating(Number(e.target.value))}
                           className="pulse-slider mt-2 w-full"
                         />
@@ -958,10 +973,12 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
                         </div>
                         <input
                           type="range"
+                          aria-label="Rating Medio per Gamba Multiple"
                           min={90}
                           max={100}
                           step={0.5}
                           value={simLegRating}
+                          style={getSliderProgressStyle(simLegRating, 90, 100)}
                           onChange={(e) => setSimLegRating(Number(e.target.value))}
                           className="pulse-slider mt-2 w-full"
                         />
@@ -978,10 +995,12 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
                         </div>
                         <input
                           type="range"
+                          aria-label="Commissione Exchange di Riferimento"
                           min={0}
                           max={6}
                           step={0.5}
                           value={simCommission}
+                          style={getSliderProgressStyle(simCommission, 0, 6)}
                           onChange={(e) => setSimCommission(Number(e.target.value))}
                           className="pulse-slider mt-2 w-full"
                         />
@@ -1003,10 +1022,12 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
                       </div>
                       <input
                         type="range"
+                        aria-label="Profilo Esecuzione Strategia Casinò 2-Fasi"
                         min={0.7}
                         max={1.25}
                         step={0.05}
                         value={simCasinoScale}
+                        style={getSliderProgressStyle(simCasinoScale, 0.7, 1.25)}
                         onChange={(e) => setSimCasinoScale(Number(e.target.value))}
                         className="pulse-slider mt-2 w-full"
                       />
@@ -1841,7 +1862,7 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
       className="view-enter flex h-full min-h-0 flex-col gap-3 overflow-hidden"
     >
       {/* Intestazione compatta + indicatori sintetici + Siti Esclusi */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-400/40 bg-brand-400/15 text-brand-300 shadow-[0_0_20px_-6px_rgb(var(--brand-400)/0.6)]">
             <Gift className="h-4 w-4" />
@@ -1911,12 +1932,12 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
       </div>
 
       {/* Toolbar Filtri + Ricerca */}
-      <div className="glass-panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
+      <div className="glass-panel flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
         <SlidingPillTrack
           activeKey={categoryFilter}
           measureDep={globalStats.completedCount}
           pillClassName="rounded-lg border border-brand-400/45 bg-brand-400/20 shadow-[0_0_16px_-6px_rgb(var(--brand-400)/0.7)]"
-          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-800/90 bg-slate-950/75 p-1"
+          className="inline-flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800/90 bg-slate-950/75 p-1"
         >
           {[
             { key: 'all', label: `Tutti (${globalStats.totalCount})` },
@@ -1934,7 +1955,7 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
                 type="button"
                 data-pill-key={tab.key}
                 onClick={() => setCategoryFilter(tab.key as CategoryFilter)}
-                className={`relative z-10 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`relative z-10 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   active ? 'text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -1985,7 +2006,7 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
       </div>
 
       {/* Griglia Full-Width dei Banner Bonus dei Siti */}
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+      <div className="scroll-shadow-y min-h-0 flex-1 overflow-y-auto pr-1">
         {filteredGuides.length === 0 ? (
           <div className="glass-panel flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 px-6 py-16 text-center">
             <Search className="h-8 w-8 text-slate-600" />
@@ -2204,6 +2225,9 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
       <AnimatePresence>
         {showExcludedModal && (
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Siti valutati ed esclusi"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -2241,7 +2265,7 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
+              <div className="modal-scroll scroll-shadow-y flex-1 space-y-2.5 overflow-y-auto p-5">
                 {EXCLUDED_WELCOME_SITES.map((site) => (
                   <div
                     key={site.sourceId}
