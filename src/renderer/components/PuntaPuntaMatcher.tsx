@@ -60,6 +60,7 @@ import { BookmakerIcon } from './BookmakerIcon';
 import { ConnectionAlert } from './ConnectionAlert';
 import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import { DateRangeCalendar } from './DateRangeCalendar';
+import { DutcherInsufficientBookmakersNotice } from './DutcherInsufficientBookmakersNotice';
 import { SpotlightCard } from './MotionPrimitives';
 import { NumericInput } from './NumericInput';
 import { SlidingPillTrack } from './SlidingPillTrack';
@@ -158,6 +159,11 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
   const bookmakerOptions = useMemo(
     () => buildBookmakerSourceOptions(snapshot, enabledSources),
     [snapshot, enabledSources]
+  );
+
+  const enabledBookmakers = useMemo(
+    () => bookmakerOptions.filter((opt) => opt.disabledKind !== 'scraper_disabled'),
+    [bookmakerOptions]
   );
 
   // Prune any previously selected bookmaker if it enters error state
@@ -1070,6 +1076,20 @@ export const PuntaPuntaMatcher: React.FC<PuntaPuntaMatcherProps> = ({
                 <strong className="font-mono text-brand-200">{selectedDateLabel}</strong>.
               </p>
             </div>
+          </div>
+        ) : enabledBookmakers.length < 2 &&
+          outcomesMode !== 'any_bookie' &&
+          isBrowserOnline &&
+          snapshot.connection.health !== 'offline' ? (
+          <div className="glass-panel rounded-2xl">
+            <DutcherInsufficientBookmakersNotice
+              enabledBookmakers={enabledBookmakers}
+              onOpenScrapers={onOpenScrapers}
+              onAllowSameBookmaker={
+                enabledBookmakers.length === 1 ? () => setOutcomesMode('any_bookie') : undefined
+              }
+              data-testid="pp-insufficient-bookmakers"
+            />
           </div>
         ) : snapshot.rows.length === 0 && (snapshot.backMarketGroups?.length ?? 0) === 0 ? (
           !autoScrapeActive &&

@@ -142,6 +142,19 @@ export function buildBookmakerSourceOptions(
 }
 
 /**
+ * Returns bookmaker options currently enabled in Motore Scraping
+ * (excluding exchanges and bookmakers manually disabled by the user).
+ */
+export function getEnabledBookmakerOptions(
+  snapshot: Pick<ScrapeSnapshot, 'sources' | 'rows' | 'backMarketGroups' | 'dutcherRows'>,
+  enabledSources?: Partial<Record<SourceId, boolean>>
+): SourceOption[] {
+  return buildBookmakerSourceOptions(snapshot, enabledSources).filter(
+    (opt) => opt.disabledKind !== 'scraper_disabled'
+  );
+}
+
+/**
  * Build exchange filter options from snapshot sources and scraper enabled flags,
  * marking deselected exchanges or errored sites as disabled with an explanatory tooltip.
  */

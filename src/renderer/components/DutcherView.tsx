@@ -6,6 +6,9 @@ import {
   ChevronDown,
   Copy,
   Flame,
+  Radar,
+  RefreshCw,
+  RotateCcw,
   Scale,
   Search,
   Table2,
@@ -16,6 +19,7 @@ import type { DateRangeValue } from '../../shared/dateRange';
 import { calculateDutcher } from '../../shared/math';
 import { todayIso } from '../../shared/profitTracker';
 import type { PuntaPuntaCandidateRow } from '../../shared/puntaPuntaMatcher';
+import { getEnabledBookmakerOptions } from '../../shared/sourceOptions';
 import type {
   BetMode,
   DutcherRow,
@@ -33,6 +37,7 @@ import { AutoScrapePausedState } from './AutoScrapePausedState';
 import { BookmakerIcon } from './BookmakerIcon';
 import { ConnectionAlert } from './ConnectionAlert';
 import { CustomSelect } from './CustomSelect';
+import { DutcherInsufficientBookmakersNotice } from './DutcherInsufficientBookmakersNotice';
 import { NumericInput } from './NumericInput';
 import { PuntaPuntaDrawer } from './PuntaPuntaDrawer';
 import { PuntaPuntaMatcher } from './PuntaPuntaMatcher';
@@ -109,6 +114,21 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
     () => snapshot.dutcherRows.filter((d) => d.isSurebet).length,
     [snapshot.dutcherRows]
   );
+
+  const enabledBookmakers = useMemo(
+    () => getEnabledBookmakerOptions(snapshot, enabledSources),
+    [snapshot, enabledSources]
+  );
+  const hasInsufficientBookmakers = enabledBookmakers.length < 2;
+  const hasActiveFilters =
+    sport !== 'ALL' || market !== 'ALL' || onlySurebets || search.trim().length > 0;
+
+  const resetFilters = () => {
+    setSport('ALL');
+    setMarket('ALL');
+    setOnlySurebets(false);
+    setSearch('');
+  };
 
   const handleCopy = async (id: string, val: number) => {
     try {
@@ -336,9 +356,26 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
         {snapshot.dutcherRows.length === 0 &&
         !snapshot.stats.isRunning &&
-        (!isBrowserOnline ||
-          snapshot.connection.health === 'offline' ||
-          snapshot.connection.failedSourcesCount > 0) ? (
+        (!isBrowserOnline || snapshot.connection.health === 'offline') ? (
+          <div className="glass-panel h-full rounded-2xl">
+            <ConnectionAlert
+              snapshot={snapshot}
+              isBrowserOnline={isBrowserOnline}
+              variant="empty"
+              onRetry={onRetryScrape}
+              onOpenScrapers={onOpenScrapers}
+            />
+          </div>
+        ) : snapshot.dutcherRows.length === 0 && hasInsufficientBookmakers ? (
+          <div className="glass-panel h-full rounded-2xl">
+            <DutcherInsufficientBookmakersNotice
+              enabledBookmakers={enabledBookmakers}
+              onOpenScrapers={onOpenScrapers}
+            />
+          </div>
+        ) : snapshot.dutcherRows.length === 0 &&
+          !snapshot.stats.isRunning &&
+          snapshot.connection.failedSourcesCount > 0 ? (
           <div className="glass-panel h-full rounded-2xl">
             <ConnectionAlert
               snapshot={snapshot}
@@ -355,6 +392,82 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
               onRetryScrape={onRetryScrape}
               onRestartAutoScrape={onRestartAutoScrape}
             />
+          </div>
+        ) : snapshot.dutcherRows.length === 0 && snapshot.stats.isRunning ? (
+          <div
+            role="status"
+            data-testid="dutcher-loading-state"
+            className="glass-panel flex h-full min-h-[280px] flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-400/40 bg-brand-500/15 text-brand-300">
+              <Radar aria-hidden="true" className="h-6 w-6 animate-spin" />
+            </div>
+            <h2 className="font-display text-sm font-bold text-white">
+              Scansione quote bookmaker in corso...
+            </h2>
+            <p className="max-w-md text-xs text-slate-400">
+              Sto confrontando le quote dei {enabledBookmakers.length} bookmaker attivi per individuare
+              abbinamenti Dutcher e surebet.
+            </p>
+          </div>
+        ) : snapshot.dutcherRows.length === 0 ? (
+          <div
+            role="status"
+            data-testid="dutcher-no-matches-state"
+            className="glass-panel flex h-full min-h-[280px] flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
+          >
+            <Scale aria-hidden="true" className="h-10 w-10 text-slate-600" />
+            <h2 className="font-display text-sm font-bold text-slate-200">
+              Nessun abbinamento Dutcher trovato al momento
+            </h2>
+            <p className="max-w-md text-xs text-slate-400">
+              Nessun evento in comune tra i bookmaker attivi ha ancora generato una copertura completa.
+              Avvia una nuova scansione oppure attiva altri bookmaker in Motore Scraping.
+            </p>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={onRetryScrape}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-brand-400/40 bg-brand-500/15 px-3.5 py-1.5 text-xs font-bold text-brand-200 transition hover:bg-brand-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300"
+              >
+                <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
+                Scansiona Ora
+              </button>
+              <button
+                type="button"
+                onClick={onOpenScrapers}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/85 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300"
+              >
+                <Radar aria-hidden="true" className="h-3.5 w-3.5 text-brand-300" />
+                Gestisci Fonti
+              </button>
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div
+            role="status"
+            data-testid="dutcher-filtered-empty-state"
+            className="glass-panel flex h-full min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
+          >
+            <Scale aria-hidden="true" className="h-9 w-9 text-slate-600" />
+            <h2 className="font-display text-sm font-bold text-slate-200">
+              Nessun abbinamento con i filtri selezionati
+            </h2>
+            <p className="max-w-md text-xs text-slate-400">
+              {onlySurebets
+                ? 'Non sono presenti Surebet (rating ≥ 100%) con i filtri attuali. Disattiva il filtro Surebet o amplia la ricerca.'
+                : 'Prova a cambiare sport, mercato o testo di ricerca per visualizzare gli abbinamenti disponibili.'}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-brand-400/40 bg-brand-500/15 px-3.5 py-1.5 text-xs font-bold text-brand-200 transition hover:bg-brand-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300"
+              >
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                Ripristina filtri
+              </button>
+            )}
           </div>
         ) : filtered.slice(0, 60).map((row, idx) => {
           const calc = calculateDutcher({ row, stake, anchorMode });
