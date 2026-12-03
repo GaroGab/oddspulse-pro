@@ -159,7 +159,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               className={`hidden items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider md:inline-flex ${
                 workspace === 'value'
                   ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-700/80 bg-slate-900/80 text-slate-300'
+                  : 'border-brand-400/45 bg-brand-500/15 text-brand-300'
               }`}
             >
               {workspace === 'value' ? (

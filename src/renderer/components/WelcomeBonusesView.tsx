@@ -2311,7 +2311,7 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
                   <strong className="text-slate-200">Nota tecnica:</strong> `The Odds API` è un
                   aggregatore opzionale di quote via API e non un sito di scommesse. Gli operatori
                   con account unico (<em>Betfair Sportsbook + Exchange</em> e{' '}
-                  <em>Betflag Sport + Exchange</em>) sono consolidati nelle rispettive guide
+                  <em>Betflag Sport + Exchange</em>) sono consolidati nelle rispettive schede
                   principali.
                 </div>
               </div>

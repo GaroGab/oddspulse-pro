@@ -80,6 +80,17 @@ import {
 } from '../../shared/types';
 import { formatEuro, formatEventTime, formatOdds, ratingTone, sportLabel } from '../utils/format';
 import { playRatingAlertBurst, stopPersistentRatingAlarm } from '../utils/sound';
+import {
+  applyMarqueeArrowImpulse,
+  createMarqueeState,
+  MARQUEE_REDUCED_MOTION_STEP_PX,
+  startMarqueeArrowHold,
+  stepMarqueeFrame,
+  stopMarqueeArrowHold,
+  wrapMarqueePosition,
+  type MarqueeDirection,
+  type WatchFiltersMarqueeState,
+} from '../utils/watchFiltersMarquee';
 import { BookmakerIcon } from './BookmakerIcon';
 import { CustomMultiSelect, CustomSelect } from './CustomSelect';
 import { DateRangeCalendar } from './DateRangeCalendar';
@@ -212,22 +223,46 @@ const MARKET_LABEL_MAP: Record<MarketType | 'ALL', string> = {
 
 interface WatchFiltersBannerProps {
   watch: RatingWatch;
+  animationsEnabled?: boolean;
 }
 
-const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
+const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({
+  watch,
+  animationsEnabled = true,
+}) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const track1Ref = useRef<HTMLDivElement>(null);
   const track2Ref = useRef<HTMLDivElement>(null);
-  const posRef = useRef(0);
+  const physicsRef = useRef<WatchFiltersMarqueeState>(createMarqueeState());
   const dragRef = useRef<{ active: boolean; startX: number; startScroll: number }>({
     active: false,
     startX: 0,
     startScroll: 0,
   });
+  const rafIdRef = useRef(0);
+  const lastTsRef = useRef(0);
+  const isOverflowingRef = useRef(false);
+  const isPausedRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const canAnimateRef = useRef(animationsEnabled);
+  const activeArrowDirRef = useRef<MarqueeDirection | 0>(0);
+  const suppressClickDirRef = useRef<MarqueeDirection | 0>(0);
+  const suppressClickTimerRef = useRef<number | null>(null);
 
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [activeArrowDir, setActiveArrowDir] = useState<MarqueeDirection | 0>(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+
+  const canAnimate = animationsEnabled && !prefersReducedMotion;
+  isOverflowingRef.current = isOverflowing;
+  isPausedRef.current = isPaused;
+  isDraggingRef.current = isDragging;
+  canAnimateRef.current = canAnimate;
 
   const watchLeagues = useMemo(() => getWatchLeagues(watch), [watch]);
   const watchDateLabel = useMemo(
@@ -242,6 +277,133 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
     [watch.marketType, watch.selectionKey]
   );
 
+  const syncActiveArrowDir = (nextDir: MarqueeDirection | 0) => {
+    if (activeArrowDirRef.current !== nextDir) {
+      activeArrowDirRef.current = nextDir;
+      setActiveArrowDir(nextDir);
+    }
+  };
+
+  const clearSuppressTimer = () => {
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+      suppressClickTimerRef.current = null;
+    }
+  };
+
+  const getLoopWidth = (): number => {
+    const t1 = track1Ref.current;
+    const t2 = track2Ref.current;
+    if (t1 && t2 && t2.offsetLeft > t1.offsetLeft) {
+      return t2.offsetLeft - t1.offsetLeft;
+    }
+    return 0;
+  };
+
+  const syncPositionFromDomIfIdle = () => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl || rafIdRef.current !== 0 || isDraggingRef.current) return;
+    const loopWidth = getLoopWidth();
+    if (loopWidth <= 0) return;
+    const domScrollLeft = wrapMarqueePosition(scrollEl.scrollLeft, loopWidth);
+    const linearDiff = Math.abs(domScrollLeft - physicsRef.current.position);
+    const circularDiff = Math.min(linearDiff, loopWidth - linearDiff);
+    if (circularDiff > 2) {
+      physicsRef.current = {
+        ...physicsRef.current,
+        position: domScrollLeft,
+      };
+    }
+  };
+
+  const stopLoop = () => {
+    if (rafIdRef.current !== 0) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = 0;
+    }
+  };
+
+  const runLoopFrame = (now: number) => {
+    const scrollEl = scrollRef.current;
+    const loopWidth = getLoopWidth();
+    const dtMs = now - lastTsRef.current;
+    lastTsRef.current = now;
+
+    if (!isOverflowingRef.current || isDraggingRef.current) {
+      rafIdRef.current = 0;
+      syncActiveArrowDir(0);
+      return;
+    }
+
+    if (!scrollEl || loopWidth <= 0) {
+      rafIdRef.current = requestAnimationFrame(runLoopFrame);
+      return;
+    }
+
+    const baseAutoScrollActive =
+      isOverflowingRef.current &&
+      !isPausedRef.current &&
+      !isDraggingRef.current &&
+      canAnimateRef.current;
+
+    const result = stepMarqueeFrame(physicsRef.current, {
+      dtMs,
+      loopWidth,
+      baseAutoScrollActive,
+      canAnimate: canAnimateRef.current,
+    });
+
+    physicsRef.current = result.state;
+    scrollEl.scrollLeft = result.state.position;
+    syncActiveArrowDir(result.activeArrowDir);
+
+    if (result.shouldContinue) {
+      rafIdRef.current = requestAnimationFrame(runLoopFrame);
+    } else {
+      rafIdRef.current = 0;
+      syncActiveArrowDir(0);
+    }
+  };
+
+  const ensureLoopRunning = () => {
+    if (!isOverflowingRef.current || isDraggingRef.current || !canAnimateRef.current) {
+      return;
+    }
+    if (rafIdRef.current !== 0) return;
+    syncPositionFromDomIfIdle();
+    lastTsRef.current = performance.now();
+    rafIdRef.current = requestAnimationFrame(runLoopFrame);
+  };
+
+  const stepScrollImmediate = (delta: number) => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl) return;
+    const loopWidth = getLoopWidth();
+    if (loopWidth > 0) {
+      const next = wrapMarqueePosition(scrollEl.scrollLeft + delta, loopWidth);
+      scrollEl.scrollLeft = next;
+      physicsRef.current = createMarqueeState(next);
+    } else {
+      scrollEl.scrollLeft += delta;
+      physicsRef.current = createMarqueeState(scrollEl.scrollLeft);
+    }
+    syncActiveArrowDir(0);
+  };
+
+  // Track reduced-motion media preference reactively
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setPrefersReducedMotion(mql.matches);
+    onChange();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+      return () => mql.removeEventListener('change', onChange);
+    }
+    mql.addListener?.(onChange);
+    return () => mql.removeListener?.(onChange);
+  }, []);
+
   // Measure whether the filter chips overflow the available banner width
   useEffect(() => {
     const scrollEl = scrollRef.current;
@@ -252,8 +414,18 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
       const overflow = t1.scrollWidth > scrollEl.clientWidth + 2;
       setIsOverflowing(overflow);
       if (!overflow) {
-        posRef.current = 0;
+        stopLoop();
+        physicsRef.current = createMarqueeState(0);
         scrollEl.scrollLeft = 0;
+        syncActiveArrowDir(0);
+      } else {
+        const loopWidth = getLoopWidth();
+        if (loopWidth > 0) {
+          physicsRef.current = {
+            ...physicsRef.current,
+            position: wrapMarqueePosition(physicsRef.current.position, loopWidth),
+          };
+        }
       }
     };
 
@@ -264,56 +436,149 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
     return () => ro.disconnect();
   }, [watch, watchLeagues.length, watchDateLabel]);
 
-  // Smooth infinite ticker auto-scroll via scrollLeft (pauses on hover/drag)
+  // Manage rAF loop lifecycle when auto-scroll or animation conditions change
   useEffect(() => {
-    if (!isOverflowing || isPaused || isDragging) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (!isOverflowing || isDragging || !canAnimate) {
+      stopLoop();
+      if (!canAnimate) {
+        physicsRef.current = {
+          ...physicsRef.current,
+          boostVelocity: 0,
+          holdDirection: 0,
+          holdElapsedMs: 0,
+        };
+        syncActiveArrowDir(0);
+      }
       return;
     }
 
-    let rafId = 0;
-    let lastTs = performance.now();
-    const SPEED_PX_PER_SEC = 42;
+    const hasArrowMomentum =
+      physicsRef.current.holdDirection !== 0 || physicsRef.current.boostVelocity !== 0;
 
-    const step = (now: number) => {
-      const scrollEl = scrollRef.current;
-      const t1 = track1Ref.current;
-      const t2 = track2Ref.current;
-      if (scrollEl && t1 && t2) {
-        const loopWidth = t2.offsetLeft - t1.offsetLeft;
-        if (loopWidth > 0) {
-          const dt = Math.min(80, Math.max(0, now - lastTs));
-          posRef.current = (posRef.current + (dt * SPEED_PX_PER_SEC) / 1000) % loopWidth;
-          scrollEl.scrollLeft = posRef.current;
-        }
-      }
-      lastTs = now;
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [isOverflowing, isPaused, isDragging]);
-
-  const nudgeScroll = (delta: number) => {
-    const scrollEl = scrollRef.current;
-    const t1 = track1Ref.current;
-    const t2 = track2Ref.current;
-    if (!scrollEl) return;
-
-    if (t1 && t2 && t2.offsetLeft > t1.offsetLeft) {
-      const loopWidth = t2.offsetLeft - t1.offsetLeft;
-      let next = scrollEl.scrollLeft + delta;
-      next = ((next % loopWidth) + loopWidth) % loopWidth;
-      scrollEl.scrollLeft = next;
-      posRef.current = next;
-    } else {
-      scrollEl.scrollLeft += delta;
-      posRef.current = scrollEl.scrollLeft;
+    if (!isPaused || hasArrowMomentum) {
+      ensureLoopRunning();
     }
+  }, [isOverflowing, isPaused, isDragging, canAnimate]);
+
+  // Clean up animation frame, pending timers, and active hold on blur/unmount
+  useEffect(() => {
+    const releaseHoldOnWindowBlur = () => {
+      if (physicsRef.current.holdDirection !== 0) {
+        physicsRef.current = stopMarqueeArrowHold(physicsRef.current);
+      }
+    };
+    window.addEventListener('blur', releaseHoldOnWindowBlur);
+    return () => {
+      window.removeEventListener('blur', releaseHoldOnWindowBlur);
+      stopLoop();
+      clearSuppressTimer();
+    };
+  }, []);
+
+  const triggerArrowImpulse = (direction: MarqueeDirection) => {
+    if (!canAnimateRef.current) {
+      stepScrollImmediate(direction * MARQUEE_REDUCED_MOTION_STEP_PX);
+      return;
+    }
+    syncPositionFromDomIfIdle();
+    physicsRef.current = applyMarqueeArrowImpulse(physicsRef.current, direction);
+    syncActiveArrowDir(direction);
+    ensureLoopRunning();
+  };
+
+  const handleArrowPointerDown = (
+    direction: MarqueeDirection,
+    e: React.PointerEvent<HTMLButtonElement>
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressClickDirRef.current = direction;
+    clearSuppressTimer();
+
+    if (!canAnimateRef.current) {
+      stepScrollImmediate(direction * MARQUEE_REDUCED_MOTION_STEP_PX);
+      return;
+    }
+
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore synthetic events without an active pointerId
+    }
+
+    syncPositionFromDomIfIdle();
+    physicsRef.current = startMarqueeArrowHold(physicsRef.current, direction);
+    syncActiveArrowDir(direction);
+    ensureLoopRunning();
+  };
+
+  const handleArrowPointerEnd = (
+    direction: MarqueeDirection,
+    e?: React.PointerEvent<HTMLButtonElement>
+  ) => {
+    if (e) {
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore if pointer capture is already released
+      }
+    }
+    if (physicsRef.current.holdDirection === direction) {
+      physicsRef.current = stopMarqueeArrowHold(physicsRef.current, direction);
+    }
+    clearSuppressTimer();
+    suppressClickTimerRef.current = window.setTimeout(() => {
+      if (suppressClickDirRef.current === direction) {
+        suppressClickDirRef.current = 0;
+      }
+      suppressClickTimerRef.current = null;
+    }, 50);
+  };
+
+  const handleArrowClick = (direction: MarqueeDirection) => {
+    if (suppressClickDirRef.current === direction) {
+      suppressClickDirRef.current = 0;
+      clearSuppressTimer();
+      return;
+    }
+    triggerArrowImpulse(direction);
+  };
+
+  const renderArrowButton = (direction: MarqueeDirection) => {
+    const isLeft = direction === -1;
+    const isActive = activeArrowDir === direction;
+    const Icon = isLeft ? ChevronLeft : ChevronRight;
+    const label = isLeft ? 'Scorri filtri a sinistra' : 'Scorri filtri a destra';
+    const tooltip = isLeft
+      ? 'Scorri più veloce a sinistra • Clicca o tieni premuto'
+      : 'Scorri più veloce a destra • Clicca o tieni premuto';
+
+    return (
+      <button
+        type="button"
+        data-testid={`watch-filters-scroll-${isLeft ? 'left' : 'right'}-${watch.id}`}
+        onPointerDown={(e) => handleArrowPointerDown(direction, e)}
+        onPointerUp={(e) => handleArrowPointerEnd(direction, e)}
+        onPointerCancel={(e) => handleArrowPointerEnd(direction, e)}
+        onLostPointerCapture={() => {
+          physicsRef.current = stopMarqueeArrowHold(physicsRef.current, direction);
+        }}
+        onBlur={() => {
+          physicsRef.current = stopMarqueeArrowHold(physicsRef.current, direction);
+        }}
+        onClick={() => handleArrowClick(direction)}
+        className={`flex h-5 w-5 shrink-0 touch-manipulation items-center justify-center rounded transition active:scale-90 ${
+          isActive
+            ? 'bg-brand-500/20 text-brand-200 ring-1 ring-brand-400/50 shadow-[0_0_10px_-2px_rgb(var(--brand-400)/0.55)]'
+            : 'text-slate-400 hover:bg-slate-800 hover:text-brand-200'
+        }`}
+        title={tooltip}
+        aria-label={label}
+      >
+        <Icon className="h-3 w-3" />
+      </button>
+    );
   };
 
   const renderFilterTrack = (isDuplicate: boolean) => (
@@ -371,21 +636,19 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
       title={isOverflowing ? 'Passa il mouse per fermare o trascina per scorrere i filtri' : undefined}
     >
       <SlidersHorizontal className="h-3 w-3 shrink-0 text-brand-300" />
-      {isOverflowing && (
-        <button
-          type="button"
-          onClick={() => nudgeScroll(-180)}
-          className="shrink-0 rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-brand-200"
-          title="Scorri filtri a sinistra"
-          aria-label="Scorri filtri a sinistra"
-        >
-          <ChevronLeft className="h-3 w-3" />
-        </button>
-      )}
+      {isOverflowing && renderArrowButton(-1)}
       <div
         ref={scrollRef}
         onPointerDown={(e) => {
           if (!isOverflowing || !scrollRef.current) return;
+          stopLoop();
+          physicsRef.current = {
+            ...physicsRef.current,
+            boostVelocity: 0,
+            holdDirection: 0,
+            holdElapsedMs: 0,
+          };
+          syncActiveArrowDir(0);
           dragRef.current = {
             active: true,
             startX: e.clientX,
@@ -397,15 +660,16 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
         onPointerMove={(e) => {
           if (!dragRef.current.active || !scrollRef.current) return;
           const dx = e.clientX - dragRef.current.startX;
-          const t1 = track1Ref.current;
-          const t2 = track2Ref.current;
+          const loopWidth = getLoopWidth();
           let next = dragRef.current.startScroll - dx;
-          if (t1 && t2 && t2.offsetLeft > t1.offsetLeft) {
-            const loopWidth = t2.offsetLeft - t1.offsetLeft;
-            next = ((next % loopWidth) + loopWidth) % loopWidth;
+          if (loopWidth > 0) {
+            next = wrapMarqueePosition(next, loopWidth);
           }
           scrollRef.current.scrollLeft = next;
-          posRef.current = next;
+          physicsRef.current = {
+            ...physicsRef.current,
+            position: next,
+          };
         }}
         onPointerUp={(e) => {
           if (!dragRef.current.active) return;
@@ -429,7 +693,7 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
               }
             : undefined
         }
-        className={`no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto select-none ${
+        className={`no-scrollbar overscroll-x-contain flex min-w-0 flex-1 items-center overflow-x-auto select-none ${
           isOverflowing ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
       >
@@ -445,17 +709,7 @@ const WatchFiltersBanner: React.FC<WatchFiltersBannerProps> = ({ watch }) => {
           )}
         </div>
       </div>
-      {isOverflowing && (
-        <button
-          type="button"
-          onClick={() => nudgeScroll(180)}
-          className="shrink-0 rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-brand-200"
-          title="Scorri filtri a destra"
-          aria-label="Scorri filtri a destra"
-        >
-          <ChevronRight className="h-3 w-3" />
-        </button>
-      )}
+      {isOverflowing && renderArrowButton(1)}
     </div>
   );
 };
@@ -1555,7 +1809,7 @@ export const RatingWatchView: React.FC<RatingWatchViewProps> = ({
                     )}
                   </div>
 
-                  <WatchFiltersBanner watch={w} />
+                  <WatchFiltersBanner watch={w} animationsEnabled={settings.animationsEnabled} />
 
                     {/* Current rating progress */}
                     <div className="mt-2.5 rounded-lg border border-slate-800/80 bg-slate-900/60 p-2">

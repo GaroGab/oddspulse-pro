@@ -24,6 +24,9 @@ describe('Bonus Benvenuto — Copertura catalogo, simulatore e fattibilità scad
     }
     for (const ex of EXCLUDED_WELCOME_SITES) {
       covered.add(ex.sourceId);
+      for (const rel of ex.relatedSourceIds ?? []) {
+        covered.add(rel);
+      }
     }
 
     const missing = playableSources.filter((id) => !covered.has(id));
@@ -122,7 +125,7 @@ describe('Bonus Benvenuto — Copertura catalogo, simulatore e fattibilità scad
     expect(simMaxDep.deadlineAssessment.level).toBe('unfeasible');
   });
 
-  it('rileva la scadenza critica su NetBet (100€ vs 200€ con max 10€/ticket in 5gg) e PokerStars (65x in 48h)', () => {
+  it('rileva la scadenza critica/impraticabile su NetBet (100€ vs 200€ in 5gg) e PokerStars Sport (160€ vs 400€ in 7gg)', () => {
     const netbet = WELCOME_BONUS_GUIDES.find((g) => g.sourceId === 'netbet_it')!;
     const nb100 = simulateWelcomeBonus(netbet.simulationModel, DEFAULT_SIMULATION_SCENARIOS.realistic, {
       deposit: 100,
@@ -134,8 +137,28 @@ describe('Bonus Benvenuto — Copertura catalogo, simulatore e fattibilità scad
     expect(nb200.deadlineAssessment.level).toBe('unfeasible');
 
     const ps = WELCOME_BONUS_GUIDES.find((g) => g.sourceId === 'pokerstars_it')!;
-    const psSim = simulateWelcomeBonus(ps.simulationModel, DEFAULT_SIMULATION_SCENARIOS.realistic);
-    expect(psSim.deadlineAssessment.level).toBe('critical');
+    expect(ps.category).toBe('sport');
+    const ps160 = simulateWelcomeBonus(ps.simulationModel, DEFAULT_SIMULATION_SCENARIOS.realistic, {
+      deposit: 160,
+    });
+    const ps400 = simulateWelcomeBonus(ps.simulationModel, DEFAULT_SIMULATION_SCENARIOS.realistic, {
+      deposit: 400,
+    });
+    expect(ps160.netProfit).toBeGreaterThan(40);
+    expect(ps160.deadlineAssessment.level).toBe('tight');
+    expect(ps400.deadlineAssessment.pressureRatio).toBeGreaterThan(ps160.deadlineAssessment.pressureRatio);
+    expect(ps400.deadlineAssessment.level).toBe('unfeasible');
+  });
+
+  it('riflette i T&C aggiornati su Gioco Digitale (bonus 1x su 5 eventi) e l’esclusione di Betfair dopo stop ZBETEX', () => {
+    const gd = WELCOME_BONUS_GUIDES.find((g) => g.sourceId === 'giocodigitale_it')!;
+    const gdSim = simulateWelcomeBonus(gd.simulationModel, DEFAULT_SIMULATION_SCENARIOS.realistic);
+    expect(gdSim.netProfit).toBeGreaterThan(135);
+    expect(gdSim.netProfit).toBeLessThan(160);
+
+    const bfExcluded = EXCLUDED_WELCOME_SITES.find((e) => e.sourceId === 'betfair_exchange');
+    expect(bfExcluded).toBeDefined();
+    expect(bfExcluded?.relatedSourceIds).toContain('betfair_sportsbook');
   });
 
   it('mantiene coerente il profitto SNAI e 888sport tra catalogo e dettaglio con rollover variabile', () => {

@@ -1,7 +1,7 @@
 import type { BetMode, SourceId } from './types';
 import type { WelcomeBonusSimulationModel } from './welcomeBonusSimulator';
 
-export const WELCOME_BONUSES_LAST_UPDATED = '2026-11-30';
+export const WELCOME_BONUSES_LAST_UPDATED = '2026-12-02';
 
 export type WelcomeBonusCategory = 'sport' | 'exchange' | 'casino_fallback';
 
@@ -75,6 +75,8 @@ export interface WelcomeBonusGuide {
 
 export interface ExcludedWelcomeSite {
   sourceId: SourceId;
+  /** Eventuali altri SourceId consolidati nello stesso conto gioco escluso (es. Exchange + Sportsbook) */
+  relatedSourceIds?: SourceId[];
   siteName: string;
   region: string;
   reasonShort: string;
@@ -118,7 +120,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
         '7 giorni per richiedere/attivare l’offerta; 30 giorni completi dall’accredito per completare il rollover.',
       conversionCap: 'Nessun cap penalizzante sul profitto bancabile.',
       criticalWarnings: [
-        'NON depositare con PayPal o Paysafecard: usa Carta di debito/credito o Bonifico.',
+        'NON depositare con PayPal o Paysafecard prima della completa verifica del conto (possono risultare non idonei): usa Carta di debito/credito o Bonifico.',
         'Esclusi dal rollover: Cash Out, scommesse nulle (push), Asian Handicap, Somma Gol Asiatica, Ippica e Virtuali.',
         'La quota minima 3.00 richiede liquidità Exchange adeguata (responsabilità ~2.2x–3x la puntata): se hai bankroll ridotto scala il deposito a 100€–200€ nel simulatore.',
       ],
@@ -361,7 +363,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
   },
 
   // =========================================================================
-  // 3. GIOCO DIGITALE — SPORT (TIER S)
+  // 3. GIOCO DIGITALE — SPORT (TIER S — AGGIORNATO DIC 2026: BONUS 1x SU 5 EVENTI)
   // =========================================================================
   {
     id: 'giocodigitale_sport_welcome',
@@ -371,30 +373,31 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
     category: 'sport',
     tier: 'S',
     difficulty: 'intermedio',
-    headline: '100% fino a 200€ Real Bonus Sport (3x deposito @ 3.50 in 7 giorni)',
+    headline: '100% fino a 200€ Real Bonus Sport (3x @ 3.50 in 7gg → 1x su 5 eventi ≥ 7.50)',
     summary:
-      'Uno dei migliori rapporti tempo/profitto in Italia: singole ammesse per qualificazione 3x a quota ≥ 3.50 (600€ volume) che sbloccano 200€ di Real Bonus 1x. Profitto netto pulito di circa +172€, ma ATTENZIONE: i 7 giorni includono il giorno stesso della registrazione!',
+      'AGGIORNAMENTO DIC 2026: resta uno dei migliori bonus sportivi ADM (~+146€ netti su 200€ = +73% ROI!), ma attenzione ai 2 vincoli: la qualificante 3x a quota ≥ 3.50 (singole ammesse) va refertata entro 7gg dalla registrazione, mentre il Real Bonus 200€ accreditato va rigiocato 1x su multipla ≥ 5 selezioni (≥ 1.50/evento, q tot ≥ 7.50) entro 7 giorni!',
     promoCode: null,
     registrationMethod: 'standard',
     registrationNote:
       'Registrazione standard + primo deposito e completamento 3x tassativamente entro 7 giorni (giorno di apertura incluso).',
-    estimatedTimeLabel: '2–4 giorni (scad. 7gg)',
+    estimatedTimeLabel: '5–12 giorni (7gg + 7gg)',
     expiryDays: 7,
-    strategyTags: ['Singole Ammesse', 'Real Bonus 1x', 'Scadenza 7gg Stretta', 'Alto ROI'],
+    strategyTags: ['Qualif. Singole @ 3.50', 'Bonus 1x 5 Eventi ≥ 7.50', 'Multiodds', 'Alto ROI'],
     termsSummary: {
       bonusStructure: '100% sul primo deposito fino a 200€ in Real Bonus Sport (+ 5€ Bingo).',
       rolloverRule:
-        'Sblocco: movimentare 3x il deposito (600€ su dep. 200€) con saldo reale entro 7 giorni. Real Bonus: rigioco 1x (max 100€ per singola giocata bonus).',
-      minOddsRule: 'Quota minima complessiva 3.50 per le scommesse qualificanti (singole ammesse!).',
-      minLegs: 1,
+        'Fase 1 (Sblocco): 3x il deposito (600€ su dep. 200€) con saldo reale entro 7gg dalla registrazione. Fase 2 (Rigioco): 1x del bonus entro 7gg dall’accredito su multipla ≥ 5 eventi (max 100€ bonus/schedina).',
+      minOddsRule:
+        'Qualificante: quota complessiva ≥ 3.50 (singole ammesse). Bonus accreditato: multipla ≥ 5 selezioni con quota ≥ 1.50 per evento e quota totale ≥ 7.50.',
+      minLegs: 5,
       excludedPayments: ['Maestro', 'Skrill', 'Neteller', 'Paysafecard'],
       validityRule:
-        '7 giorni tassativi dalla data di registrazione (giorno di apertura incluso) per deposito e qualificante 3x.',
-      conversionCap: 'Max 100€ di bonus per singola schedina (quindi 2 giocate da 100€).',
+        '7 giorni tassativi dalla registrazione (giorno apertura incluso) per deposito e qualificante 3x refertata; 7 giorni (entro le 23:59 del 7° giorno) dall’accredito per rigiocare il bonus.',
+      conversionCap: 'Max 100€ di bonus per singola schedina (quindi 2 multiple da 100€ oppure 4 da 50€).',
       criticalWarnings: [
-        'Deposita ESCLUSIVAMENTE con Visa, Mastercard o Postepay (il circuito Maestro e gli e-wallet sono esclusi!).',
-        'I 7 giorni decorrono dal giorno stesso della registrazione: iscriviti di giovedì/venerdì quando il weekend calcistico permette di chiudere 3–6 singole in 48 ore.',
-        'Il tetto per giocata bonus è 100€: spezza i 200€ di Real Bonus in 2 scommesse singole da 100€.',
+        'AGGIORNAMENTO T&C 2026: il bonus accreditato (200€) NON può essere giocato in singola! Richiede rigioco 1x su multipla ≥ 5 selezioni, quota min 1.50 per evento e quota totale ≥ 7.50 entro le 23:59 del 7° giorno.',
+        'Deposita ESCLUSIVAMENTE con Visa, Mastercard o Postepay (esclusi circuito Maestro, Skrill, Neteller e Paysafecard!).',
+        'I 7 giorni della qualificante decorrono dal giorno stesso della registrazione (refertazione inclusa): iscriviti giovedì/venerdì. Esclusi Cash Out, SuperQuota, Rimborso Jolly e giocate a rischio minimo.',
       ],
     },
     simulationModel: {
@@ -402,11 +405,11 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
       minDeposit: 20,
       maxDeposit: 200,
       scalableDeposit: true,
-      baseRecommendedBankroll: 750,
+      baseRecommendedBankroll: 850,
       components: [
         {
           kind: 'qualifying_bet',
-          label: 'Qualificante 3x deposito (singole ≥ 3.50)',
+          label: 'Qualificante 3x deposito (singole ≥ 3.50 in 7gg)',
           depositMultiplier: 3,
           scalesWithDeposit: true,
           legs: 1,
@@ -417,13 +420,14 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
         },
         {
           kind: 'real_bonus_sr',
-          label: 'Real Bonus 100% (2×100€ singole SR 1x)',
+          label: 'Real Bonus 100% (1x su 5 selezioni ≥ 1.50, q tot ≥ 7.50)',
           pctOfDeposit: 100,
           maxAmount: 200,
-          legs: 1,
-          avgLegOdds: 2.2,
+          legs: 5,
+          avgLegOdds: 1.52,
           maxStakePerBet: 100,
           deadlineDays: 7,
+          settlementIncludedInDeadline: true,
         },
       ],
     },
@@ -436,7 +440,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
         exactAction:
           'Apri conto su Gioco Digitale prima del weekend, invia il documento e deposita 200€ con Visa, Mastercard o Postepay.',
         description:
-          'Seleziona l’offerta di benvenuto Sport (NON quella Casinò). Controlla di avere almeno 650€–750€ disponibili sull’Exchange per coprire le quote ≥ 3.50.',
+          'Seleziona l’offerta di benvenuto Sport (NON quella Casinò). Controlla di avere ~750€–850€ disponibili sull’Exchange per coprire sia le singole ≥ 3.50 sia le multiple da 5 eventi del bonus.',
         warning: 'Esclusi circuito Maestro, Skrill, Neteller e Paysafecard.',
         toolAction: { target: 'external', label: 'Apri Gioco Digitale', url: 'https://www.giocodigitale.it/it/sports' },
       },
@@ -446,31 +450,46 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
         phase: 'qualificante',
         title: 'Completa i 600€ di volume qualificante a quota ≥ 3.50 entro 7 giorni',
         exactAction:
-          'Piazza 3 scommesse singole da 200€ (oppure 6×100€) con saldo reale a quota ≥ 3.50 in modalità Normale con rating ≥ 96.5%.',
+          'Piazza 6 singole da 100€ (oppure 3×200€) con saldo reale a quota ≥ 3.50 in modalità Normale con rating ≥ 96.5%.',
         description:
-          'Essendo ammesse le singole, puoi completare tutti i 600€ in un solo weekend senza sovrapporre i rischi. Se la prima puntata perde su Gioco Digitale puoi ridepositare senza compromettere il bonus.',
+          'In fase qualificante le singole sono ammesse: puoi chiudere tutti i 600€ in un solo weekend senza sovrapporre i rischi. Se una puntata perde su Gioco Digitale puoi ridepositare senza compromettere lo sblocco.',
         mathTip: 'A rating 96.5% i 600€ di volume qualificante ti costano solo ~21€ a fronte di 200€ di Real Bonus!',
-        warning: 'Tutti i 600€ devono essere giocati e refertati entro il 7° giorno dalla registrazione (giorno 1 incluso).',
+        warning:
+          'Tutti i 600€ devono essere giocati e refertati entro il 7° giorno dalla registrazione (giorno 1 incluso). Esclusi Cash Out, SuperQuota e Rimborso Jolly.',
         toolAction: { target: 'oddsmatcher', label: 'Cerca quote ≥ 3.50 su Gioco Digitale', presetMode: 'normal' },
       },
       {
         id: 'gd_s3',
         stepNumber: 3,
-        phase: 'conversione',
-        title: 'Converti i 200€ di Real Bonus in 2 singole da 100€',
+        phase: 'sblocco',
+        title: 'Attendi l’accredito del Bonus 200€ e verifica la scadenza di 7 giorni',
         exactAction:
-          'Appena accreditato il Real Bonus (200€), piazza 2 singole da 100€ (quota bassa 1.60–2.30, rating ≥ 97%) in modalità SR (Bonus Reale).',
+          'Attendi l’accredito del Real Bonus Sport da 200€ (solitamente al termine del ciclo / entro 10gg dalla registrazione) e pianifica subito il rigioco entro le 23:59 del 7° giorno.',
         description:
-          'Trattandosi di Real Bonus (Stake Returned), usa il Calcolatore in modalità SR su quote basse/medie per estrarre ~96.5%–98% del valore nominale (~193€).',
-        toolAction: { target: 'calculator', label: 'Apri Calcolatore SR', presetMode: 'sr' },
+          'Prima di piazzare il bonus, controlla il tetto per singolo ticket (100€) e il timer dei 7 giorni nell’area Promozioni.',
       },
       {
         id: 'gd_s4',
         stepNumber: 4,
+        phase: 'conversione',
+        title: 'Converti i 200€ di Bonus in Multiodds (5 selezioni ≥ 1.50, q tot ≥ 7.50)',
+        exactAction:
+          'Apri Multiodds su Gioco Digitale, modalità SR, e piazza 4 multiple sequenziali da 50€ (oppure 2×100€) con 5 eventi non sovrapposti ≥ 1.50 e quota totale ≥ 7.50 (es. 5 eventi @ ~1.52–1.55 → q tot ~8.10+).',
+        description:
+          'Salva i piani in "Multiple Salvate" e banca una partita alla volta solo se la precedente vince su Gioco Digitale. Dividere i 200€ in 4×50€ dimezza la responsabilità massima sull’Exchange (~360€ per schedina anziché ~720€)!',
+        mathTip:
+          'A rating 96.5%/gamba (83.7% combinato su 5 eventi) estrai ~167€ dai 200€ di bonus: al netto dei ~21€ qualificanti incassi ~+146€ puliti!',
+        warning:
+          'Ogni evento deve avere quota ≥ 1.50 E la quota totale del coupon deve essere ≥ 7.50; tutti i ticket vanno giocati entro le 23:59 del 7° giorno dall’accredito.',
+        toolAction: { target: 'multiodds', label: 'Costruisci 5-Eventi in Multiodds (SR)', presetMode: 'sr' },
+      },
+      {
+        id: 'gd_s5',
+        stepNumber: 5,
         phase: 'prelievo',
         title: 'Preleva il saldo residuo e sfrutta i 5€ Bingo extra',
         exactAction:
-          'Preleva l’eventuale saldo vinto su Gioco Digitale e chiudi l’operazione registrando il profitto (~+172€).',
+          'A multiple refertate preleva l’eventuale saldo vinto su Gioco Digitale e registra il profitto (~+146€) nel Tracker.',
         description:
           'I 5€ extra Bingo inclusi nel pacchetto sono giocabili a rischio zero per un piccolo EV aggiuntivo (~+3€).',
       },
@@ -630,25 +649,25 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
     promoCode: 'BB_SPORT',
     registrationMethod: 'standard',
     registrationNote:
-      'Inserisci il codice BB_SPORT in registrazione, convalida subito il documento e verifica nei T&C del conto se l’accredito avviene in 4–5 tranche settimanali oppure in unica soluzione.',
-    estimatedTimeLabel: '2–5 settimane (7gg/tranche!)',
+      'Inserisci il codice BB_SPORT (o variante attiva serie BB_SPORT25) in registrazione, convalida subito il documento e verifica nei T&C del conto se l’accredito avviene in tranche settimanali oppure in unica soluzione.',
+    estimatedTimeLabel: '2–5 settimane (7gg–15gg/tranche)',
     expiryDays: 7,
     strategyTags: ['Bonus Gold 6x', 'Scadenza 7gg/Tranche', 'Bust-Out 73%', 'Calibra Deposito'],
     termsSummary: {
       bonusStructure:
-        '50% del primo deposito in Bonus Gold Sport fino a 500€ (tipicamente erogato in tranche settimanali da ~100€–125€; deposito consigliato 400€ → 200€ bonus, scalabile).',
+        '50% del primo deposito in Bonus Gold Sport fino a 500€ (in alcune edizioni 100% fino a 500€–1.000€, erogato a tranche settimanali da ~100€–125€; deposito consigliato 400€ → 200€ bonus, scalabile).',
       rolloverRule:
-        'Rollover standard 2026: 6x sull’importo di ciascuna tranche di Bonus Gold (es. 600€ per tranche da 100€; alcune campagne storiche/partner prevedono 3x — regolabile nel simulatore).',
+        'Rollover standard 2026: 6x sull’importo di ciascuna tranche di Bonus Gold (alcune campagne prevedono 3x o 7x: regolabile nel simulatore da 3x a 7x!).',
       minOddsRule:
         'Solo multiple ≥ 3 eventi, quota minima 1.50 per ogni singolo evento; max 100€ di Bonus Gold per singolo ticket; vietato saldo misto.',
       minLegs: 3,
       excludedPayments: ['Bonifico Bancario'],
       validityRule:
-        'ATTENZIONE: 7 giorni (in alcune promo 6–7gg, rare varianti 15gg) dall’accredito di OGNI singola tranche per completare il 6x!',
-      conversionCap: 'Nessun cap penalizzante: il saldo convertito al termine del 6x diventa saldo prelevabile/Real.',
+        'ATTENZIONE: 7 giorni (fino a 15 giorni in alcune edizioni per tranche) dall’accredito di OGNI singola tranche per completare il rollover!',
+      conversionCap: 'Nessun cap penalizzante: il saldo convertito al termine del rollover diventa saldo prelevabile/Real.',
       criticalWarnings: [
-        'TRAPPOLA SCADENZA 7 GIORNI + 6x: se la promo nel tuo account accreditasse l’intero Bonus Gold in un’unica soluzione da 7 giorni (senza tranche settimanali), NON depositare più di 200€ (100€ bonus = max 6 multiple da 100€ nel worst-case)! Su 500€ tutti insieme (30 multiple in 7gg) sarebbe IMPRATICABILE!',
-        'Attiva/sblocca ogni tranche di giovedì/venerdì: nel 73% dei casi la prima multipla da 100€ perde su SNAI chiudendo subito il rollover in 24–48h; nel restante 27% avrai bisogno dell’intero weekend per chiudere le 5 multiple residue.',
+        'TRAPPOLA SCADENZA 7 GIORNI + 6x/7x: se la promo nel tuo account accreditasse l’intero Bonus Gold in un’unica soluzione da 7 giorni (senza tranche settimanali), NON depositare più di 200€ (100€ bonus = max 6–7 multiple da 100€ nel worst-case)! Su 500€ tutti insieme sarebbe IMPRATICABILE!',
+        'Attiva/sblocca ogni tranche di giovedì/venerdì: nel 73% dei casi la prima multipla da 100€ perde su SNAI chiudendo subito il rollover in 24–48h; nel restante 27% avrai bisogno dell’intero weekend per chiudere le multiple residue.',
         'NON usare Bonifico Bancario al primo deposito; esclusi singole, sistemi, Cash Out e MyCombo/SGP.',
       ],
     },
@@ -659,10 +678,10 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
       scalableDeposit: true,
       baseRecommendedBankroll: 750,
       variableRollover: {
-        label: 'Moltiplicatore Rollover Bonus Gold (6x standard 2026 / 3x promo)',
+        label: 'Moltiplicatore Rollover Bonus Gold (6x standard / 3x–7x varianti)',
         defaultValue: 6,
         min: 3,
-        max: 6,
+        max: 7,
       },
       components: [
         {
@@ -681,7 +700,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
           pctOfDeposit: 50,
           maxAmount: 500,
           rolloverMultiplier: 6,
-          rolloverRange: [3, 6],
+          rolloverRange: [3, 7],
           legs: 3,
           avgLegOdds: 1.56,
           maxStakePerBet: 100,
@@ -794,7 +813,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
       minOddsRule:
         'Multipla ≥ 5 eventi con quota minima 1.70 per evento (in alcune campagne 3 eventi ≥ 1.50: controlla sempre Area Bonus!).',
       minLegs: 5,
-      excludedPayments: ['Skrill', 'Neteller', 'OnShop', 'Titolo di Ricarica'],
+      excludedPayments: ['Skrill', 'Neteller', 'OnShop', 'MyBank', 'Titolo di Ricarica'],
       validityRule:
         'Primo deposito entro 7 giorni; Bonus Rigioco 5x da completare e refertare entro 7 giorni dall’accredito (Real Bonus valido ulteriori 7gg).',
       conversionCap:
@@ -1075,18 +1094,18 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
     strategyTags: ['Bonus SPID 10€', 'Rollover Solo 1x', 'Quota Totale ≥ 5.00', 'Multiodds'],
     termsSummary: {
       bonusStructure:
-        '10€ senza deposito (SPID) / 5€ (manuale) + 100% deposito fino a 100€ (2 fasi da 50€ in tranche) + Extra Bet Club settimanale.',
+        '10€ senza deposito (SPID) / 5€ (manuale) + 100% deposito fino a 100€ in Bonus Cash (Fase 1 fino 50€ + Fase 2 fino 50€, tranche da 10€ per ogni 10€ giocati) + Extra Bet Club settimanale fino 100€ Freebet.',
       rolloverRule:
-        'Rollover 1x (qualificante 1x + rigioco tranche 1x entro 7 giorni dall’accredito).',
+        'Bonus Deposito: qualificante 1x con denaro reale + rigioco Bonus Cash 1x entro 7 giorni/fase. Bonus 10€ SPID: giocabile su 5 eventi q tot ≥ 5.00 (verifica nei T&C se rigioco 1x o 6x sulle vincite).',
       minOddsRule:
         'Multiple ≥ 5 eventi con quota totale ≥ 5.00 (media ~1.38–1.40 per selezione — spread strettissimi!).',
       minLegs: 5,
-      excludedPayments: ['Skrill', 'Neteller', 'Paysafecard', 'Bonifico Bancario', 'Revolut'],
+      excludedPayments: ['Skrill', 'Neteller', 'Paysafecard', 'Bonifico Bancario', 'Revolut', 'Entropay', 'Apple Pay'],
       validityRule:
-        '96 ore per invio documento (se manuale); 7 giorni per sbloccare e rigiocare ciascuna fase/tranche.',
+        '96 ore per invio documento (se manuale); 7 giorni dalla registrazione per il primo deposito; 7 giorni per sbloccare e rigiocare ciascuna fase/tranche.',
       conversionCap: 'Nessun cap penalizzante sulle vincite delle tranche cash/bonus.',
       criticalWarnings: [
-        'Lista metodi esclusi molto severa: usa ESCLUSIVAMENTE Carta di credito/debito tradizionale (NO Revolut!) o PayPal.',
+        'Lista metodi esclusi molto severa: deposita ESCLUSIVAMENTE con Carta di credito/debito tradizionale (NO Revolut!) o PayPal (esclusi Skrill, Neteller, Paysafecard, Bonifico, Revolut, Entropay e Apple Pay).',
         'Ricorda di selezionare/attivare manualmente il token bonus in schedina prima di confermare la giocata.',
         'Verifica che la quota totale della multipla da 5 eventi sia almeno 5.10–5.20 (margine di sicurezza contro piccoli cali quota).',
       ],
@@ -1100,10 +1119,10 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
       components: [
         {
           kind: 'real_bonus_sr',
-          label: 'Bonus Senza Deposito SPID (10€)',
+          label: 'Bonus Senza Deposito SPID (10€ su 5 eventi q tot ≥ 5.00)',
           fixedAmount: 10,
-          legs: 3,
-          avgLegOdds: 1.5,
+          legs: 5,
+          avgLegOdds: 1.4,
           deadlineDays: 7,
           maxStakePerBet: 10,
         },
@@ -1313,128 +1332,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
   },
 
   // =========================================================================
-  // 10. BETFAIR.IT (EXCHANGE + SPORTSBOOK) — EXCHANGE (TIER A — PRINCIPIANTI)
-  // =========================================================================
-  {
-    id: 'betfair_exchange_welcome',
-    sourceId: 'betfair_exchange',
-    relatedSourceIds: ['betfair_sportsbook'],
-    bookmakerName: 'Betfair.it',
-    url: 'https://www.betfair.it/exchange/plus/it/calcio-scommesse-1',
-    category: 'exchange',
-    tier: 'A',
-    difficulty: 'principiante',
-    headline: 'Rimborso 100% perdite Exchange fino a 50€ (10€/sett × 5 sett — cod. ZBETEX)',
-    summary:
-      'Il bonus benvenuto più facile e rilassato in assoluto: usi Betfair Exchange come banca durante gli altri bonus e ogni settimana con perdita netta ≥ 10€ ricevi 10€ di Bonus Sport (1x in singola @1.50 entro 7gg). NOTA NOV 2026: verifica sempre che ZBETEX sia attivo in pagina Promo prima di depositare (dopo lo stop affiliazioni di ottobre 2026).',
-    promoCode: 'ZBETEX',
-    registrationMethod: 'standard',
-    registrationNote:
-      'Inserisci OBBLIGATORIAMENTE il codice ZBETEX in registrazione (verificandone l’attivazione live sulla pagina Promo di Betfair.it) e convalida il documento PRIMA di scommettere.',
-    estimatedTimeLabel: '5 settimane (5 min/sett)',
-    expiryDays: 35,
-    strategyTags: ['Principiante', 'Singole 1x @ 1.50', 'Verifica Promo 2026', 'Codice ZBETEX'],
-    termsSummary: {
-      bonusStructure:
-        'Rimborso 100% sulle perdite nette settimanali dell’Exchange fino a 10€/settimana per 5 settimane (max 50€ totali).',
-      rolloverRule:
-        'Ogni rimborso da 10€ arriva il lunedì come Bonus Sport da rigiocare 1 sola volta (1x) su Betfair Sportsbook entro 7 giorni.',
-      minOddsRule: 'Quota minima 1.50 sul Bonus Sport (singole ammesse!).',
-      minLegs: 1,
-      excludedPayments: ['Carte Prepagate', 'Skrill', 'Neteller', 'Paysafecard'],
-      validityRule:
-        '5 cicli settimanali (lun–dom); ogni bonus da 10€ scade dopo 7 giorni dall’accredito (comodissimo per 1 singola!).',
-      conversionCap: 'Nessun cap: le vincite dal Bonus Sport 1x sono interamente prelevabili.',
-      criticalWarnings: [
-        'AGGIORNAMENTO NOVEMBRE 2026: Betfair.it e l’Exchange restano operativi sotto ADM (decisione finale Flutter sull’Italia rinviata al 2027), ma dopo la chiusura del programma affiliazioni (31/10/2026) alcune promo sono soggette a sospensioni improvvise: controlla sempre che ZBETEX sia attivo in pagina Promo prima di depositare!',
-        'Valgono SOLO le scommesse piazzate DOPO la convalida del documento d’identità!',
-        'Deposita SOLO con Carta di credito/debito tradizionale (NO prepagate!), Apple Pay o PayPal. Preleva periodicamente le eccedenze di bankroll non utilizzate.',
-      ],
-    },
-    simulationModel: {
-      defaultDeposit: 100,
-      minDeposit: 50,
-      maxDeposit: 500,
-      scalableDeposit: false,
-      baseRecommendedBankroll: 150,
-      components: [
-        {
-          kind: 'exchange_cashback',
-          label: 'Rimborso Exchange ZBETEX (5 settimane × 10€)',
-          maxRefundPerPeriod: 10,
-          periods: 5,
-          qualifyingVolumePerPeriod: 20,
-          bonusLegs: 1,
-          bonusAvgLegOdds: 1.65,
-          deadlineDays: 7,
-        },
-      ],
-    },
-    steps: [
-      {
-        id: 'bf_s1',
-        stepNumber: 1,
-        phase: 'setup',
-        title: 'Verifica lo stato live di ZBETEX, registrati e attendi convalida documento',
-        exactAction:
-          'Controlla nella sezione Promozioni di Betfair.it che il codice ZBETEX risulti attivo, poi registrati inserendolo e carica subito il documento d’identità.',
-        description:
-          'Betfair Exchange e Sportsbook condividono lo stesso conto ADM: completa la verifica documento PRIMA di piazzare qualsiasi bancata valida ai fini del rimborso.',
-        warning:
-          'Le giocate fatte prima della convalida del documento NON generano rimborso! Verifica sempre la promo live (aggiornamento riorganizzazione Flutter 2026/2027).',
-        toolAction: { target: 'external', label: 'Apri Betfair.it', url: 'https://www.betfair.it/exchange/plus/it/calcio-scommesse-1' },
-      },
-      {
-        id: 'bf_s2',
-        stepNumber: 2,
-        phase: 'setup',
-        title: 'Effettua il primo deposito con Carta (no prepagata), PayPal o Apple Pay',
-        exactAction:
-          'Deposita almeno 50€–100€ tramite Carta di debito/credito non prepagata, PayPal o Apple Pay.',
-        description:
-          'Questo saldo ti servirà comunque come bankroll di bancata per tutte le altre guide di OddsPulse Pro.',
-        warning: 'Le carte prepagate, Skrill, Neteller e Paysafecard escludono dal bonus benvenuto.',
-      },
-      {
-        id: 'bf_s3',
-        stepNumber: 3,
-        phase: 'qualificante',
-        title: 'Registra almeno 10€ di perdita netta sull’Exchange (per 5 settimane)',
-        exactAction:
-          'Ogni settimana (lun–dom), durante le tue normali bancate, verifica entro domenica sera di avere saldo settimanale Exchange ≤ -10€ (altrimenti piazza una copertura da ~15€–20€ su quota bassa).',
-        description:
-          'Perdi sull’Exchange quando vince il bookmaker dall’altro lato (il capitale totale perde solo ~0.50€ di spread!). Se in una settimana l’Exchange chiude in attivo, non ricevi il rimborso per quella settimana.',
-        mathTip:
-          'Se venerdì sei ancora in attivo sull’Exchange, usa un bookmaker su quota 1.50–1.70 (rating ≥ 97%) per avere ~60% di probabilità di spostare 10€ dall’Exchange al bookmaker.',
-        toolAction: { target: 'oddsmatcher', label: 'Trova match con Betfair Exchange', presetMode: 'normal' },
-      },
-      {
-        id: 'bf_s4',
-        stepNumber: 4,
-        phase: 'conversione',
-        title: 'Converti i 10€ di Bonus Sport ogni lunedì (1x singola ≥ 1.50 entro 7gg)',
-        exactAction:
-          'Ogni lunedì mattina, gioca i 10€ di Bonus Sport su Betfair Sportsbook su una singola ≥ 1.50 in modalità SR, bancandola su Betflag Exchange (o Dutcher Punta-Punta).',
-        description:
-          'Non bancare su Betfair Exchange una puntata fatta su Betfair Sportsbook: usa Betflag Exchange per evitare conflitti di operatore e non sporcare le perdite nette della settimana successiva!',
-        mathTip: 'Ogni 10€ di Bonus Sport rigiocati 1x a rating 96.5% si trasformano in +9.65€ puliti!',
-        warning: 'Ogni bonus da 10€ scade dopo 7 giorni dall’accredito.',
-        toolAction: { target: 'oddsmatcher', label: 'Converti su Betfair SB vs Betflag EX', presetMode: 'sr' },
-      },
-      {
-        id: 'bf_s5',
-        stepNumber: 5,
-        phase: 'prelievo',
-        title: 'Ripeti per 5 settimane e consolida ~+45€ netti',
-        exactAction: 'Ripeti i passi 3 e 4 per tutte e 5 le settimane della promozione.',
-        description:
-          'A fine ciclo preleva eventuali eccedenze inutilizzate e registra il guadagno nel Tracker.',
-      },
-    ],
-  },
-
-  // =========================================================================
-  // 11. STANLEYBET.IT — SPORT (TIER A — MIGLIOR ROI SU 20€, ATTENZIONE TRANCHE 3GG!)
+  // 10. STANLEYBET.IT — SPORT (TIER A — MIGLIOR ROI SU 20€, ATTENZIONE TRANCHE 3GG!)
   // =========================================================================
   {
     id: 'stanleybet_sport_welcome',
@@ -1455,7 +1353,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
     strategyTags: ['Deposito Solo 20€', 'ROI ~200%', 'Tranche Scad. 3gg', 'Codice WB_2026'],
     termsSummary: {
       bonusStructure:
-        '40€ Real Bonus Sport (4 tranche settimanali da 10€) + 5€ Real Bonus App + 5€ Virtual + 50 Free Spins (slot ELK).',
+        '40€ Real Bonus Sport (4 tranche settimanali da 10€) + 2€–5€ Real Bonus App mobile + 5€ Virtual + 50 Free Spins (slot ELK).',
       rolloverRule:
         'Qualificante 20€ (1x) su 3 eventi q ≥ 1.80; ogni tranche da 10€ Real Bonus rigioco 1x su 3 eventi q ≥ 1.50.',
       minOddsRule:
@@ -1607,7 +1505,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
       minOddsRule:
         'Multiple ≥ 5 eventi con quota minima 1.70 per ogni singolo evento (anche per i 5€ senza deposito).',
       minLegs: 5,
-      excludedPayments: ['Skrill', 'Neteller', 'OnShop', 'Titolo di Ricarica'],
+      excludedPayments: ['Skrill', 'Neteller', 'OnShop', 'MyBank', 'Titolo di Ricarica'],
       validityRule:
         '7 giorni dalla registrazione per il deposito; 7 giorni dall’accredito per completare il 5x CON TUTTI GLI EVENTI REFERTATI entro il 7° giorno!',
       conversionCap:
@@ -2130,9 +2028,9 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
     strategyTags: ['Rischio 0,00 €', '5×50€ Fattibili in 3gg', 'SPID Consigliato', 'Sport 1x Cap Scartato'],
     termsSummary: {
       bonusStructure:
-        'Senza deposito SPID 500€ totali in 5 tranche settimanali: 50€ Fun Bonus Casinò + 50€ Fun Bonus Sport a settimana per 5 settimane.',
+        'Senza deposito SPID 500€ totali in 5 tranche settimanali: 50€ Fun Bonus Casinò (erogati in 2 sottotranche contemporanee da 25€) + 50€ Fun Bonus Sport a settimana per 5 settimane.',
       rolloverRule:
-        'Ogni tranche Casinò da 50€ richiede wagering 40x–45x (= 2.000€–2.250€) entro 3 giorni → Real Bonus convertito 1x.',
+        'Ogni tranche Casinò settimanale da 50€ (2×25€) richiede wagering 35x–45x (= 1.750€–2.250€) entro 3 giorni → Real Bonus convertito 1x.',
       minOddsRule: 'Slot machine della sezione "Offerta di Benvenuto" indicate nei T&C DomusBet.',
       minLegs: null,
       excludedPayments: ['Nessun deposito richiesto'],
@@ -2369,78 +2267,82 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
   },
 
   // =========================================================================
-  // 18. POKERSTARS.IT — CASINÒ +EV FALLBACK (TIER C — SCADENZA CRITICA 48H SU 65x!)
+  // 17. POKERSTARS.IT — SPORT (TIER B — AGGIORNATO DIC 2026: FINO A 210€ FREEBET!)
   // =========================================================================
   {
-    id: 'pokerstars_casino_welcome',
+    id: 'pokerstars_sport_welcome',
     sourceId: 'pokerstars_it',
     bookmakerName: 'PokerStars.it',
     url: 'https://www.pokerstars.it/scommesse',
-    category: 'casino_fallback',
-    categoryReason:
-      'Lo Sport (100% fino a 100€ in 5 tranche da 20€) impone multiple ≥ 3 eventi con quota totale minima 15.00 in 6–7 giorni, rendendo il bancaggio inefficiente. Il Casinò offre 200€ Fun Bonus + 10 Free Spin a rischio 0,00€, MA ATTENZIONE ALLA SCADENZA: 65x (= 13.000€) in SOLI 2 giorni (48 ore) è impossibile a spin bassi (0.20€ richiederebbe 41 ore di gioco!) e va tentato solo con spin ≥ 1.65€ e 4–5 ore libere.',
-    tier: 'C',
+    category: 'sport',
+    tier: 'B',
     difficulty: 'avanzato',
-    headline: 'Casinò +EV (Scad. 48h Critica!): 200€ 65x + 10 Free Spin Senza Deposito',
+    headline: 'Fino a 210€ in Freebet Sport (10€ 1° dep + 10€ ogni 20€ giocati · calibra 160€)',
     summary:
-      'DECLASSATO A TIER C PER SCADENZA 48 ORE: deposito 0,00€ (quindi nessuna perdita possibile), ma i 200€ Fun Bonus richiedono 65x (= 13.000€) in appena 48 ore! Impossibile completarli a 0.20€–0.50€/spin (17–41 ore!): servono spin ≥ 1.65€–2.00€ (~4–5 ore nelle 48h, prob. sblocco ~12.5%) + 10 Free Spin (2 minuti). EV stimato ~+25€.',
+      'NOVITÀ DIC 2026 — PROMOSSO A SPORT: PokerStars ha sostituito il vecchio bonus a quota 15.00 con un pacchetto fino a 210€ in Freebet (10€ al 1° deposito + 10€ ogni 20€ giocati nei primi 7gg su quadruple ≥ 1.90, q tot ≥ 8.00). Calibrato su 160€ (90€ Freebet → ~+46€ certi, molto meglio del Casinò 65x 48h!); oltre 200€ i 7 giorni diventano critici!',
     promoCode: null,
     registrationMethod: 'standard',
     registrationNote:
-      'Registrati SOLO quando hai 4–5 ore libere nelle 48 ore successive e invia subito il documento per i 10 Free Spin.',
-    estimatedTimeLabel: '48 ore (~4–5h di gioco!)',
-    expiryDays: 2,
-    strategyTags: ['Rischio 0,00 €', 'Scadenza 48h Critica', 'Spin ≥ 1.65€ Obbligatori', '10 Free Spin'],
+      'Seleziona l’offerta Benvenuto Sport in registrazione (mutuamente esclusiva rispetto al Casinò 200€ 65x 48h), convalida subito il documento e deposita di giovedì/venerdì.',
+    estimatedTimeLabel: '5–12 giorni (scad. 7gg/fase!)',
+    expiryDays: 7,
+    strategyTags: ['Freebet SNR 210€', 'Calibra 160€ in 7gg', '4 Eventi ≥ 1.90', 'Multiodds'],
     termsSummary: {
       bonusStructure:
-        '200€ Fun Bonus Senza Deposito alla registrazione + 10 Free Spin (0.20€, vincite in Real Bonus) alla convalida documento.',
+        '10€ Freebet sul 1° deposito (min 10€) + 10€ in Freebet per ogni 20€ giocati con saldo reale nei primi 7 giorni, fino a 200€ aggiuntivi (massimo 210€ in Freebet totali).',
       rolloverRule:
-        'Fun Bonus 200€ senza deposito: wagering 65x (= 13.000€!) entro SOLI 2 giorni (48 ore) → Real Bonus 1x.',
+        'Sblocco progressivo 2:1 (20€ qualificanti → 10€ Freebet SNR) entro i primi 7 giorni dalla registrazione. Le Freebet accreditano solo la vincita netta (SNR) prelevabile senza ulteriore rollover.',
       minOddsRule:
-        'Slot machine designate nei T&C (es. Book of Ra Deluxe, Legacy of Dead, Pirots); esclusi Live, Tavoli e Poker.',
-      minLegs: null,
-      excludedPayments: ['Nessun deposito richiesto (per l’eventuale 300% deposito è escluso il Bonifico Bancario)'],
+        'Qualificanti: multiple ≥ 4 eventi, quota min 1.90/evento, quota totale ≥ 8.00. Utilizzo Freebet: multiple ≥ 5 eventi, quota min 1.50/evento, quota totale ≥ 8.00 (verifica sempre eventuali tranche a 4 eventi nei T&C del conto).',
+      minLegs: 4,
+      excludedPayments: ['Bonifico Bancario', 'Verifica esclusioni Skrill/Neteller (usa Carta o PayPal)'],
       validityRule:
-        'CRITICA: SOLO 2 GIORNI (48 ore) dall’accredito per completare 13.000€ di wagering!',
-      conversionCap: 'Cap massimo convertibile 200€ in Real Bonus sui 200€ senza deposito.',
+        '7 giorni dalla registrazione per deposito, convalida e volume qualificante; 7 giorni dall’accredito per utilizzare ciascuna Freebet da 10€.',
+      conversionCap: 'Nessun cap sulle vincite nette delle Freebet (SNR: puntata non restituita).',
       criticalWarnings: [
-        'IMPOSSIBILE A SPIN BASSI IN 48 ORE: 13.000€ a 0.20€/spin = 65.000 spin (~41 ore di gioco continuo!) e a 0.50€ = 16.6 ore! Per completare il 65x in 48h devi tenere spin ≥ 1.65€–2.00€ (circa 4–5 ore totali), accettando una varianza alta (prob. conversione ~12.5%).',
-        'Non hai rischio monetario (deposito 0€): se non hai 4–5 ore libere nelle 48 ore, prendi comunque i 10 Free Spin alla convalida (2 minuti) e lascia stare lo Sport (q≥15.00).',
-        'Evita il 300% sul deposito (40x in 7gg) se i T&C vincolano il denaro reale al wagering (sticky = -EV).',
+        'CALIBRA IL DEPOSITO PER LA SCADENZA 7 GIORNI: al massimale (400€ → 21 Freebet da 10€) dovresti gestire ~10 quadruple + 21 quintuple in 7 giorni (quasi impraticabile!). Calibrando su 100€–160€ (4 quadruple da 40€ → 9 Freebet da 10€) incassi ~+31€–+46€ certi senza stress.',
+        'Sulle Freebet SNR (puntata non restituita) NON è disponibile il Cash Out e gli eventi annullati possono invalidare il voucher: usa solo calcio liquido pre-match ed evita il tennis a rischio ritiro.',
+        'Il Bonifico Bancario è escluso dal primo deposito qualificante: usa Carta di debito/credito.',
+        'Alternativa senza bankroll: il Casinò Senza Deposito 200€ (65x in 48h, EV ~+25€ ad alta varianza) è mutuamente esclusivo rispetto allo Sport, ma questo Sport 210€ offre profitto superiore e garantito.',
       ],
     },
     simulationModel: {
-      defaultDeposit: 0,
-      minDeposit: 0,
-      maxDeposit: 0,
-      scalableDeposit: false,
-      baseRecommendedBankroll: 0,
-      isPureCasino: true,
+      defaultDeposit: 160,
+      minDeposit: 20,
+      maxDeposit: 400,
+      scalableDeposit: true,
+      baseRecommendedBankroll: 550,
       components: [
         {
-          kind: 'casino_fun_bonus',
-          label: '200€ Fun Bonus Senza Deposito (65x = 13.000€ in 48h, cap 200€)',
-          bonusPerTranche: 200,
-          tranches: 1,
-          wageringMultiplier: 65,
-          conversionCapPerTranche: 200,
-          rtpPhase1: 0.96,
-          rtpPhase2: 0.965,
-          maxBetPerSpin: 2.5,
-          contributionPct: 100,
-          deadlineDays: 2,
-          seed: 3033,
+          kind: 'freebet_snr',
+          label: '1ª Freebet 1° Deposito (10€ su 5 eventi ≥ 1.50, q tot ≥ 8.00)',
+          fixedAmount: 10,
+          legs: 5,
+          avgLegOdds: 1.55,
+          maxStakePerBet: 10,
+          deadlineDays: 7,
         },
         {
-          kind: 'casino_free_spins',
-          label: '10 Free Spin alla convalida documento (0.20€ Real Bonus)',
-          spinsCount: 10,
-          spinValue: 0.2,
-          rtp: 0.965,
-          wageringMultiplier: 1,
-          tranches: 1,
+          kind: 'qualifying_bet',
+          label: 'Qualificanti 1x in 7gg (4 eventi ≥ 1.90, q tot ≥ 8.00)',
+          depositMultiplier: 1,
+          scalesWithDeposit: true,
+          legs: 4,
+          avgLegOdds: 1.92,
           deadlineDays: 7,
-          seed: 3034,
+          typicalStakePerTicket: 40,
+          settlementIncludedInDeadline: true,
+        },
+        {
+          kind: 'freebet_snr',
+          label: 'Freebet progressive 50% (10€ ogni 20€, max 200€, 5 eventi ≥ 1.50)',
+          pctOfDeposit: 50,
+          maxAmount: 200,
+          legs: 5,
+          avgLegOdds: 1.55,
+          maxStakePerBet: 10,
+          deadlineDays: 7,
+          settlementIncludedInDeadline: true,
         },
       ],
     },
@@ -2449,43 +2351,62 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
         id: 'ps_s1',
         stepNumber: 1,
         phase: 'setup',
-        title: 'Registrati SOLO con 4–5 ore libere nel weekend e valida il documento',
+        title: 'Registrati prima del weekend scegliendo Sport e convalida subito il documento',
         exactAction:
-          'Apri conto su PokerStars.it scegliendo il Casinò Senza Deposito (200€ Fun Bonus + 10 Free Spin) e invia subito il documento, SENZA depositare.',
+          'Apri conto su PokerStars.it di giovedì/venerdì selezionando l’offerta Benvenuto Sport (fino a 210€ Freebet) e carica subito il documento d’identità.',
         description:
-          'Avendo deposito 0€ non rischi nulla, ma siccome i 200€ scadono in 48 ore ha senso attivarli solo quando puoi dedicarci 4–5 ore tra giorno 1 e giorno 2.',
-        warning: 'Scadenza 48 ore tassativa: non registrarti se non puoi giocare entro 2 giorni!',
+          'I 7 giorni per sbloccare le Freebet progressive decorrono dalla registrazione: partire prima del weekend calcistico massimizza il numero di partite liquide disponibili.',
+        warning: 'L’offerta Sport è alternativa a quella Casinò 200€ 65x 48h: non sono cumulabili.',
         toolAction: { target: 'external', label: 'Apri PokerStars.it', url: 'https://www.pokerstars.it/scommesse' },
       },
       {
         id: 'ps_s2',
         stepNumber: 2,
-        phase: 'sblocco',
-        title: 'Fase 1: Alta Volatilità sui 200€ Fun Bonus (spin 2.00€–2.50€)',
+        phase: 'setup',
+        title: 'Deposita l’importo calibrato (consigliato 100€–160€) con Carta',
         exactAction:
-          'Apri una delle slot idonee ad alta volatilità (es. Legacy of Dead / Book of Ra Deluxe) a 2.00€–2.50€/spin puntando a superare ~700€–850€ di saldo.',
+          'Effettua il primo deposito (min 10€, consigliato 160€ per 90€ totali in Freebet, scalabile nel Simulatore) con Carta Visa/Mastercard.',
         description:
-          'Con 65x (= 13.000€) la perdita attesa in Fase 2 è ~455€: serve uno spike consistente in Fase 1 per avere chance reali di sopravvivere al rollover.',
+          'Con il primo deposito qualificante (≥ 10€) e documento convalidato sblocchi subito la 1ª Freebet da 10€. Non spingerti a 400€ a meno di poter piazzare 3+ multiple sequenziali al giorno!',
+        warning: 'NON usare Bonifico Bancario per il primo deposito.',
       },
       {
         id: 'ps_s3',
         stepNumber: 3,
-        phase: 'conversione',
-        title: 'Fase 2: Completa i 13.000€ entro 48 ore con spin ≥ 1.65€–2.00€',
+        phase: 'qualificante',
+        title: 'Sblocca le Freebet progressive nei primi 7gg (4 eventi ≥ 1.90, q tot ≥ 8.00)',
         exactAction:
-          'Se raggiungi ~750€+, passa a una slot idonea a volatilità più contenuta mantenendo spin da ~1.65€–2.00€ (~3.5–5 ore totali in 48h) fino al 100%; gioca inoltre i 10 Free Spin.',
+          'Piazza multiple sequenziali da 20€–40€ (es. 4×40€ = 160€) in Multiodds modalità Normale su 4 eventi non sovrapposti di calcio con quota ≥ 1.90 ciascuno (q tot ~13–14 ≥ 8.00).',
         description:
-          'Non scendere a 0.20€–0.50€/spin: fisicamente non faresti in tempo a completare 13.000€ prima dello scadere delle 48 ore!',
-        warning: 'Monitora il timer delle 48 ore: se restano poche ore, adegua lo spin per arrivare al 100% prima della scadenza.',
+          'Ogni 20€ giocati e refertati nei primi 7 giorni generano 1 voucher Freebet da 10€ (4×40€ = 8 voucher × 10€ = 80€). Usa solo calcio top con rating ≥ 96.5%/gamba.',
+        mathTip:
+          'Su 160€ qualificanti a 96.5%/gamba perdi ~21€, ma sblocchi 90€ di Freebet complessive (10€ + 80€) dal valore netto estratto di ~+67€ → ~+46€ puliti!',
+        warning: 'Tutte le quadruple qualificanti devono essere piazzate e refertate entro il 7° giorno dalla registrazione.',
+        toolAction: { target: 'multiodds', label: 'Costruisci Quadruple ≥ 1.90 (Normale)', presetMode: 'normal' },
       },
       {
         id: 'ps_s4',
         stepNumber: 4,
-        phase: 'prelievo',
-        title: 'Rigioca 1x l’eventuale Real Bonus e preleva',
+        phase: 'conversione',
+        title: 'Converti ogni Freebet da 10€ in Multiodds SNR (5 eventi ≥ 1.50, q tot ≥ 8.00)',
         exactAction:
-          'Rigioca 1x l’eventuale Real Bonus convertito (max 200€) + le vincite dei 10 Free Spin e preleva. Ignora il 300% deposito se sticky.',
-        description: 'Profitto a rischio monetario zero.',
+          'Per ciascun voucher da 10€ ricevuto, costruisci in Multiodds modalità SNR una multipla sequenziale da 5 eventi non sovrapposti con quota ≥ 1.50 ciascuno e quota totale ≥ 8.00 (es. 5 eventi @ ~1.55 → q tot ~8.95).',
+        description:
+          'Con puntata 10€ in modalità SNR la responsabilità massima per singolo ticket se vincono tutte e 5 le partite è ridottissima (~75€–85€), consentendoti di gestirne 2–3 nel weekend senza bloccare bankroll!',
+        mathTip:
+          'A quota totale ~9.00 in modalità SNR estrai circa il 74%–75% (~+7.45€ netti per ogni Freebet da 10€)!',
+        warning: 'Ogni Freebet va giocata interamente in un’unica soluzione entro 7 giorni dall’accredito; niente Cash Out né tennis a rischio ritiro.',
+        toolAction: { target: 'multiodds', label: 'Converti Freebet 10€ in Multiodds (SNR)', presetMode: 'snr' },
+      },
+      {
+        id: 'ps_s5',
+        stepNumber: 5,
+        phase: 'prelievo',
+        title: 'Preleva le vincite nette e registra il profitto nel Tracker',
+        exactAction:
+          'A Freebet refertate, le vincite nette (al netto della puntata gratuita) sono già saldo reale prelevabile: preleva e segna completata la guida.',
+        description:
+          'Profitto garantito e prevedibile, senza la varianza estrema del rollover casinò 65x in 48 ore.',
       },
     ],
   },
@@ -2500,7 +2421,7 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
     url: 'https://www.leovegas.it/scommesse',
     category: 'casino_fallback',
     categoryReason:
-      'LeoVegas Italia non propone un Welcome Bonus Sport fisso profittevole (solo promo temporanee di vincite potenziate). Inoltre il Bonus Deposito Casinò fino a 1.500€ richiede 35x in DENARO REALE sulle slot (a 96.5% RTP la perdita attesa è 122.5% del deposito contro 100% di bonus = -EV!). È invece al 100% profittevole, istantaneo e senza scadenze punitive il Bonus SPID da 50 Free Spin con vincite in Real Bonus 1x!',
+      'LeoVegas Italia non propone un Welcome Bonus Sport fisso tradizionale (solo promo periodiche di "Vincite Potenziate" dinamiche con puntata massima 25€ e quota ≥ 1.80, spesso solo mobile/live). Inoltre il Bonus Deposito Casinò fino a 1.500€ richiede 35x in DENARO REALE sulle slot (a 96.5% RTP la perdita attesa è 122.5% del deposito contro 100% di bonus = -EV!). È invece al 100% profittevole, istantaneo e a rischio 0€ il Bonus SPID da 50 Free Spin su Big Bass Bonanza con vincite in Real Bonus 1x!',
     tier: 'C',
     difficulty: 'principiante',
     headline: 'Casinò +EV: 50 Free Spin SPID Senza Deposito (Real Bonus 1x — 5 minuti)',
@@ -2593,6 +2514,19 @@ export const WELCOME_BONUS_GUIDES: WelcomeBonusGuide[] = [
  */
 export const EXCLUDED_WELCOME_SITES: ExcludedWelcomeSite[] = [
   {
+    sourceId: 'betfair_exchange',
+    relatedSourceIds: ['betfair_sportsbook'],
+    siteName: 'Betfair.it (Exchange + Sportsbook)',
+    region: 'IT (ADM — Promo Benvenuto Sospese)',
+    reasonShort: 'Promo Exchange ZBETEX interrotta dal 28/10/2026 (nessun bonus benvenuto attivo)',
+    sportAudit:
+      'Confermato nei T&C ufficiali di betfair.it: la storica promozione Exchange ZBETEX (rimborso 100% fino a 10€/sett × 5 settimane) è stata ufficialmente interrotta il 28 ottobre 2026 e i nuovi iscritti dopo tale data non ne hanno più diritto. Non risultano codici attivi per Betfair Sportsbook (ZIT*), nel contesto del progressivo disimpegno/ristrutturazione di Flutter su Betfair Italia.',
+    casinoAudit:
+      'Nessun bonus Casinò senza deposito puro attivo sui T&C correnti di betfair.it (i precedenti codici CASIT* richiedevano giocata qualificante e non compaiono più tra le promo attive).',
+    note: 'Betfair Exchange resta comunque pienamente operativo via web ADM (dopo lo stop alle API terze di novembre 2025) come banca principale per coprire tutti gli altri bonus nell’Oddsmatcher e Multiodds. Verifica di non lasciare saldi inutilizzati in eccesso (verifica dicembre 2026).',
+    url: 'https://www.betfair.it/exchange/plus/it/calcio-scommesse-1',
+  },
+  {
     sourceId: 'unibet',
     siteName: 'Unibet',
     region: 'EU (Chiuso in Italia)',
@@ -2601,7 +2535,7 @@ export const EXCLUDED_WELCOME_SITES: ExcludedWelcomeSite[] = [
       'Kindred Group non ha rinnovato la concessione ADM nella riforma del gioco online: il dominio unibet.it non accetta nuove registrazioni dall’Italia.',
     casinoAudit:
       'Non disponibile in Italia (i vecchi conti esistenti sono stati migrati verso Codere.it).',
-    note: 'Impossibile aprire un nuovo conto o riscattare bonus benvenuto dall’Italia (verifica novembre 2026).',
+    note: 'Impossibile aprire un nuovo conto o riscattare bonus benvenuto dall’Italia (verifica dicembre 2026).',
     url: 'https://www.unibet.it/',
   },
   {

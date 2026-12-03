@@ -550,7 +550,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 pillClassName={
                   isValueMode
                     ? 'rounded-lg border border-emerald-400/50 bg-gradient-to-r from-emerald-500/25 to-teal-500/20 shadow-[0_0_18px_-6px_rgba(16,185,129,0.6)]'
-                    : 'rounded-lg border border-brand-400/45 bg-gradient-to-r from-brand-500/22 to-accent-500/18 shadow-[0_0_18px_-6px_rgb(var(--brand-400)/0.55)]'
+                    : 'rounded-lg border border-brand-400/45 bg-gradient-to-r from-brand-500/25 to-accent-500/20 shadow-[0_0_18px_-6px_rgb(var(--brand-400)/0.55)]'
                 }
               >
                 <button
@@ -559,7 +559,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   data-testid="workspace-switch-matched"
                   onClick={() => onSelectWorkspace('matched')}
                   className={`relative z-10 flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors ${
-                    !isValueMode ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                    !isValueMode ? 'text-brand-200' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />

@@ -110,10 +110,15 @@ export type BonusSimulationComponent =
   | (TemporalConstraintMeta & {
       kind: 'freebet_snr';
       label: string;
-      fixedAmount: number;
+      /** Importo fisso della freebet oppure % del deposito con cap maxAmount */
+      fixedAmount?: number;
+      pctOfDeposit?: number;
+      maxAmount?: number;
       legs: number;
       avgLegOdds: number;
       count?: number;
+      /** Valore singolo voucher/tranche freebet (es. 10€ su PokerStars) per stimare la scadenza */
+      maxStakePerBet?: number;
     })
   | (TemporalConstraintMeta & {
       kind: 'rollover_bustout';
@@ -719,7 +724,11 @@ export function simulateWelcomeBonus(
       }
     } else if (comp.kind === 'freebet_snr') {
       const count = comp.count ?? 1;
-      const totalFb = comp.fixedAmount * count;
+      const totalFb =
+        comp.fixedAmount !== undefined
+          ? comp.fixedAmount * count
+          : Math.min(comp.maxAmount ?? Infinity, (deposit * (comp.pctOfDeposit ?? 100)) / 100) *
+            count;
       const combR = computeCombinedRating(comp.legs, rSingle, rLeg, 0);
       const Q = Math.pow(Math.max(1.2, comp.avgLegOdds), comp.legs);
       const extractionPct = ((Q - 1) / Q) * combR;
@@ -730,6 +739,33 @@ export function simulateWelcomeBonus(
         delta: round2(val),
         detail: `Freebet SNR ${round2(totalFb)}€ @${Q.toFixed(2)} (estrazione ${(extractionPct * 100).toFixed(1)}%)`,
       });
+
+      if (comp.deadlineDays && totalFb > 0) {
+        const tranches = Math.max(1, comp.tranchesCount ?? count);
+        const volPerWindow = totalFb / tranches;
+        const maxPerBet = comp.maxStakePerBet ?? comp.typicalStakePerTicket ?? volPerWindow;
+        const ticketStake = Math.max(5, Math.min(volPerWindow, maxPerBet));
+        const tickets = Math.max(1, Math.ceil(volPerWindow / ticketStake));
+        const effDays = Math.max(0.75, comp.deadlineDays - (comp.settlementIncludedInDeadline ? 0.5 : 0));
+        const smallStakeBoost = ticketStake <= 20 && comp.legs >= 3 ? 1.8 : 1.0;
+        const daysNeeded = tickets / (comfortableTicketsPerDay(comp.legs) * smallStakeBoost);
+        const pressure = daysNeeded / effDays;
+        const legsText = comp.legs === 1 ? 'singole' : `multiple ${comp.legs} eventi`;
+        deadlineCandidates.push({
+          pressureRatio: pressure,
+          bottleneckDays: comp.deadlineDays,
+          bottleneckLabel: `${comp.label} (${formatDeadlineDaysShort(comp.deadlineDays)})`,
+          paceSummary: `${tickets} ${legsText} da ~${round2(ticketStake)}€ in ${formatDeadlineDaysShort(comp.deadlineDays)} (~${daysNeeded.toFixed(1)}gg stimati)`,
+          warning:
+            pressure > 1.35
+              ? `Troppi voucher Freebet (${tickets} ${legsText} da ${round2(ticketStake)}€) in soli ${comp.deadlineDays} giorni: abbassa il deposito nel simulatore!`
+              : pressure > 0.95
+              ? `Scadenza critica: ${tickets} ${legsText} da ${round2(ticketStake)}€ in ${comp.deadlineDays} giorni. Attiva l’offerta di giovedì/venerdì prima del weekend!`
+              : comp.deadlineDays <= 7 && tickets >= 4
+              ? `Finestra stretta (${comp.deadlineDays}gg per ${tickets} Freebet da ${round2(ticketStake)}€): gioca le prime nel weekend per non farne scadere nessuna.`
+              : undefined,
+        });
+      }
     } else if (comp.kind === 'rollover_bustout') {
       const rawBonus =
         comp.fixedAmount !== undefined
@@ -1063,9 +1099,14 @@ export function simulateWelcomeBonus(
           g += roll <= 1 ? b * cr : Math.max(0, b - b * roll * Math.max(0, 1 - cr));
         } else if (comp.kind === 'freebet_snr') {
           const count = comp.count ?? 1;
+          const totalFb =
+            comp.fixedAmount !== undefined
+              ? comp.fixedAmount * count
+              : Math.min(comp.maxAmount ?? Infinity, (deposit * (comp.pctOfDeposit ?? 100)) / 100) *
+                count;
           const cr = computeCombinedRating(comp.legs, r, r, 0);
           const Q = Math.pow(Math.max(1.2, comp.avgLegOdds), comp.legs);
-          g += comp.fixedAmount * count * ((Q - 1) / Q) * cr;
+          g += totalFb * ((Q - 1) / Q) * cr;
         } else if (comp.kind === 'rollover_bustout') {
           const b =
             comp.fixedAmount !== undefined
