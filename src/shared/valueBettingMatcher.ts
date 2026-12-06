@@ -585,6 +585,7 @@ function computeConfidenceScore(params: {
   evPct: number;
   quoteAgeSec: number;
   isAggregator: boolean;
+  suspectStale?: boolean;
   hoursToKickoff: number;
 }): { score: number; tier: 'high' | 'medium' | 'caution'; isPossiblePalpError: boolean } {
   let score = 45;
@@ -613,6 +614,7 @@ function computeConfidenceScore(params: {
   if (params.quoteAgeSec <= 45) score += 6;
   else if (params.quoteAgeSec > 180) score -= 12;
   if (params.isAggregator) score -= 5;
+  if (params.suspectStale) score -= 18;
 
   // 6. Timing proximity to kickoff (lines sharpen closer to kickoff)
   if (params.hoursToKickoff > 0 && params.hoursToKickoff <= 12) score += 4;
@@ -762,6 +764,7 @@ export function findValueBets(
           evPct,
           quoteAgeSec,
           isAggregator: Boolean(quote.isAggregator),
+          suspectStale: Boolean(quote.suspectStale),
           hoursToKickoff,
         });
 

@@ -390,6 +390,10 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
       !ppVerifyChanged &&
       verifyResult.legs.some((l) => l.result.status === 'confirmed')
   );
+  const ppHasAggregatorLeg = Boolean(
+    verifyResult?.legs.some((l) => l.result.isAggregator) ||
+      row?.legs.some((l) => l.isAggregator)
+  );
 
   return (
     <AnimatePresence>
@@ -442,11 +446,25 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
               <div className="flex shrink-0 items-center gap-2">
                 <div
                   data-testid="pp-live-verify-bar"
+                  data-tooltip-tone={
+                    ppVerifySuspended
+                      ? 'danger'
+                      : ppVerifyChanged || (ppVerifyConfirmed && ppHasAggregatorLeg)
+                      ? 'warning'
+                      : undefined
+                  }
+                  title={
+                    ppVerifyConfirmed && ppHasAggregatorLeg
+                      ? 'Verifica parziale • Almeno un bookmaker è letto tramite feed aggregatore ADM (possibile ritardo di alcuni minuti rispetto al sito ufficiale)'
+                      : undefined
+                  }
                   className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[10px] ${
                     ppVerifySuspended
                       ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
                       : ppVerifyChanged
                       ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                      : ppVerifyConfirmed && ppHasAggregatorLeg
+                      ? 'border-amber-400/35 bg-amber-500/10 text-amber-100'
                       : ppVerifyConfirmed
                       ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
                       : 'border-slate-800/90 bg-slate-900/75 text-slate-300'
@@ -454,22 +472,27 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
                 >
                   {verifying ? (
                     <>
-                      <RefreshCw className="h-3 w-3 shrink-0 animate-spin text-brand-300" />
+                      <RefreshCw aria-hidden="true" className="h-3 w-3 shrink-0 animate-spin text-brand-300" />
                       <span className="font-semibold text-brand-200">Verifica live...</span>
                     </>
                   ) : ppVerifySuspended ? (
                     <>
-                      <AlertTriangle className="h-3 w-3 shrink-0 text-rose-400" />
+                      <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0 text-rose-400" />
                       <span className="font-semibold">Quota sospesa</span>
                     </>
                   ) : ppVerifyChanged ? (
                     <>
-                      <RefreshCw className="h-3 w-3 shrink-0 text-amber-300" />
+                      <RefreshCw aria-hidden="true" className="h-3 w-3 shrink-0 text-amber-300" />
                       <span className="font-semibold">Quote aggiornate</span>
+                    </>
+                  ) : ppVerifyConfirmed && ppHasAggregatorLeg ? (
+                    <>
+                      <ShieldCheck aria-hidden="true" className="h-3 w-3 shrink-0 text-amber-300" />
+                      <span className="font-semibold">Feed ADM</span>
                     </>
                   ) : ppVerifyConfirmed ? (
                     <>
-                      <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-400" />
+                      <ShieldCheck aria-hidden="true" className="h-3 w-3 shrink-0 text-emerald-400" />
                       <span className="font-semibold">
                         Confermate
                         {verifyResult?.durationMs ? (
@@ -481,7 +504,7 @@ export const PuntaPuntaDrawer: React.FC<PuntaPuntaDrawerProps> = ({
                     </>
                   ) : (
                     <>
-                      <ShieldCheck className="h-3 w-3 shrink-0 text-slate-400" />
+                      <ShieldCheck aria-hidden="true" className="h-3 w-3 shrink-0 text-slate-400" />
                       <span className="text-slate-400">Quote Live</span>
                     </>
                   )}

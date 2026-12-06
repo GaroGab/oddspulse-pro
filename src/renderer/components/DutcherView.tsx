@@ -11,9 +11,7 @@ import {
   RotateCcw,
   Scale,
   Search,
-  Table2,
   X,
-  Zap,
 } from 'lucide-react';
 import type { DateRangeValue } from '../../shared/dateRange';
 import { calculateDutcher } from '../../shared/math';
@@ -41,10 +39,13 @@ import { DutcherInsufficientBookmakersNotice } from './DutcherInsufficientBookma
 import { NumericInput } from './NumericInput';
 import { PuntaPuntaDrawer } from './PuntaPuntaDrawer';
 import { PuntaPuntaMatcher } from './PuntaPuntaMatcher';
+import type { DutcherSubTab } from './Sidebar';
 import { SlidingPillTrack } from './SlidingPillTrack';
 
 interface DutcherViewProps {
   snapshot: ScrapeSnapshot;
+  activeSubTab?: DutcherSubTab;
+  onChangeSubTab?: (sub: DutcherSubTab) => void;
   enabledSources?: Partial<Record<SourceId, boolean>>;
   isBrowserOnline: boolean;
   autoScrapeActive?: boolean;
@@ -64,6 +65,8 @@ interface DutcherViewProps {
 
 export const DutcherView: React.FC<DutcherViewProps> = ({
   snapshot,
+  activeSubTab: controlledSubTab,
+  onChangeSubTab,
   enabledSources,
   isBrowserOnline,
   autoScrapeActive = true,
@@ -77,7 +80,9 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
   onRestartAutoScrape,
   onOpenScrapers,
 }) => {
-  const [subTab, setSubTab] = useState<'auto' | 'matcher'>('auto');
+  const [internalSubTab] = useState<DutcherSubTab>('auto');
+  const subTab = controlledSubTab ?? internalSubTab;
+  void onChangeSubTab;
   const [search, setSearch] = useState('');
   const [sport, setSport] = useState<SportKey | 'ALL'>('ALL');
   const [market, setMarket] = useState<MarketType | 'ALL'>('ALL');
@@ -189,185 +194,130 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
-      {/* Top Header + Subtab Switcher */}
-      <div className="glass-panel shrink-0 flex flex-col gap-3 rounded-2xl px-4 py-3">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-300 to-accent-400 text-slate-950 shadow-glow">
-              <Scale className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h1 className="font-display text-base font-bold text-white">
-                {subTab === 'auto'
-                  ? 'Dutcher & Surebet Scanner (Bookmaker vs Bookmaker)'
-                  : 'Oddsmatcher Punta-Punta (Confronto Manuale Bookmaker)'}
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                {subTab === 'auto'
-                  ? 'Copertura a 2 o 3 esiti senza Exchange confrontando in tempo reale le quote migliori tra tutti i bookmaker.'
-                  : 'Confronta qualsiasi bookmaker Punta 1 con le coperture migliori usando filtri e modalità dell\'Oddsmatcher.'}
-              </p>
-            </div>
-          </div>
-
-          <SlidingPillTrack
-            activeKey={subTab}
-            measureDep={snapshot.dutcherRows.length}
-            pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400 shadow-glow"
-            className="flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
-          >
-            <button
-              type="button"
-              data-pill-key="auto"
-              data-testid="dutcher-subtab-auto"
-              onClick={() => setSubTab('auto')}
-              className={`relative z-10 inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                subTab === 'auto' ? 'text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5 shrink-0" />
-              Scanner Automatico
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                  subTab === 'auto'
-                    ? 'bg-slate-950/20 text-slate-950'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                {snapshot.dutcherRows.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              data-pill-key="matcher"
-              data-testid="dutcher-subtab-matcher"
-              onClick={() => setSubTab('matcher')}
-              className={`relative z-10 inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
-                subTab === 'matcher' ? 'text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Table2 className="h-3.5 w-3.5 shrink-0" />
-              Oddsmatcher Punta-Punta
-            </button>
-          </SlidingPillTrack>
-        </div>
-
-        {subTab === 'auto' && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-3">
-            <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setOnlySurebets((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-              onlySurebets
-                ? 'surebet-badge text-brand-100'
-                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-            }`}
-          >
-            <Flame className="h-3.5 w-3.5" />
-            Surebet ({surebetsCount})
-          </button>
-
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-1.5 text-xs">
-            <span className="text-slate-400">
-              {anchorMode === 'total' ? 'Budget Totale €' : 'Puntata Esito 1 €'}
-            </span>
-            <NumericInput
-              min={1}
-              value={stake}
-              onChange={setStake}
-              placeholder="100"
-              className="w-16 bg-transparent font-mono font-bold text-brand-200 focus:outline-none"
-            />
-          </div>
-
-          <CustomSelect<'total' | 'leg0_normal' | 'leg0_snr'>
-            data-testid="dutcher-anchor-select"
-            className="w-52"
-            value={anchorMode}
-            minMenuWidth={210}
-            onChange={setAnchorMode}
-            triggerClassName="rounded-xl"
-            options={[
-              { value: 'total', label: 'Distribuisci Budget Totale' },
-              { value: 'leg0_normal', label: 'Puntata Fissa su Esito 1' },
-              { value: 'leg0_snr', label: 'Freebet SNR su Esito 1' },
-            ]}
-          />
-            </div>
-          </div>
-        )}
-      </div>
+      <h1 className="visually-hidden">
+        {subTab === 'auto'
+          ? 'Dutcher & Surebet Scanner — Scanner Automatico'
+          : 'Dutcher — Oddsmatcher Punta-Punta'}
+      </h1>
 
       {subTab === 'auto' ? (
-        <>
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidingPillTrack
-            activeKey={sport}
-            pillClassName="rounded-lg bg-slate-800 shadow-inner"
-            className="flex rounded-xl border border-slate-800 bg-slate-950/70 p-0.5"
-          >
-            {(
-              [
-                { id: 'ALL', label: 'Tutti' },
-                { id: 'football', label: 'Calcio' },
-                { id: 'tennis', label: 'Tennis' },
-                { id: 'basketball', label: 'Basket' },
-              ] as Array<{ id: SportKey | 'ALL'; label: string }>
-            ).map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                data-pill-key={s.id}
-                onClick={() => setSport(s.id)}
-                className={`relative z-10 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  sport === s.id ? 'text-brand-300' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </SlidingPillTrack>
+        <div key="auto" className="view-enter flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+          {/* Unified Compact Controls & Filter Bar */}
+          <div className="glass-panel shrink-0 rounded-2xl px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOnlySurebets((v) => !v)}
+                  className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                    onlySurebets
+                      ? 'surebet-badge text-brand-100'
+                      : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                  Surebet ({surebetsCount})
+                </button>
 
-          <CustomSelect<MarketType | 'ALL'>
-            data-testid="dutcher-market-select"
-            className="w-48"
-            value={market}
-            minMenuWidth={210}
-            onChange={setMarket}
-            triggerClassName="rounded-xl"
-            options={[
-              { value: 'ALL', label: 'Tutti i mercati' },
-              { value: '1X2', label: 'Esito Finale 1X2 (3-way)' },
-              { value: 'OVER_UNDER_25', label: 'Under/Over 2.5 (2-way)' },
-              { value: 'BTTS', label: 'Goal/NoGoal (2-way)' },
-              { value: 'H2H', label: 'Testa a Testa (2-way)' },
-            ]}
-          />
-        </div>
+                <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-xs">
+                  <span className="whitespace-nowrap text-slate-400">
+                    {anchorMode === 'total' ? 'Budget Totale €' : 'Puntata Esito 1 €'}
+                  </span>
+                  <NumericInput
+                    min={1}
+                    value={stake}
+                    onChange={setStake}
+                    placeholder="100"
+                    className="w-14 bg-transparent font-mono font-bold text-brand-200 focus:outline-none"
+                  />
+                </div>
 
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cerca evento o bookmaker..."
-            className="w-60 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none"
-          />
-          {search && (
-            <button
-              type="button"
-              aria-label="Cancella ricerca"
-              onClick={() => setSearch('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
-        </div>
-      </div>
+                <CustomSelect<'total' | 'leg0_normal' | 'leg0_snr'>
+                  data-testid="dutcher-anchor-select"
+                  className="w-48"
+                  value={anchorMode}
+                  minMenuWidth={210}
+                  onChange={setAnchorMode}
+                  triggerClassName="rounded-xl"
+                  options={[
+                    { value: 'total', label: 'Distribuisci Budget Totale' },
+                    { value: 'leg0_normal', label: 'Puntata Fissa su Esito 1' },
+                    { value: 'leg0_snr', label: 'Freebet SNR su Esito 1' },
+                  ]}
+                />
+
+                <span aria-hidden="true" className="hidden h-5 w-px bg-slate-800/90 2xl:block" />
+
+                <SlidingPillTrack
+                  activeKey={sport}
+                  pillClassName="rounded-lg bg-slate-800 shadow-inner"
+                  className="flex rounded-xl border border-slate-800 bg-slate-950/70 p-0.5"
+                >
+                  {(
+                    [
+                      { id: 'ALL', label: 'Tutti' },
+                      { id: 'football', label: 'Calcio' },
+                      { id: 'tennis', label: 'Tennis' },
+                      { id: 'basketball', label: 'Basket' },
+                    ] as Array<{ id: SportKey | 'ALL'; label: string }>
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      data-pill-key={s.id}
+                      onClick={() => setSport(s.id)}
+                      className={`relative z-10 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                        sport === s.id ? 'text-brand-300' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </SlidingPillTrack>
+
+                <CustomSelect<MarketType | 'ALL'>
+                  data-testid="dutcher-market-select"
+                  className="w-44"
+                  value={market}
+                  minMenuWidth={210}
+                  onChange={setMarket}
+                  triggerClassName="rounded-xl"
+                  options={[
+                    { value: 'ALL', label: 'Tutti i mercati' },
+                    { value: '1X2', label: 'Esito Finale 1X2 (3-way)' },
+                    { value: 'OVER_UNDER_25', label: 'Under/Over 2.5 (2-way)' },
+                    { value: 'BTTS', label: 'Goal/NoGoal (2-way)' },
+                    { value: 'H2H', label: 'Testa a Testa (2-way)' },
+                  ]}
+                />
+              </div>
+
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                />
+                <input
+                  type="text"
+                  aria-label="Cerca evento o bookmaker"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cerca evento o bookmaker..."
+                  className="w-48 rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-500 focus:border-brand-400 focus:outline-none 2xl:w-56"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Cancella ricerca"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-500 transition hover:text-white"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
 
       {/* Dutcher Cards */}
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
@@ -716,9 +666,9 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
           );
         })}
       </div>
-        </>
+        </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div key="matcher" className="view-enter flex min-h-0 flex-1 flex-col overflow-hidden">
           <PuntaPuntaMatcher
             snapshot={snapshot}
             enabledSources={enabledSources}

@@ -1500,4 +1500,384 @@ describe('New Italian ADM Bookmakers (Diretta ADM, Gioco Digitale, PokerStars, N
     });
     expect(nbVer.market?.selections.find((s) => s.canonicalKey === 'HOME')?.backOdds).toBe(2.05);
   });
+
+  it('flags out-of-market SNAI aggregator quotes against direct bookmakers and clears flag after live verify drop', async () => {
+    const kickoffIso = new Date(Date.now() + 3 * 3600_000).toISOString();
+    const startSec = Math.floor(Date.parse(kickoffIso) / 1000);
+    let snaiDirettaHome = '1.98';
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url.includes('scan-inbf.betfair.it')) {
+        return new Response(
+          JSON.stringify({
+            results: [{ eventId: 901, marketId: '1.901', competitionId: 10, eventTypeId: 1 }],
+            attachments: {
+              competitions: { '10': { competitionId: 10, name: 'Serie A' } },
+              events: { '901': { name: 'Milan - Roma', openDate: kickoffIso, competitionId: 10 } },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('ero.betfair.it')) {
+        return new Response(
+          JSON.stringify({
+            eventTypes: [
+              {
+                eventTypeId: 1,
+                eventNodes: [
+                  {
+                    eventId: 901,
+                    event: { eventName: 'Milan - Roma', openDate: kickoffIso },
+                    marketNodes: [
+                      {
+                        marketId: '1.901',
+                        state: { inplay: false, status: 'OPEN' },
+                        description: { marketType: 'MATCH_ODDS', marketTime: kickoffIso },
+                        runners: [
+                          {
+                            selectionId: 1,
+                            description: { runnerName: 'Milan' },
+                            exchange: {
+                              availableToBack: [{ price: 1.97, size: 300 }],
+                              availableToLay: [{ price: 2.0, size: 350 }],
+                            },
+                          },
+                          {
+                            selectionId: 2,
+                            description: { runnerName: 'Roma' },
+                            exchange: {
+                              availableToBack: [{ price: 3.9, size: 120 }],
+                              availableToLay: [{ price: 4.0, size: 150 }],
+                            },
+                          },
+                          {
+                            selectionId: 3,
+                            description: { runnerName: 'Pareggio' },
+                            exchange: {
+                              availableToBack: [{ price: 3.5, size: 120 }],
+                              availableToLay: [{ price: 3.6, size: 150 }],
+                            },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle.com/0.1/sports/29/matchups')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 7701,
+              type: 'matchup',
+              isLive: false,
+              startTime: kickoffIso,
+              league: { name: 'Serie A' },
+              participants: [
+                { alignment: 'home', name: 'Milan' },
+                { alignment: 'away', name: 'Roma' },
+              ],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle.com/0.1/sports/29/markets/straight')) {
+        return new Response(
+          JSON.stringify([
+            {
+              matchupId: 7701,
+              period: 0,
+              type: 'moneyline',
+              status: 'open',
+              prices: [
+                { designation: 'home', price: -114 }, // ~1.88
+                { designation: 'draw', price: 245 },
+                { designation: 'away', price: 290 },
+              ],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle.com/0.1/sports/')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+
+      if (url.includes('betting.pokerstars.it') && url.includes('alberaturaPrematch')) {
+        return new Response(
+          JSON.stringify({
+            manifestazioneMap: {
+              '1-20': { descrizione: 'Italia Serie A', codiceDisciplina: 1, codiceManifestazione: 20, posizione: 1 },
+            },
+            manifestazioneListByDisciplinaOggiEDomani: { '1': ['1-20'] },
+            eventsNumberByManifestazioneOggiEDomani: { '1-20': 1 },
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('betting.pokerstars.it') && url.includes('schedaManifestazione')) {
+        return new Response(
+          JSON.stringify({
+            avvenimentoFeList: [
+              {
+                key: '300-400',
+                descrizione: 'Milan - Roma',
+                data: kickoffIso,
+                codiceDisciplina: 1,
+                codiceManifestazione: 20,
+                codicePalinsesto: 300,
+                codiceAvvenimento: 400,
+                stato: 1,
+              },
+            ],
+            infoAggiuntivaMap: {
+              '300-400-3-0': {
+                codicePalinsesto: 300,
+                codiceAvvenimento: 400,
+                codiceScommessa: 3,
+                idInfoAggiuntiva: 0,
+                esitoList: [
+                  { codiceEsito: 1, descrizione: '1', quota: 184, stato: 1 },
+                  { codiceEsito: 2, descrizione: 'X', quota: 345, stato: 1 },
+                  { codiceEsito: 3, descrizione: '2', quota: 390, stato: 1 },
+                ],
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('400.flashscore.ninja')) {
+        return new Response(
+          `ZA÷ITALIA: Serie A~AA÷evSnai1¬AB÷1¬AD÷${startSec}¬AE÷Milan¬AF÷Roma¬JA÷pMil¬JB÷pRom~`,
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('global.ds.lsapp.eu/odds/pq_graphql')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              findOddsByEventId: {
+                odds: [
+                  {
+                    bookmakerId: 199, // SNAI
+                    bettingType: 'HOME_DRAW_AWAY',
+                    bettingScope: 'FULL_TIME',
+                    odds: [
+                      { eventParticipantId: 'pMil', value: snaiDirettaHome, active: true, handicap: null, selection: null, bothTeamsToScore: null, result: 'NONE' },
+                      { eventParticipantId: null, value: '3.45', active: true, handicap: null, selection: null, bothTeamsToScore: null, result: 'NONE' },
+                      { eventParticipantId: 'pRom', value: '3.90', active: true, handicap: null, selection: null, bothTeamsToScore: null, result: 'NONE' },
+                    ],
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const engine = new ScraperEngine(undefined, () => true);
+    const settings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      enabledSources: onlyEnabledSources('betfair_exchange', 'pinnacle', 'pokerstars_it', 'snai_it'),
+    };
+
+    const snap = await engine.runCycle(settings);
+    const snaiHome = snap.rows.find((r) => r.bookmakerId === 'snai_it' && r.selectionKey === 'HOME');
+    const psHome = snap.rows.find((r) => r.bookmakerId === 'pokerstars_it' && r.selectionKey === 'HOME');
+
+    expect(snaiHome).toBeDefined();
+    expect(snaiHome?.bookmakerIsAggregator).toBe(true);
+    expect(snaiHome?.bookmakerSuspectStale).toBe(true);
+    expect(snaiHome?.bookmakerConsensusOdds).toBe(1.84);
+    expect(psHome?.bookmakerSuspectStale).toBeUndefined();
+
+    // Once Diretta finally updates SNAI down to 1.84, live verification clears the suspect flag
+    snaiDirettaHome = '1.84';
+    const ver = await engine.verifyRowQuotes(settings, {
+      rowId: snaiHome!.id,
+      eventKey: snaiHome!.eventKey,
+      sport: snaiHome!.sport,
+      eventName: snaiHome!.eventName,
+      homeTeam: snaiHome!.homeTeam,
+      awayTeam: snaiHome!.awayTeam,
+      startTime: snaiHome!.startTime,
+      marketType: snaiHome!.marketType,
+      selectionKey: snaiHome!.selectionKey,
+      bookmakerId: snaiHome!.bookmakerId,
+      bookmakerName: snaiHome!.bookmakerName,
+      bookmakerEventId: snaiHome!.bookmakerEventId,
+      bookmakerMetadata: snaiHome!.bookmakerMetadata,
+      previousBackOdds: snaiHome!.backOdds,
+      exchangeId: snaiHome!.exchangeId,
+      exchangeName: snaiHome!.exchangeName,
+      exchangeMarketId: snaiHome!.exchangeMarketId,
+      previousLayOdds: snaiHome!.layOdds,
+      previousLiquidity: snaiHome!.liquidity,
+    });
+
+    expect(ver.updatedRow?.backOdds).toBe(1.84);
+    expect(ver.updatedRow?.bookmakerSuspectStale).toBeUndefined();
+  });
+
+  it('does not resurrect markets from dateRangeRawByKey when suspended in a fresher base cycle', async () => {
+    const now = new Date();
+    const todayKickoff = new Date(now.getTime() + 4 * 3600_000).toISOString();
+    const todayKey = toLocalDateKey(now);
+    const dateWindow = resolveScrapeDateWindow({
+      mode: 'range',
+      startDate: todayKey,
+      endDate: todayKey,
+    })!;
+
+    let includeTotalsOnPinnacle = true;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+
+      if (url.includes('scan-inbf.betfair.it')) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              { eventId: 3001, marketId: '1.3001', competitionId: 10, eventTypeId: 1 },
+              { eventId: 3001, marketId: '1.3002', competitionId: 10, eventTypeId: 1 },
+            ],
+            attachments: {
+              competitions: { '10': { competitionId: 10, name: 'Serie A' } },
+              events: { '3001': { name: 'Lazio - Torino', openDate: todayKickoff, competitionId: 10 } },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('ero.betfair.it')) {
+        return new Response(
+          JSON.stringify({
+            eventTypes: [
+              {
+                eventTypeId: 1,
+                eventNodes: [
+                  {
+                    eventId: 3001,
+                    event: { eventName: 'Lazio - Torino', openDate: todayKickoff },
+                    marketNodes: [
+                      {
+                        marketId: '1.3001',
+                        state: { inplay: false, status: 'OPEN' },
+                        description: { marketType: 'MATCH_ODDS', marketTime: todayKickoff },
+                        runners: [
+                          { selectionId: 1, description: { runnerName: 'Lazio' }, exchange: { availableToLay: [{ price: 2.0, size: 150 }] } },
+                          { selectionId: 2, description: { runnerName: 'Torino' }, exchange: { availableToLay: [{ price: 4.1, size: 150 }] } },
+                          { selectionId: 3, description: { runnerName: 'Pareggio' }, exchange: { availableToLay: [{ price: 3.4, size: 150 }] } },
+                        ],
+                      },
+                      {
+                        marketId: '1.3002',
+                        state: { inplay: false, status: 'OPEN' },
+                        description: { marketType: 'OVER_UNDER_25', marketTime: todayKickoff },
+                        runners: [
+                          { selectionId: 10, description: { runnerName: 'Over 2.5 Goal' }, exchange: { availableToLay: [{ price: 2.05, size: 150 }] } },
+                          { selectionId: 11, description: { runnerName: 'Under 2.5 Goal' }, exchange: { availableToLay: [{ price: 1.9, size: 150 }] } },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle.com/0.1/sports/29/matchups')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 8801,
+              type: 'matchup',
+              isLive: false,
+              startTime: todayKickoff,
+              league: { name: 'Serie A' },
+              participants: [
+                { alignment: 'home', name: 'Lazio' },
+                { alignment: 'away', name: 'Torino' },
+              ],
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+
+      if (url.includes('pinnacle.com/0.1/sports/29/markets/straight')) {
+        const markets: unknown[] = [
+          {
+            matchupId: 8801,
+            period: 0,
+            type: 'moneyline',
+            status: 'open',
+            prices: [
+              { designation: 'home', price: -105 },
+              { designation: 'draw', price: 230 },
+              { designation: 'away', price: 295 },
+            ],
+          },
+        ];
+        if (includeTotalsOnPinnacle) {
+          markets.push({
+            matchupId: 8801,
+            period: 0,
+            type: 'total',
+            status: 'open',
+            prices: [
+              { designation: 'over', points: 2.5, price: 100 },
+              { designation: 'under', points: 2.5, price: -115 },
+            ],
+          });
+        }
+        return new Response(JSON.stringify(markets), { status: 200 });
+      }
+
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    const engine = new ScraperEngine(undefined, () => true);
+    const settings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      enabledSources: onlyEnabledSources('betfair_exchange', 'pinnacle'),
+    };
+
+    const snap1 = await engine.runDateRangeCycle(settings, dateWindow);
+    expect(snap1.rows.some((r) => r.marketType === 'OVER_UNDER_25')).toBe(true);
+
+    // Clear active date filter, suspend OVER_UNDER_25 on Pinnacle, and run a fresher base cycle
+    engine.setActiveDateWindow(null);
+    await new Promise((r) => setTimeout(r, 15));
+    includeTotalsOnPinnacle = false;
+    const snap2 = await engine.runCycle(settings);
+
+    expect(snap2.rows.some((r) => r.marketType === '1X2')).toBe(true);
+    expect(snap2.rows.some((r) => r.marketType === 'OVER_UNDER_25')).toBe(false);
+  });
 });

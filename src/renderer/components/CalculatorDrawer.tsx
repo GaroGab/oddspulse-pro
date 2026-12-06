@@ -17,6 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import { calculateSingleMatch, computeAutoRolloverRating } from '../../shared/math';
+import {
+  formatAggregatorSourceTooltip,
+  reevaluateRowStalenessAfterVerify,
+} from '../../shared/quoteReliability';
 import { todayIso } from '../../shared/profitTracker';
 import type {
   BetMode,
@@ -397,6 +401,43 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
     verifyResult?.bookmaker.cacheAgeSec ?? activeRow?.bookmakerCacheAgeSec ?? 0,
     verifyResult?.exchange.cacheAgeSec ?? activeRow?.exchangeCacheAgeSec ?? 0
   );
+  const isBookmakerAggregator = Boolean(
+    verifyResult?.bookmaker.isAggregator ?? activeRow?.bookmakerIsAggregator
+  );
+  const effectiveConsensusOdds =
+    verifyResult?.updatedRow?.bookmakerConsensusOdds ?? activeRow?.bookmakerConsensusOdds;
+  const effectiveSuspectStale = useMemo(() => {
+    if (!activeRow || !isBookmakerAggregator) return false;
+    const baseFlag = verifyResult?.updatedRow
+      ? Boolean(verifyResult.updatedRow.bookmakerSuspectStale)
+      : Boolean(activeRow.bookmakerSuspectStale);
+    if (!userEditedBackRef.current && !userEditedLayRef.current) {
+      return baseFlag;
+    }
+    if (!baseFlag && !effectiveConsensusOdds) return false;
+    const rawRating = layOdds > 1 ? (backOdds / layOdds) * 100 : 0;
+    const commDec = commissionPct / 100;
+    const ratingNormal =
+      layOdds > commDec ? ((backOdds * (1 - commDec)) / (layOdds - commDec)) * 100 : 0;
+    return reevaluateRowStalenessAfterVerify({
+      isAggregator: true,
+      backOdds,
+      layOdds,
+      ratingNormal,
+      rawRating,
+      previousConsensusOdds: effectiveConsensusOdds,
+      cacheAgeSec: effectiveCacheAgeSec,
+    }).suspectStale;
+  }, [
+    activeRow,
+    isBookmakerAggregator,
+    verifyResult,
+    effectiveConsensusOdds,
+    backOdds,
+    layOdds,
+    commissionPct,
+    effectiveCacheAgeSec,
+  ]);
   const rowFreshness = activeRow ? formatQuoteAge(activeRow.updatedAt) : null;
 
   const safeWidth = Number.isFinite(drawerWidth) ? drawerWidth : 820;
@@ -571,15 +612,28 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
               {/* Live Quote Verification Pill */}
               <div
                 data-testid="calc-live-verify-bar"
+                data-tooltip-tone={
+                  verifySuspended
+                    ? 'danger'
+                    : verifyChanged || (verifyConfirmed && isBookmakerAggregator)
+                    ? 'warning'
+                    : undefined
+                }
                 title={
                   verifySuspended
                     ? `Mercato sospeso o quota non disponibile (${verifyResult?.bookmaker.status === 'suspended' ? activeRow.bookmakerName : ''}${verifyResult?.bookmaker.status === 'suspended' && verifyResult?.exchange.status === 'suspended' ? ' e ' : ''}${verifyResult?.exchange.status === 'suspended' ? activeRow.exchangeName : ''})`
                     : verifyChanged && verifyChangeDetails
                     ? `Quote aggiornate live (${verifyResult?.durationMs ?? 0}ms): ${verifyChangeDetails}`
+                    : verifyConfirmed && verifyResult && isBookmakerAggregator
+                    ? effectiveSuspectStale
+                      ? `Verifica parziale (quota sospetta) • Exchange confermato in tempo reale, ma ${activeRow.bookmakerName} usa un feed aggregatore ADM disallineato dalle fonti dirette. Verifica la quota sul sito prima di bancare.`
+                      : `Verifica parziale (${verifyResult.durationMs}ms) • ${activeRow.exchangeName} confermato in tempo reale; ${activeRow.bookmakerName} è letto da feed aggregatore ADM (possibile scarto di alcuni minuti dal sito ufficiale)`
                     : verifyConfirmed && verifyResult
-                    ? `Quote confermate live (${verifyResult.durationMs}ms)${effectiveCacheAgeSec >= 60 ? ` · Feed cache ~${Math.round(effectiveCacheAgeSec / 60)}m` : ''}`
+                    ? `Quote confermate live sui server diretti (${verifyResult.durationMs}ms)${effectiveCacheAgeSec >= 60 ? ` · Feed cache ~${Math.round(effectiveCacheAgeSec / 60)}m` : ''}`
                     : verifyError
                     ? `Verifica live non disponibile (${verifyError})`
+                    : isBookmakerAggregator
+                    ? formatAggregatorSourceTooltip(activeRow.bookmakerName)
                     : `Aggiornamento quota: ${rowFreshness?.label ?? '--'}`
                 }
                 className={`flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] ${
@@ -587,6 +641,10 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                     ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
                     : verifyChanged
                     ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                    : verifyConfirmed && isBookmakerAggregator
+                    ? effectiveSuspectStale
+                      ? 'border-amber-400/55 bg-amber-500/15 text-amber-200'
+                      : 'border-amber-400/35 bg-amber-500/10 text-amber-100'
                     : verifyConfirmed
                     ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
                     : 'border-slate-800/90 bg-slate-950/75 text-slate-300'
@@ -594,24 +652,35 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
               >
                 {verifying ? (
                   <>
-                    <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-300" />
+                    <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-300" />
                     <span className="truncate font-semibold text-brand-200">Verifica live...</span>
                   </>
                 ) : verifySuspended ? (
                   <>
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                    <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                     <span className="truncate font-semibold">Mercato sospeso</span>
                   </>
                 ) : verifyChanged && verifyResult ? (
                   <>
-                    <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                     <span className="truncate font-semibold">
                       {verifyChangeDetails || 'Quote aggiornate'}
                     </span>
                   </>
+                ) : verifyConfirmed && verifyResult && isBookmakerAggregator ? (
+                  <>
+                    {effectiveSuspectStale ? (
+                      <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    ) : (
+                      <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    )}
+                    <span className="truncate font-semibold">
+                      {effectiveSuspectStale ? 'Feed ADM · Sospetta' : 'Exch OK · Feed ADM'}
+                    </span>
+                  </>
                 ) : verifyConfirmed && verifyResult ? (
                   <>
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     <span className="truncate font-semibold">
                       Confermate{' '}
                       <span className="font-mono font-normal tabular-nums opacity-80">
@@ -626,12 +695,12 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                   </>
                 ) : verifyError ? (
                   <>
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                     <span className="truncate text-amber-200">Verifica N/D</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                     <span className="truncate text-slate-400">
                       {rowFreshness?.label ?? '--'}
                     </span>
@@ -674,11 +743,44 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                   title="Ricontrolla subito le quote attuali su bookmaker ed exchange"
                   className="ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950/80 px-2 py-0.5 text-[10px] font-semibold text-slate-200 transition hover:border-brand-400/50 hover:text-brand-200 disabled:opacity-50"
                 >
-                  <RefreshCw className={`h-3 w-3 ${verifying ? 'animate-spin' : ''}`} />
+                  <RefreshCw aria-hidden="true" className={`h-3 w-3 ${verifying ? 'animate-spin' : ''}`} />
                   <span>Ricontrolla</span>
                 </button>
               </div>
             </div>
+
+            {effectiveSuspectStale && (
+              <div
+                role="status"
+                data-testid="calc-suspect-stale-warning"
+                className="flex items-start gap-2.5 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100"
+              >
+                <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <div className="min-w-0 leading-relaxed">
+                  <span className="font-bold text-amber-200">
+                    Possibile quota non aggiornata sul feed aggregatore:
+                  </span>{' '}
+                  {effectiveConsensusOdds && effectiveConsensusOdds > 1.01 ? (
+                    <>
+                      le fonti dirette in tempo reale prezzano questo esito intorno a{' '}
+                      <strong className="font-mono text-white">
+                        @{formatOdds(effectiveConsensusOdds)}
+                      </strong>{' '}
+                      (contro{' '}
+                      <strong className="font-mono text-amber-200">@{formatOdds(backOdds)}</strong>{' '}
+                      riportato dal feed per {activeRow.bookmakerName}).
+                    </>
+                  ) : (
+                    <>
+                      la quota di {activeRow.bookmakerName} proviene da un feed comparatore esterno
+                      e risulta nettamente fuori mercato rispetto all&apos;Exchange live.
+                    </>
+                  )}{' '}
+                  Verifica sempre la quota reale su <strong>{activeRow.bookmakerName}</strong> prima
+                  di piazzare la bancata.
+                </div>
+              </div>
+            )}
 
             {/* Mode Selector */}
             <SlidingPillTrack

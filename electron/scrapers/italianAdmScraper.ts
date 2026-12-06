@@ -376,6 +376,12 @@ function extractMarketsFromOddsResponse(
     let marketType: MarketType | null = null;
     let marketLabel = '';
     const selections: SelectionQuote[] = [];
+    const seenSelKeys = new Set<string>();
+    const pushUniqueSelection = (sel: SelectionQuote) => {
+      if (seenSelKeys.has(sel.canonicalKey)) return;
+      seenSelKeys.add(sel.canonicalKey);
+      selections.push(sel);
+    };
 
     if (
       ev.sport === 'football' &&
@@ -388,11 +394,11 @@ function extractMarketsFromOddsResponse(
         const dec = parseOddNum(item.value);
         if (!dec) continue;
         if (item.eventParticipantId === ev.homeParticipantId) {
-          selections.push({ canonicalKey: 'HOME', label: `${ev.homeTeam} (1)`, backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'HOME', label: `${ev.homeTeam} (1)`, backOdds: dec });
         } else if (item.eventParticipantId === ev.awayParticipantId) {
-          selections.push({ canonicalKey: 'AWAY', label: `${ev.awayTeam} (2)`, backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'AWAY', label: `${ev.awayTeam} (2)`, backOdds: dec });
         } else if (item.eventParticipantId === null) {
-          selections.push({ canonicalKey: 'DRAW', label: 'Pareggio (X)', backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'DRAW', label: 'Pareggio (X)', backOdds: dec });
         }
       }
       if (selections.length !== 3) continue;
@@ -409,9 +415,9 @@ function extractMarketsFromOddsResponse(
         const dec = parseOddNum(item.value);
         if (!dec) continue;
         if (item.selection === 'OVER') {
-          selections.push({ canonicalKey: 'OVER_25', label: 'Over 2.5', backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'OVER_25', label: 'Over 2.5', backOdds: dec });
         } else if (item.selection === 'UNDER') {
-          selections.push({ canonicalKey: 'UNDER_25', label: 'Under 2.5', backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'UNDER_25', label: 'Under 2.5', backOdds: dec });
         }
       }
       if (selections.length !== 2) continue;
@@ -426,9 +432,9 @@ function extractMarketsFromOddsResponse(
         const dec = parseOddNum(item.value);
         if (!dec) continue;
         if (item.bothTeamsToScore === true) {
-          selections.push({ canonicalKey: 'BTTS_YES', label: 'Goal (Sì)', backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'BTTS_YES', label: 'Goal (Sì)', backOdds: dec });
         } else if (item.bothTeamsToScore === false) {
-          selections.push({ canonicalKey: 'BTTS_NO', label: 'NoGoal (No)', backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'BTTS_NO', label: 'NoGoal (No)', backOdds: dec });
         }
       }
       if (selections.length !== 2) continue;
@@ -445,9 +451,9 @@ function extractMarketsFromOddsResponse(
         const dec = parseOddNum(item.value);
         if (!dec) continue;
         if (item.eventParticipantId === ev.homeParticipantId) {
-          selections.push({ canonicalKey: 'HOME', label: `${ev.homeTeam} (1)`, backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'HOME', label: `${ev.homeTeam} (1)`, backOdds: dec });
         } else if (item.eventParticipantId === ev.awayParticipantId) {
-          selections.push({ canonicalKey: 'AWAY', label: `${ev.awayTeam} (2)`, backOdds: dec });
+          pushUniqueSelection({ canonicalKey: 'AWAY', label: `${ev.awayTeam} (2)`, backOdds: dec });
         }
       }
       if (selections.length !== 2) continue;

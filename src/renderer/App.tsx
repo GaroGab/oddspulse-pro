@@ -79,7 +79,14 @@ import { RatingAlertBanner } from './components/RatingAlertBanner';
 import { RatingWatchView } from './components/RatingWatchView';
 import { ScrapersView } from './components/ScrapersView';
 import { SettingsView } from './components/SettingsView';
-import { isSharedTab, isValueTab, Sidebar, type NavTab } from './components/Sidebar';
+import {
+  isSharedTab,
+  isValueTab,
+  Sidebar,
+  type DutcherSubTab,
+  type MultioddsSubTab,
+  type NavTab,
+} from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
 import { TrackerView } from './components/TrackerView';
 import { ValueCalculatorView } from './components/value/ValueCalculatorView';
@@ -177,6 +184,17 @@ const TAB_TITLES: Record<NavTab, string> = {
   settings: 'Impostazioni',
 };
 
+const MULTIODDS_SUBTAB_TITLES: Record<MultioddsSubTab, string> = {
+  manual: 'Costruttore Manuale — Multiodds Pro',
+  saved: 'Multiple Salvate — Multiodds Pro',
+  auto: 'Ottimizzatore Automatico — Multiodds Pro',
+};
+
+const DUTCHER_SUBTAB_TITLES: Record<DutcherSubTab, string> = {
+  auto: 'Scanner Automatico — Dutcher',
+  matcher: 'Oddsmatcher Punta-Punta — Dutcher',
+};
+
 const TOAST_DURATION_MS = 4500;
 
 interface ToastCardProps {
@@ -266,6 +284,8 @@ const ToastCard: React.FC<ToastCardProps> = ({ toast, onDismiss }) => {
 export const App: React.FC = () => {
   const [workspace, setWorkspace] = useState<TerminalWorkspace>('matched');
   const [activeTab, setActiveTab] = useState<NavTab>('oddsmatcher');
+  const [multioddsSubTab, setMultioddsSubTab] = useState<MultioddsSubTab>('manual');
+  const [dutcherSubTab, setDutcherSubTab] = useState<DutcherSubTab>('auto');
   const lastMatchedTabRef = useRef<NavTab>('oddsmatcher');
   const lastValueTabRef = useRef<NavTab>('vb_scanner');
   const [snapshot, setSnapshot] = useState<ScrapeSnapshot>(INITIAL_SNAPSHOT);
@@ -355,11 +375,16 @@ export const App: React.FC = () => {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // Sync browser/window document title with active view for accessibility & OS switcher clarity
+  // Sync browser/window document title with active view & subsection for accessibility & OS switcher clarity
   useEffect(() => {
-    const viewLabel = TAB_TITLES[activeTab] ?? 'Terminale';
+    const viewLabel =
+      activeTab === 'multiodds'
+        ? MULTIODDS_SUBTAB_TITLES[multioddsSubTab]
+        : activeTab === 'dutcher'
+        ? DUTCHER_SUBTAB_TITLES[dutcherSubTab]
+        : TAB_TITLES[activeTab] ?? 'Terminale';
     document.title = `${viewLabel} — OddsPulse Pro`;
-  }, [activeTab]);
+  }, [activeTab, multioddsSubTab, dutcherSubTab]);
 
   // Apply dominant color theme & animation preference immediately to <html>
   useEffect(() => {
@@ -743,6 +768,26 @@ export const App: React.FC = () => {
     }
     setActiveTab(t);
   }, []);
+
+  const handleSelectMultioddsSubTab = useCallback(
+    (sub: MultioddsSubTab) => {
+      setMultioddsSubTab(sub);
+      if (activeTab !== 'multiodds') {
+        handleSelectTab('multiodds');
+      }
+    },
+    [activeTab, handleSelectTab]
+  );
+
+  const handleSelectDutcherSubTab = useCallback(
+    (sub: DutcherSubTab) => {
+      setDutcherSubTab(sub);
+      if (activeTab !== 'dutcher') {
+        handleSelectTab('dutcher');
+      }
+    },
+    [activeTab, handleSelectTab]
+  );
 
   const handleOpenScrapers = useCallback(() => {
     setActiveTab('scrapers');
@@ -1143,6 +1188,7 @@ export const App: React.FC = () => {
           .map((r) => r.id);
         return [...sameBook, row.id].slice(-4);
       });
+      setMultioddsSubTab((prev) => (prev === 'saved' ? 'manual' : prev));
       setActiveTab('multiodds');
       pushToast('Evento inviato a Multiodds', `${row.eventName} bloccato nel generatore multiple.`);
     },
@@ -1398,6 +1444,10 @@ export const App: React.FC = () => {
   }, [rawBannerKind, suppressedByViewEmptyState, activeBannerKey, dismissedBannerKey]);
 
   const autoScrapeActive = isAutoScrapeActive(settings);
+  const activeSavedMultiplesCount = useMemo(
+    () => savedMultiples.filter((p) => p.status !== 'completed').length,
+    [savedMultiples]
+  );
   const welcomeBonusesCompleted = useMemo(
     () =>
       WELCOME_BONUS_GUIDES.filter((g) => welcomeBonusProgress[g.id]?.status === 'completed')
@@ -1493,10 +1543,14 @@ export const App: React.FC = () => {
         <Sidebar
           workspace={workspace}
           activeTab={activeTab}
+          multioddsSubTab={multioddsSubTab}
+          dutcherSubTab={dutcherSubTab}
           compact={settings.sidebarCompact}
           onToggleCompact={handleToggleSidebarCompact}
           onSelectWorkspace={handleSelectWorkspace}
           onSelectTab={handleSelectTab}
+          onSelectMultioddsSubTab={handleSelectMultioddsSubTab}
+          onSelectDutcherSubTab={handleSelectDutcherSubTab}
           snapshot={snapshot}
           trackedBets={trackedBets}
           valueBets={valueBets}
@@ -1504,6 +1558,8 @@ export const App: React.FC = () => {
           valueGuidesCompleted={valueGuidesCompleted}
           valueGuidesTotal={VALUE_BETTING_GUIDES.length}
           lockedMultiCount={lockedRows.length}
+          savedMultiplesCount={savedMultiples.length}
+          activeSavedMultiplesCount={activeSavedMultiplesCount}
           activeWatchesCount={watchStatus.activeCount}
           activeAlertsCount={activeWatchAlerts.length}
           welcomeBonusesCompleted={welcomeBonusesCompleted}
@@ -1572,6 +1628,8 @@ export const App: React.FC = () => {
               {activeTab === 'multiodds' && (
                 <MultioddsView
                   snapshot={snapshot}
+                  activeSubTab={multioddsSubTab}
+                  onChangeSubTab={setMultioddsSubTab}
                   enabledSources={settings.enabledSources}
                   isBrowserOnline={isBrowserOnline}
                   autoScrapeActive={autoScrapeActive}
@@ -1595,6 +1653,8 @@ export const App: React.FC = () => {
               {activeTab === 'dutcher' && (
                 <DutcherView
                   snapshot={snapshot}
+                  activeSubTab={dutcherSubTab}
+                  onChangeSubTab={setDutcherSubTab}
                   enabledSources={settings.enabledSources}
                   isBrowserOnline={isBrowserOnline}
                   autoScrapeActive={autoScrapeActive}
@@ -1771,6 +1831,8 @@ export const App: React.FC = () => {
         workspace={workspace}
         snapshot={snapshot}
         activeTab={activeTab}
+        multioddsSubTab={multioddsSubTab}
+        dutcherSubTab={dutcherSubTab}
         theme={settings.theme}
         soundEnabled={settings.soundEnabled}
         sidebarCompact={settings.sidebarCompact}
@@ -1778,6 +1840,8 @@ export const App: React.FC = () => {
         onClose={() => setCommandPaletteOpen(false)}
         onSelectWorkspace={handleSelectWorkspace}
         onSelectTab={handleSelectTab}
+        onSelectMultioddsSubTab={handleSelectMultioddsSubTab}
+        onSelectDutcherSubTab={handleSelectDutcherSubTab}
         onSelectRow={(row) => setSelectedRow(row)}
         onRunScrape={handleRunScrape}
         onToggleAutoScrape={() =>

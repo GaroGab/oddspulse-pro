@@ -154,7 +154,7 @@ export function applyGroupPatch(prev: ScrapeSnapshot, patch: ScrapeGroupPatch): 
 }
 
 const STRIDE_I32 = 26;
-const STRIDE_F64 = 12;
+const STRIDE_F64 = 13;
 
 const FLAG_IS_SUREBET = 1 << 0;
 const FLAG_HAS_BK_SWAPPED = 1 << 1;
@@ -167,6 +167,9 @@ const FLAG_HAS_BK_SCRAPED_AT = 1 << 7;
 const FLAG_HAS_EX_SCRAPED_AT = 1 << 8;
 const FLAG_HAS_BK_CACHE_AGE = 1 << 9;
 const FLAG_HAS_EX_CACHE_AGE = 1 << 10;
+const FLAG_HAS_BK_SUSPECT_STALE = 1 << 15;
+const FLAG_BK_SUSPECT_STALE = 1 << 16;
+const FLAG_HAS_BK_CONSENSUS_ODDS = 1 << 17;
 
 function encodeDelta(delta: OddsDelta): number {
   return delta === 'up' ? 1 : delta === 'down' ? 2 : 0;
@@ -256,6 +259,11 @@ export function packOddsmatcherRows(rows: readonly OddsmatcherRow[]): PackedOdds
       flags |= FLAG_HAS_BK_AGGREGATOR;
       if (r.bookmakerIsAggregator) flags |= FLAG_BK_AGGREGATOR;
     }
+    if (r.bookmakerSuspectStale !== undefined) {
+      flags |= FLAG_HAS_BK_SUSPECT_STALE;
+      if (r.bookmakerSuspectStale) flags |= FLAG_BK_SUSPECT_STALE;
+    }
+    if (r.bookmakerConsensusOdds !== undefined) flags |= FLAG_HAS_BK_CONSENSUS_ODDS;
     if (r.bookmakerScrapedAt !== undefined) flags |= FLAG_HAS_BK_SCRAPED_AT;
     if (r.exchangeScrapedAt !== undefined) flags |= FLAG_HAS_EX_SCRAPED_AT;
     if (r.bookmakerCacheAgeSec !== undefined) flags |= FLAG_HAS_BK_CACHE_AGE;
@@ -277,6 +285,7 @@ export function packOddsmatcherRows(rows: readonly OddsmatcherRow[]): PackedOdds
     f64[f + 9] = r.exchangeScrapedAt ?? 0;
     f64[f + 10] = r.bookmakerCacheAgeSec ?? 0;
     f64[f + 11] = r.exchangeCacheAgeSec ?? 0;
+    f64[f + 12] = r.bookmakerConsensusOdds ?? 0;
   }
 
   return { count, strs, metas, i32, f64, customIds };
@@ -343,6 +352,12 @@ export function unpackOddsmatcherRows(packed: PackedOddsmatcherRows): Oddsmatche
     if (flags & FLAG_HAS_BK_CACHE_AGE) row.bookmakerCacheAgeSec = f64[f + 10];
     if (flags & FLAG_HAS_BK_AGGREGATOR) {
       row.bookmakerIsAggregator = Boolean(flags & FLAG_BK_AGGREGATOR);
+    }
+    if (flags & FLAG_HAS_BK_SUSPECT_STALE) {
+      row.bookmakerSuspectStale = Boolean(flags & FLAG_BK_SUSPECT_STALE);
+    }
+    if (flags & FLAG_HAS_BK_CONSENSUS_ODDS) {
+      row.bookmakerConsensusOdds = f64[f + 12];
     }
 
     const exUrl = i32[o + 20];

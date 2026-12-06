@@ -14,7 +14,6 @@ import {
   Flame,
   Gift,
   Layers,
-  ListPlus,
   Lock,
   Percent,
   Play,
@@ -77,6 +76,7 @@ import { NumericInput } from './NumericInput';
 import { QuickPresetsMenu, type QuickPresetItem } from './QuickPresetsMenu';
 import { RolloverParamsPanel } from './RolloverParamsPanel';
 import { SavedMultiplesView } from './SavedMultiplesView';
+import type { MultioddsSubTab } from './Sidebar';
 import { SlidingPillTrack } from './SlidingPillTrack';
 import {
   buildBookmakerSourceOptions,
@@ -87,6 +87,8 @@ import {
 
 interface MultioddsViewProps {
   snapshot: ScrapeSnapshot;
+  activeSubTab?: MultioddsSubTab;
+  onChangeSubTab?: (sub: MultioddsSubTab) => void;
   enabledSources?: Partial<Record<SourceId, boolean>>;
   isBrowserOnline: boolean;
   autoScrapeActive?: boolean;
@@ -128,6 +130,8 @@ const SPORT_LABELS: Record<SportKey | 'ALL', string> = {
 
 export const MultioddsView: React.FC<MultioddsViewProps> = ({
   snapshot,
+  activeSubTab: controlledSubTab,
+  onChangeSubTab,
   enabledSources,
   isBrowserOnline,
   autoScrapeActive = true,
@@ -146,7 +150,9 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
   onRestartAutoScrape,
   onOpenScrapers,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'manual' | 'saved' | 'auto'>('manual');
+  const [internalSubTab, setInternalSubTab] = useState<MultioddsSubTab>('manual');
+  const activeSubTab = controlledSubTab ?? internalSubTab;
+  const setActiveSubTab = onChangeSubTab ?? setInternalSubTab;
   const [focusSavedId, setFocusSavedId] = useState<string | null>(null);
   const [savedAutoIds, setSavedAutoIds] = useState<Set<string>>(new Set());
 
@@ -548,108 +554,20 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
     setActiveSubTab('saved');
   };
 
-  const activeSavedCount = useMemo(
-    () => savedMultiples.filter((p) => p.status !== 'completed').length,
-    [savedMultiples]
-  );
-
   const topPlan = plans[0];
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
-      {/* Multiodds Subsection Switcher */}
-      <div className="glass-panel shrink-0 flex flex-col gap-2.5 rounded-2xl px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-accent-500 to-brand-400 text-slate-950 shadow-glow-accent">
-            <Layers className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-sm font-bold text-white">
-              Multiodds Pro — Multiple & Bancata Sequenziale
-            </h1>
-            <p className="text-[10px] text-slate-400">
-              Costruisci la tua multipla manualmente, salva e aggiorna progressivamente le quote o avvia la ricerca automatica.
-            </p>
-          </div>
-        </div>
+      <h1 className="visually-hidden">
+        {activeSubTab === 'manual'
+          ? 'Multiodds Pro — Costruttore Manuale'
+          : activeSubTab === 'saved'
+          ? 'Multiodds Pro — Multiple Salvate'
+          : 'Multiodds Pro — Ottimizzatore Automatico'}
+      </h1>
 
-        <SlidingPillTrack
-          activeKey={activeSubTab}
-          measureDep={`${savedMultiples.length}_${activeSavedCount}_${isAutoTab ? plans.length : 'AUTO'}`}
-          pillClassName="rounded-lg bg-gradient-to-r from-brand-300 to-accent-400 shadow-glow"
-          className="flex shrink-0 items-stretch gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
-        >
-          <button
-            type="button"
-            data-pill-key="manual"
-            data-testid="multiodds-subtab-manual"
-            onClick={() => setActiveSubTab('manual')}
-            className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-              activeSubTab === 'manual' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <ListPlus className="h-3.5 w-3.5 shrink-0" />
-            Costruttore Manuale
-            <span
-              className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                activeSubTab === 'manual'
-                  ? 'bg-slate-950/20 text-slate-950'
-                  : 'bg-brand-400/15 text-brand-300'
-              }`}
-            >
-              MANUALE
-            </span>
-          </button>
-
-          <button
-            type="button"
-            data-pill-key="saved"
-            data-testid="multiodds-subtab-saved"
-            onClick={() => setActiveSubTab('saved')}
-            className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-              activeSubTab === 'saved' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <BookmarkCheck className="h-3.5 w-3.5 shrink-0" />
-            Multiple Salvate
-            <span
-              className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                activeSubTab === 'saved'
-                  ? 'bg-slate-950/20 text-slate-950'
-                  : activeSavedCount > 0
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              {savedMultiples.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            data-pill-key="auto"
-            data-testid="multiodds-subtab-auto"
-            onClick={() => setActiveSubTab('auto')}
-            className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-              activeSubTab === 'auto' ? 'text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            Ottimizzatore Automatico
-            <span
-              className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                activeSubTab === 'auto'
-                  ? 'bg-slate-950/20 text-slate-950'
-                  : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              {isAutoTab ? plans.length : 'AUTO'}
-            </span>
-          </button>
-        </SlidingPillTrack>
-      </div>
-
-      {activeSubTab === 'manual' ? (
+      <div key={activeSubTab} className="view-enter flex min-h-0 flex-1 flex-col overflow-hidden">
+        {activeSubTab === 'manual' ? (
         <ManualMultioddsBuilder
           snapshot={snapshot}
           enabledSources={enabledSources}
@@ -1239,6 +1157,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
       </div>
         </div>
       )}
+      </div>
 
       {/* Animated Filters Modal Dialog (Logically divided: Multiodds-only vs Oddsmatcher-common) */}
       {typeof document !== 'undefined' &&

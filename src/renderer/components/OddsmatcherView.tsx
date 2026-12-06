@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -22,6 +23,8 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
@@ -36,6 +39,10 @@ import {
   resolveScrapeDateWindow,
 } from '../../shared/dateRange';
 import { calculateSingleMatch } from '../../shared/math';
+import {
+  formatAggregatorSourceTooltip,
+  formatSuspectStaleTooltip,
+} from '../../shared/quoteReliability';
 import {
   buildPaginationItems,
   computePaginationWindow,
@@ -152,6 +159,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
   const [dateRange, setDateRange] = useState<DateRangeValue>(EMPTY_DATE_RANGE);
   const [onlySurebets, setOnlySurebets] = useState(false);
   const [noSurebets, setNoSurebets] = useState(false);
+  const [hideSuspectStale, setHideSuspectStale] = useState(false);
+  const [onlyDirectSources, setOnlyDirectSources] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const [sortBy, setSortBy] = useState<SortKey>('rating');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
@@ -419,6 +428,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
       if (row.liquidity < minLiquidity) continue;
       if (onlySurebets && !isRowSurebet(row)) continue;
       if (noSurebets && isRowSurebet(row)) continue;
+      if (onlyDirectSources && row.bookmakerIsAggregator) continue;
+      if (hideSuspectStale && row.bookmakerSuspectStale) continue;
 
       if (!matchesDateRange(row.startTime, dateRange, nowMs)) continue;
 
@@ -484,11 +495,18 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     dateRange,
     onlySurebets,
     noSurebets,
+    hideSuspectStale,
+    onlyDirectSources,
     mode,
     stake,
     sortBy,
     sortDir,
   ]);
+
+  const suspectStaleCount = useMemo(
+    () => snapshot.rows.reduce((acc, r) => acc + (r.bookmakerSuspectStale ? 1 : 0), 0),
+    [snapshot.rows]
+  );
 
   const SORT_LABELS: Record<SortKey, string> = {
     startTime: 'Data/Ora',
@@ -557,6 +575,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     dateRange,
     onlySurebets,
     noSurebets,
+    hideSuspectStale,
+    onlyDirectSources,
     mode,
     sortBy,
     sortDir,
@@ -616,6 +636,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     handleDateRangeChange(EMPTY_DATE_RANGE);
     setOnlySurebets(false);
     setNoSurebets(false);
+    setHideSuspectStale(false);
+    setOnlyDirectSources(false);
     setSearch('');
   };
 
@@ -729,6 +751,22 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
       });
     }
 
+    if (hideSuspectStale) {
+      chips.push({
+        id: 'hideSuspectStale',
+        label: 'No Quote Sospette',
+        onClear: () => setHideSuspectStale(false),
+      });
+    }
+
+    if (onlyDirectSources) {
+      chips.push({
+        id: 'onlyDirectSources',
+        label: 'Solo Fonti Dirette',
+        onClear: () => setOnlyDirectSources(false),
+      });
+    }
+
     return chips;
   }, [
     leagues,
@@ -744,6 +782,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
     dateRange,
     onlySurebets,
     noSurebets,
+    hideSuspectStale,
+    onlyDirectSources,
   ]);
 
   return (
@@ -1165,7 +1205,8 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                 menuTitle="Preset Rapidi Matched Betting"
                 activeCount={
                   (isTopCompetitionsActive ? 1 : 0) +
-                  (onlySurebets ? 1 : 0)
+                  (onlySurebets ? 1 : 0) +
+                  (onlyDirectSources ? 1 : 0)
                 }
                 items={[
                   {
@@ -1252,6 +1293,17 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       setLeagues(isTopCompetitionsActive ? [] : topCompetitionsForSport);
                     },
                   },
+                  {
+                    id: 'direct-sources-only',
+                    label: 'Solo Fonti Dirette',
+                    description: 'Esclude i bookmaker letti tramite feed aggregatore esterno (zero ritardo B2B)',
+                    tone: 'emerald',
+                    icon: <ShieldCheck className="h-3 w-3" />,
+                    active: onlyDirectSources,
+                    onSelect: () => {
+                      setOnlyDirectSources((v) => !v);
+                    },
+                  },
                 ] satisfies QuickPresetItem[]}
                 onReset={resetAllFilters}
                 resetLabel="Reset tutti i filtri"
@@ -1275,9 +1327,10 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                     : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-600 hover:text-white'
                 }`}
               >
-                <Ban className={`h-3.5 w-3.5 ${noSurebets ? 'text-rose-300' : 'text-slate-400'}`} />
+                <Ban aria-hidden="true" className={`h-3.5 w-3.5 ${noSurebets ? 'text-rose-300' : 'text-slate-400'}`} />
                 <span>No Surebet</span>
                 <span
+                  aria-hidden="true"
                   className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
                     noSurebets
                       ? 'bg-rose-400/25 text-rose-200'
@@ -1285,6 +1338,72 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                   }`}
                 >
                   {noSurebets ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="om-hide-stale-toggle"
+                aria-pressed={hideSuspectStale}
+                onClick={() => setHideSuspectStale((v) => !v)}
+                title="No Quote Sospette • Nasconde le quote da feed aggregatore (es. SNAI, Sisal, GoldBet) fuori mercato rispetto alle fonti dirette live, probabili cali quota già avvenuti sul sito"
+                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  hideSuspectStale
+                    ? 'border-amber-400/60 bg-amber-500/15 text-amber-100 shadow-[0_0_12px_-4px_rgba(245,158,11,0.45)]'
+                    : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-600 hover:text-white'
+                }`}
+              >
+                <ShieldAlert
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 ${hideSuspectStale ? 'text-amber-300' : 'text-slate-400'}`}
+                />
+                <span>No Quote Sospette</span>
+                {suspectStaleCount > 0 && !hideSuspectStale && (
+                  <span
+                    aria-hidden="true"
+                    className="rounded-full bg-amber-500/20 px-1.5 py-px font-mono text-[9px] font-bold text-amber-300"
+                  >
+                    {suspectStaleCount}
+                  </span>
+                )}
+                <span
+                  aria-hidden="true"
+                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
+                    hideSuspectStale
+                      ? 'bg-amber-400/25 text-amber-200'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {hideSuspectStale ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="om-only-direct-toggle"
+                aria-pressed={onlyDirectSources}
+                onClick={() => setOnlyDirectSources((v) => !v)}
+                title="Solo Fonti Dirette • Mostra esclusivamente i bookmaker interrogati direttamente in tempo reale (es. PokerStars, Gioco Digitale, 888sport, LeoVegas, NetBet, Stanleybet, Betfair SB, Pinnacle)"
+                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  onlyDirectSources
+                    ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-100 shadow-[0_0_12px_-4px_rgba(16,185,129,0.45)]'
+                    : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-600 hover:text-white'
+                }`}
+              >
+                <ShieldCheck
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 ${onlyDirectSources ? 'text-emerald-300' : 'text-slate-400'}`}
+                />
+                <span>Solo Dirette</span>
+                <span
+                  aria-hidden="true"
+                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
+                    onlyDirectSources
+                      ? 'bg-emerald-400/25 text-emerald-200'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {onlyDirectSources ? 'ON' : 'OFF'}
                 </span>
               </button>
 
@@ -1851,17 +1970,63 @@ export const OddsmatcherView: React.FC<OddsmatcherViewProps> = React.memo(({
                       >
                         <div className={`flex w-full min-w-0 items-center justify-end ${tableLayout.oddsGap}`}>
                           <div className="flex min-w-0 flex-1 flex-col items-end overflow-hidden">
-                            <span className={`inline-flex items-center gap-1 border border-blue-500/35 bg-blue-500/15 font-mono font-bold text-blue-200 ${tableLayout.oddsBadge}`}>
-                              {row.backDelta === 'up' && <ArrowUp className={`${tableLayout.oddsArrow} text-emerald-400`} />}
-                              {row.backDelta === 'down' && <ArrowDown className={`${tableLayout.oddsArrow} text-rose-400`} />}
+                            <span
+                              data-testid={row.bookmakerSuspectStale ? 'om-suspect-stale-badge' : undefined}
+                              data-tooltip-tone={row.bookmakerSuspectStale ? 'warning' : undefined}
+                              title={
+                                row.bookmakerSuspectStale
+                                  ? formatSuspectStaleTooltip({
+                                      bookmakerName: row.bookmakerName,
+                                      backOdds: row.backOdds,
+                                      consensusOdds: row.bookmakerConsensusOdds,
+                                    })
+                                  : undefined
+                              }
+                              className={`inline-flex items-center gap-1 font-mono font-bold ${
+                                row.bookmakerSuspectStale
+                                  ? 'border border-amber-400/55 bg-amber-500/15 text-amber-200'
+                                  : 'border border-blue-500/35 bg-blue-500/15 text-blue-200'
+                              } ${tableLayout.oddsBadge}`}
+                            >
+                              {row.bookmakerSuspectStale && (
+                                <AlertTriangle
+                                  aria-hidden="true"
+                                  className={`${tableLayout.oddsArrow} shrink-0 text-amber-400`}
+                                />
+                              )}
+                              {row.backDelta === 'up' && <ArrowUp aria-hidden="true" className={`${tableLayout.oddsArrow} text-emerald-400`} />}
+                              {row.backDelta === 'down' && <ArrowDown aria-hidden="true" className={`${tableLayout.oddsArrow} text-rose-400`} />}
                               {formatOdds(row.backOdds)}
                             </span>
-                            <span
-                              title={row.bookmakerName}
-                              className={`${tableLayout.oddsSubGap} max-w-full truncate text-[10px] font-medium text-slate-300`}
-                            >
-                              {row.bookmakerName}
-                            </span>
+                            <div className={`${tableLayout.oddsSubGap} flex max-w-full min-w-0 items-center justify-end gap-1`}>
+                              {row.bookmakerIsAggregator && (
+                                <span
+                                  data-tooltip-tone={row.bookmakerSuspectStale ? 'warning' : undefined}
+                                  title={
+                                    row.bookmakerSuspectStale
+                                      ? formatSuspectStaleTooltip({
+                                          bookmakerName: row.bookmakerName,
+                                          backOdds: row.backOdds,
+                                          consensusOdds: row.bookmakerConsensusOdds,
+                                        })
+                                      : formatAggregatorSourceTooltip(row.bookmakerName)
+                                  }
+                                  className={`shrink-0 rounded px-1 py-px font-mono text-[8px] font-bold uppercase leading-none tracking-wide ${
+                                    row.bookmakerSuspectStale
+                                      ? 'border border-amber-400/45 bg-amber-500/20 text-amber-200'
+                                      : 'border border-slate-700/80 bg-slate-800/85 text-slate-400'
+                                  }`}
+                                >
+                                  Feed
+                                </span>
+                              )}
+                              <span
+                                title={row.bookmakerName}
+                                className="min-w-0 truncate text-[10px] font-medium text-slate-300"
+                              >
+                                {row.bookmakerName}
+                              </span>
+                            </div>
                           </div>
                           <BookmakerIcon
                             sourceId={row.bookmakerId}

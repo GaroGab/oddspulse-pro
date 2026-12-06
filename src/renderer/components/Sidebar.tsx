@@ -1,20 +1,25 @@
-import React from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
   BellRing,
+  BookmarkCheck,
   BookOpen,
   Calculator,
+  ChevronDown,
   ChevronLeft,
   Gift,
   Layers,
+  ListPlus,
   Radar,
   Scale,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Table2,
   Target,
   TrendingUp,
+  Zap,
 } from 'lucide-react';
 import type {
   ScrapeSnapshot,
@@ -42,6 +47,9 @@ export type NavTab =
   | 'scrapers'
   | 'settings';
 
+export type MultioddsSubTab = 'manual' | 'saved' | 'auto';
+export type DutcherSubTab = 'auto' | 'matcher';
+
 export function isValueTab(tab: NavTab): boolean {
   return (
     tab === 'vb_scanner' ||
@@ -59,10 +67,14 @@ export function isSharedTab(tab: NavTab): boolean {
 interface SidebarProps {
   workspace: TerminalWorkspace;
   activeTab: NavTab;
+  multioddsSubTab: MultioddsSubTab;
+  dutcherSubTab: DutcherSubTab;
   compact: boolean;
   onToggleCompact: () => void;
   onSelectWorkspace: (ws: TerminalWorkspace) => void;
   onSelectTab: (tab: NavTab) => void;
+  onSelectMultioddsSubTab: (sub: MultioddsSubTab) => void;
+  onSelectDutcherSubTab: (sub: DutcherSubTab) => void;
   snapshot: ScrapeSnapshot;
   trackedBets: TrackedBet[];
   valueBets: ValueBetRecord[];
@@ -70,6 +82,8 @@ interface SidebarProps {
   valueGuidesCompleted?: number;
   valueGuidesTotal?: number;
   lockedMultiCount: number;
+  savedMultiplesCount?: number;
+  activeSavedMultiplesCount?: number;
   activeWatchesCount?: number;
   activeAlertsCount?: number;
   welcomeBonusesCompleted?: number;
@@ -79,6 +93,18 @@ interface SidebarProps {
 const SIDEBAR_OPEN_WIDTH = 248;
 const SIDEBAR_COMPACT_WIDTH = 80;
 
+interface SubNavItemDef {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  isActive: boolean;
+  badge?: React.ReactNode;
+  badgeText?: string;
+  dotColor?: string;
+  testId: string;
+  onSelect: () => void;
+}
+
 interface NavItemDef {
   id: NavTab;
   label: string;
@@ -87,16 +113,21 @@ interface NavItemDef {
   badge?: React.ReactNode;
   badgeText?: string;
   dotColor?: string;
+  subItems?: SubNavItemDef[];
 }
 
 export const Sidebar: React.FC<SidebarProps> = React.memo(
   ({
     workspace,
     activeTab,
+    multioddsSubTab,
+    dutcherSubTab,
     compact,
     onToggleCompact,
     onSelectWorkspace,
     onSelectTab,
+    onSelectMultioddsSubTab,
+    onSelectDutcherSubTab,
     snapshot,
     trackedBets,
     valueBets,
@@ -104,11 +135,41 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     valueGuidesCompleted = 0,
     valueGuidesTotal = 0,
     lockedMultiCount,
+    savedMultiplesCount = 0,
+    activeSavedMultiplesCount = 0,
     activeWatchesCount = 0,
     activeAlertsCount = 0,
     welcomeBonusesCompleted = 0,
     welcomeBonusesTotal = 0,
   }) => {
+    const submenuIdPrefix = useId();
+    const [expandedSection, setExpandedSection] = useState<'multiodds' | 'dutcher' | null>(() =>
+      activeTab === 'multiodds' || activeTab === 'dutcher' ? activeTab : null
+    );
+
+    useEffect(() => {
+      if (activeTab === 'multiodds' || activeTab === 'dutcher') {
+        setExpandedSection(activeTab);
+      } else {
+        setExpandedSection(null);
+      }
+    }, [activeTab]);
+
+    const prevMultioddsSubRef = useRef<MultioddsSubTab>(multioddsSubTab);
+    useEffect(() => {
+      if (prevMultioddsSubRef.current !== multioddsSubTab) {
+        prevMultioddsSubRef.current = multioddsSubTab;
+        if (activeTab === 'multiodds') setExpandedSection('multiodds');
+      }
+    }, [activeTab, multioddsSubTab]);
+
+    const prevDutcherSubRef = useRef<DutcherSubTab>(dutcherSubTab);
+    useEffect(() => {
+      if (prevDutcherSubRef.current !== dutcherSubTab) {
+        prevDutcherSubRef.current = dutcherSubTab;
+        if (activeTab === 'dutcher') setExpandedSection('dutcher');
+      }
+    }, [activeTab, dutcherSubTab]);
     const totalProfit = trackedBets.reduce(
       (sum, b) => sum + (b.status === 'pending' ? 0 : b.realizedProfit),
       0
@@ -140,25 +201,81 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         id: 'multiodds',
         label: 'Multiodds',
         subtitle: 'Multiple & Sequenziale',
-        icon: <Layers className="h-4 w-4" />,
-        badgeText: lockedMultiCount > 0 ? `${lockedMultiCount} LOCK` : 'AUTO',
-        dotColor: lockedMultiCount > 0 ? 'bg-accent-400' : undefined,
+        icon: <Layers className="h-4 w-4" aria-hidden="true" />,
+        badgeText:
+          lockedMultiCount > 0
+            ? `${lockedMultiCount} LOCK`
+            : savedMultiplesCount > 0
+            ? String(savedMultiplesCount)
+            : undefined,
+        dotColor:
+          lockedMultiCount > 0
+            ? 'bg-accent-400'
+            : activeSavedMultiplesCount > 0
+            ? 'bg-emerald-400'
+            : undefined,
         badge:
           lockedMultiCount > 0 ? (
             <span className="rounded-md border border-accent-400/40 bg-accent-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent-200">
               {lockedMultiCount} LOCK
             </span>
-          ) : (
-            <span className="rounded-md bg-accent-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-300">
-              AUTO
-            </span>
-          ),
+          ) : undefined,
+        subItems: [
+          {
+            id: 'manual',
+            label: 'Costruttore Manuale',
+            icon: <ListPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+            isActive: activeTab === 'multiodds' && multioddsSubTab === 'manual',
+            testId: 'nav-subtab-multiodds-manual',
+            onSelect: () => {
+              setExpandedSection('multiodds');
+              onSelectMultioddsSubTab('manual');
+            },
+          },
+          {
+            id: 'saved',
+            label: 'Multiple Salvate',
+            icon: <BookmarkCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+            isActive: activeTab === 'multiodds' && multioddsSubTab === 'saved',
+            badgeText: String(savedMultiplesCount),
+            dotColor: activeSavedMultiplesCount > 0 ? 'bg-emerald-400' : undefined,
+            badge: (
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                  activeTab === 'multiodds' && multioddsSubTab === 'saved'
+                    ? 'bg-brand-400/25 text-brand-100'
+                    : activeSavedMultiplesCount > 0
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-slate-800/90 text-slate-400'
+                }`}
+              >
+                {savedMultiplesCount}
+              </span>
+            ),
+            testId: 'nav-subtab-multiodds-saved',
+            onSelect: () => {
+              setExpandedSection('multiodds');
+              onSelectMultioddsSubTab('saved');
+            },
+          },
+          {
+            id: 'auto',
+            label: 'Ottimizzatore Automatico',
+            icon: <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+            isActive: activeTab === 'multiodds' && multioddsSubTab === 'auto',
+            testId: 'nav-subtab-multiodds-auto',
+            onSelect: () => {
+              setExpandedSection('multiodds');
+              onSelectMultioddsSubTab('auto');
+            },
+          },
+        ],
       },
       {
         id: 'dutcher',
         label: 'Dutcher & Arbs',
         subtitle: 'Bookie vs Bookie',
-        icon: <Scale className="h-4 w-4" />,
+        icon: <Scale className="h-4 w-4" aria-hidden="true" />,
         badgeText:
           dutcherSurebets > 0
             ? `${dutcherSurebets} ARB`
@@ -171,11 +288,46 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
               {dutcherSurebets} ARB
             </span>
-          ) : snapshot.dutcherRows.length > 0 ? (
-            <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-              {snapshot.dutcherRows.length}
-            </span>
           ) : undefined,
+        subItems: [
+          {
+            id: 'auto',
+            label: 'Scanner Automatico',
+            icon: <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+            isActive: activeTab === 'dutcher' && dutcherSubTab === 'auto',
+            badgeText:
+              snapshot.dutcherRows.length > 0 ? String(snapshot.dutcherRows.length) : undefined,
+            dotColor: dutcherSurebets > 0 ? 'bg-emerald-400' : undefined,
+            badge:
+              snapshot.dutcherRows.length > 0 ? (
+                <span
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    activeTab === 'dutcher' && dutcherSubTab === 'auto'
+                      ? 'bg-brand-400/25 text-brand-100'
+                      : 'bg-slate-800/90 text-slate-400'
+                  }`}
+                >
+                  {snapshot.dutcherRows.length}
+                </span>
+              ) : undefined,
+            testId: 'nav-subtab-dutcher-auto',
+            onSelect: () => {
+              setExpandedSection('dutcher');
+              onSelectDutcherSubTab('auto');
+            },
+          },
+          {
+            id: 'matcher',
+            label: 'Oddsmatcher Punta-Punta',
+            icon: <Table2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+            isActive: activeTab === 'dutcher' && dutcherSubTab === 'matcher',
+            testId: 'nav-subtab-dutcher-matcher',
+            onSelect: () => {
+              setExpandedSection('dutcher');
+              onSelectDutcherSubTab('matcher');
+            },
+          },
+        ],
       },
       {
         id: 'calculator',
@@ -389,10 +541,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     ];
 
     const primaryItems = workspace === 'value' ? valueItems : matchedItems;
-    const allItems = [...primaryItems, ...sharedItems];
 
     const isValueMode = workspace === 'value';
-    const isActiveShared = isSharedTab(activeTab);
     const telemetrySources = isValueMode
       ? snapshot.sources.filter(
           (s) =>
@@ -404,88 +554,219 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     const renderNavButton = (item: NavItemDef, shortcutNum: number) => {
       const isActive = activeTab === item.id;
-      return (
-        <button
-          key={item.id}
-          type="button"
-          data-pill-key={item.id}
-          data-no-press="true"
-          data-testid={`nav-tab-${item.id}`}
-          onClick={() => onSelectTab(item.id)}
-          aria-label={compact ? `${item.label} — ${item.subtitle}` : item.label}
-          aria-current={isActive ? 'page' : undefined}
-          className={`group relative z-10 flex h-[44px] w-full items-center rounded-xl border border-transparent px-2.5 text-left transition-colors duration-150 hover:z-20 focus-visible:z-20 ${
-            isActive
-              ? 'text-white'
-              : 'text-slate-300 hover:bg-slate-800/45 hover:text-white'
-          }`}
-        >
-          <div className="relative z-10 flex w-full items-center">
-            <div
-              className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
-                isActive
-                  ? isValueMode && !isSharedTab(item.id)
-                    ? 'border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_14px_-4px_rgba(16,185,129,0.55)]'
-                    : 'border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
-                  : 'border-slate-800 bg-slate-900/85 text-slate-400 group-hover:border-slate-700 group-hover:text-slate-200'
-              }`}
-            >
-              {item.icon}
-              {item.dotColor && (
-                <span
-                  className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-sidebar)] transition-all duration-150 ${
-                    item.dotColor
-                  } ${compact ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
-                />
-              )}
-            </div>
+      const hasSubItems = Boolean(item.subItems && item.subItems.length > 0);
+      const expandableId =
+        item.id === 'multiodds' || item.id === 'dutcher' ? item.id : null;
+      const isSubmenuOpen = expandableId !== null && expandedSection === expandableId;
+      const submenuId = `${submenuIdPrefix}-sub-${item.id}`;
 
-            <div className="min-w-0 flex-1 overflow-hidden">
+      const activeBtnClasses =
+        isValueMode && !isSharedTab(item.id)
+          ? 'border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-sky-500/12 text-white shadow-[inset_3px_0_0_rgba(52,211,153,0.9),0_0_20px_-8px_rgba(16,185,129,0.5)]'
+          : 'border-brand-400/40 bg-gradient-to-r from-brand-500/20 via-brand-500/10 to-accent-500/12 text-white shadow-[inset_3px_0_0_rgb(var(--brand-300)),0_0_20px_-8px_rgb(var(--brand-400)/0.45)]';
+
+      const handleClick = () => {
+        if (expandableId !== null) {
+          if (activeTab === expandableId) {
+            setExpandedSection((prev) => (prev === expandableId ? null : expandableId));
+          } else {
+            setExpandedSection(expandableId);
+            onSelectTab(expandableId);
+          }
+          return;
+        }
+        setExpandedSection(null);
+        onSelectTab(item.id);
+      };
+
+      return (
+        <li key={item.id} className="flex flex-col">
+          <button
+            type="button"
+            data-no-press="true"
+            data-testid={`nav-tab-${item.id}`}
+            onClick={handleClick}
+            aria-label={compact ? `${item.label} — ${item.subtitle}` : item.label}
+            aria-current={isActive && !hasSubItems ? 'page' : undefined}
+            aria-expanded={hasSubItems ? isSubmenuOpen : undefined}
+            aria-controls={hasSubItems ? submenuId : undefined}
+            className={`group relative z-10 flex h-[44px] w-full items-center rounded-xl border px-2.5 text-left transition-all duration-150 hover:z-20 focus-visible:z-20 ${
+              isActive
+                ? activeBtnClasses
+                : 'border-transparent text-slate-300 hover:bg-slate-800/45 hover:text-white'
+            }`}
+          >
+            <div className="relative z-10 flex w-full items-center">
               <div
-                aria-hidden={compact}
-                className={`sidebar-label ml-2.5 flex items-center justify-between gap-2 whitespace-nowrap ${
-                  compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'
+                className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-all duration-200 ${
+                  isActive
+                    ? isValueMode && !isSharedTab(item.id)
+                      ? 'border-emerald-400/55 bg-emerald-400/18 text-emerald-300 shadow-[0_0_14px_-4px_rgba(16,185,129,0.55)]'
+                      : 'border-brand-400/50 bg-brand-400/18 text-brand-300 shadow-[0_0_14px_-4px_rgb(var(--brand-400)/0.55)]'
+                    : 'border-slate-800 bg-slate-900/85 text-slate-400 group-hover:border-slate-700 group-hover:text-slate-200'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold leading-tight">
-                    {item.label}
+                {item.icon}
+                {item.dotColor && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-sidebar)] transition-all duration-150 ${
+                      item.dotColor
+                    } ${compact ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
+                  />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <div
+                  aria-hidden={compact}
+                  className={`sidebar-label ml-2.5 flex items-center justify-between gap-1.5 whitespace-nowrap ${
+                    compact ? '-translate-x-2 opacity-0' : 'translate-x-0 opacity-100'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold leading-tight">
+                      {item.label}
+                    </div>
+                    <div
+                      className={`mt-0.5 truncate text-[10px] leading-tight ${
+                        isActive ? 'text-slate-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {item.subtitle}
+                    </div>
                   </div>
-                  <div
-                    className={`truncate text-[10px] leading-tight mt-0.5 ${
-                      isActive ? 'text-slate-300' : 'text-slate-500'
-                    }`}
-                  >
-                    {item.subtitle}
-                  </div>
+                  {(item.badge || hasSubItems) && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {item.badge}
+                      {hasSubItems && (
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`sidebar-submenu-chevron h-3.5 w-3.5 shrink-0 ${
+                            isActive
+                              ? 'text-brand-300'
+                              : 'text-slate-500 group-hover:text-slate-300'
+                          }`}
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
-                {item.badge && <div className="shrink-0">{item.badge}</div>}
               </div>
             </div>
-          </div>
 
-          {compact && (
-            <div
-              data-testid={`sidebar-tooltip-${item.id}`}
-              className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.88)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100"
-            >
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <span>{item.label}</span>
-                  <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-300">
-                    Alt+{shortcutNum}
-                  </span>
+            {compact && (
+              <div
+                data-testid={`sidebar-tooltip-${item.id}`}
+                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-brand-400/40 bg-[var(--bg-modal-solid)] px-3 py-1.5 opacity-0 shadow-[0_12px_32px_rgba(0,0,0,0.88)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100"
+              >
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <span>{item.label}</span>
+                    <span className="rounded border border-slate-700/80 bg-slate-900 px-1 py-px font-mono text-[9px] font-normal text-slate-300">
+                      Alt+{shortcutNum}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">{item.subtitle}</div>
                 </div>
-                <div className="text-[10px] text-slate-400">{item.subtitle}</div>
+                {item.badgeText && (
+                  <span className="rounded-md bg-brand-400/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-300">
+                    {item.badgeText}
+                  </span>
+                )}
               </div>
-              {item.badgeText && (
-                <span className="rounded-md bg-brand-400/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-300">
-                  {item.badgeText}
-                </span>
-              )}
+            )}
+          </button>
+
+          {hasSubItems && item.subItems && (
+            <div
+              id={submenuId}
+              hidden={!isSubmenuOpen}
+              data-testid={`nav-submenu-${item.id}`}
+              data-open={isSubmenuOpen ? 'true' : 'false'}
+              ref={(el) => {
+                if (el) el.inert = !isSubmenuOpen;
+              }}
+              className={`sidebar-submenu-shell ${compact ? 'sidebar-submenu-shell--compact' : ''}`}
+            >
+              <div className="sidebar-submenu-inner">
+                <ul
+                  aria-label={`Sottosezioni ${item.label}`}
+                  className={
+                    compact
+                      ? 'relative m-0 mt-1.5 flex list-none flex-col items-center gap-1 rounded-xl border border-brand-400/30 bg-brand-500/[0.07] py-1.5 before:pointer-events-none before:absolute before:-top-1.5 before:left-1/2 before:h-1.5 before:w-px before:-translate-x-1/2 before:bg-brand-400/60'
+                      : 'm-0 ml-4 flex list-none flex-col gap-0.5 border-l border-slate-800/90 py-1 pl-2'
+                  }
+                >
+                  {item.subItems.map((sub) => (
+                    <li key={sub.id} className={compact ? 'relative z-10' : undefined}>
+                      {compact ? (
+                        <button
+                          type="button"
+                          data-no-press="true"
+                          data-testid={sub.testId}
+                          onClick={sub.onSelect}
+                          aria-label={`${item.label} — ${sub.label}`}
+                          aria-current={sub.isActive ? 'page' : undefined}
+                          className={`group relative mx-auto flex h-7 w-7 items-center justify-center rounded-md border transition-colors duration-150 hover:z-20 focus-visible:z-20 ${
+                            sub.isActive
+                              ? 'border-brand-400/45 bg-brand-500/25 text-brand-100'
+                              : 'border-transparent bg-slate-950 text-slate-400 hover:border-slate-700 hover:bg-slate-800 hover:text-slate-100'
+                          }`}
+                        >
+                          {sub.icon}
+                          {sub.dotColor && (
+                            <span
+                              aria-hidden="true"
+                              className={`absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ring-1 ring-slate-950 ${sub.dotColor}`}
+                            />
+                          )}
+                          <div className="pointer-events-none absolute left-[calc(100%+14px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-brand-400/40 bg-[var(--bg-modal-solid)] px-2.5 py-1 opacity-0 shadow-[0_10px_28px_rgba(0,0,0,0.88)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100">
+                            <span className="text-[11px] font-bold text-white">{sub.label}</span>
+                            {sub.badgeText && (
+                              <span className="rounded bg-brand-400/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-brand-300">
+                                {sub.badgeText}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-no-press="true"
+                          data-testid={sub.testId}
+                          onClick={sub.onSelect}
+                          aria-current={sub.isActive ? 'page' : undefined}
+                          className={`group relative flex min-h-[32px] w-full items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11.5px] transition-colors duration-150 ${
+                            sub.isActive
+                              ? 'border-brand-400/40 bg-brand-500/15 font-bold text-brand-100 shadow-[inset_2px_0_0_rgb(var(--brand-300))]'
+                              : 'border-transparent font-medium text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
+                          }`}
+                        >
+                          <span className="flex min-w-0 flex-1 items-center gap-2">
+                            <span
+                              className={`shrink-0 transition-colors ${
+                                sub.isActive
+                                  ? 'text-brand-300'
+                                  : 'text-slate-500 group-hover:text-slate-300'
+                              }`}
+                            >
+                              {sub.icon}
+                            </span>
+                            <span className="truncate leading-tight" title={sub.label}>
+                              {sub.label}
+                            </span>
+                          </span>
+                          {sub.badge && <span className="shrink-0">{sub.badge}</span>}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           )}
-        </button>
+        </li>
       );
     };
 
@@ -515,9 +796,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         </button>
 
         {/* Top: Workspace Mode Switcher + Dedicated & Shared Nav */}
-        <div className="flex min-h-0 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           {/* Workspace Switcher: Matched Betting vs Value Betting */}
-          <div className="mb-2">
+          <div className="mb-2 shrink-0">
             {compact ? (
               <button
                 type="button"
@@ -581,20 +862,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             )}
           </div>
 
-          {/* Unified Navigation List with pixel-accurate DOM-measured sliding pill */}
-          <nav aria-label="Navigazione principale">
-            <SlidingPillTrack
-              activeKey={activeTab}
-              measureDep={`${workspace}_${compact ? 'c' : 'o'}_${allItems.length}`}
-              className="flex flex-col gap-1"
-              pillClassName={
-                isValueMode && !isActiveShared
-                  ? 'rounded-xl border border-emerald-400/45 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-sky-500/12 shadow-[inset_3px_0_0_rgba(52,211,153,0.9),0_0_20px_-8px_rgba(16,185,129,0.5)]'
-                  : 'rounded-xl border border-brand-400/40 bg-gradient-to-r from-brand-500/20 via-brand-500/10 to-accent-500/12 shadow-[inset_3px_0_0_rgb(var(--brand-300)),0_0_20px_-8px_rgb(var(--brand-400)/0.45)]'
-              }
-            >
+          {/* Unified Semantic Navigation Tree with vertical animated subsections */}
+          <nav
+            aria-label="Navigazione principale"
+            className={
+              compact
+                ? 'overflow-visible'
+                : 'no-scrollbar scroll-shadow-y -mx-1 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-0.5'
+            }
+          >
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {primaryItems.map((item, idx) => renderNavButton(item, idx + 1))}
-              <div
+              <li
+                role="presentation"
                 aria-hidden="true"
                 className="relative z-10 my-1 flex items-center gap-2 px-2.5"
               >
@@ -605,16 +885,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   </span>
                 )}
                 <span className="h-px flex-1 bg-slate-800/90" />
-              </div>
+              </li>
               {sharedItems.map((item, idx) => renderNavButton(item, primaryItems.length + idx + 1))}
-            </SlidingPillTrack>
+            </ul>
           </nav>
         </div>
 
         {/* Bottom Live Telemetry Card */}
         <div
           style={{ height: compact ? 48 : 138 }}
-          className="sidebar-card-shell relative overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/75"
+          className="sidebar-card-shell relative mt-2 shrink-0 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/75"
         >
           {/* Expanded view */}
           <div

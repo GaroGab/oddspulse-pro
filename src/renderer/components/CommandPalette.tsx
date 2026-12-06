@@ -6,27 +6,30 @@ import {
   ArrowRight,
   BarChart3,
   BellRing,
+  BookmarkCheck,
   BookOpen,
   Calculator,
   Command,
   Flame,
   Gift,
-  Layers,
+  ListPlus,
   Palette,
   PanelLeftClose,
   Play,
   Radar,
   RefreshCw,
-  Scale,
   Search,
   Settings,
   SlidersHorizontal,
+  Sparkles,
   Square,
+  Table2,
   Target,
   TrendingUp,
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   THEME_CATALOG,
@@ -38,13 +41,15 @@ import {
 import { formatOdds, formatPct } from '../utils/format';
 import { useDialogFocus } from '../utils/a11y';
 import { BookmakerIcon } from './BookmakerIcon';
-import type { NavTab } from './Sidebar';
+import type { DutcherSubTab, MultioddsSubTab, NavTab } from './Sidebar';
 
 interface CommandPaletteProps {
   open: boolean;
   workspace: TerminalWorkspace;
   snapshot: ScrapeSnapshot;
   activeTab: NavTab;
+  multioddsSubTab: MultioddsSubTab;
+  dutcherSubTab: DutcherSubTab;
   theme: ThemeId;
   soundEnabled: boolean;
   sidebarCompact: boolean;
@@ -52,6 +57,8 @@ interface CommandPaletteProps {
   onClose: () => void;
   onSelectWorkspace: (ws: TerminalWorkspace) => void;
   onSelectTab: (tab: NavTab) => void;
+  onSelectMultioddsSubTab: (sub: MultioddsSubTab) => void;
+  onSelectDutcherSubTab: (sub: DutcherSubTab) => void;
   onSelectRow: (row: OddsmatcherRow) => void;
   onRunScrape: () => void;
   onToggleAutoScrape: () => void;
@@ -83,6 +90,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   workspace,
   snapshot,
   activeTab,
+  multioddsSubTab,
+  dutcherSubTab,
   theme,
   soundEnabled,
   sidebarCompact,
@@ -90,6 +99,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onClose,
   onSelectWorkspace,
   onSelectTab,
+  onSelectMultioddsSubTab,
+  onSelectDutcherSubTab,
   onSelectRow,
   onRunScrape,
   onToggleAutoScrape,
@@ -217,36 +228,81 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         onRun: () => onSelectTab('oddsmatcher'),
       },
       {
-        id: 'nav-multiodds',
+        id: 'nav-multiodds-manual',
         group: 'Matched Betting',
-        title: 'Multiodds Pro',
-        subtitle: 'Costruttore manuale multiple, piani salvati e ottimizzatore sequenziale',
-        keywords: 'multiodds multipla sequenziale gambe salvate',
-        icon: <Layers className="h-4 w-4 text-accent-300" />,
+        title: 'Multiodds — Costruttore Manuale',
+        subtitle: 'Costruisci la multipla gamba per gamba con bancata sequenziale',
+        keywords: 'multiodds multipla costruttore manuale sequenziale gambe',
+        icon: <ListPlus className="h-4 w-4 text-accent-300" />,
         shortcut: workspace === 'matched' ? 'Alt+2' : undefined,
         badge:
-          activeTab === 'multiodds' ? (
+          activeTab === 'multiodds' && multioddsSubTab === 'manual' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
               ATTIVA
             </span>
           ) : undefined,
-        onRun: () => onSelectTab('multiodds'),
+        onRun: () => onSelectMultioddsSubTab('manual'),
       },
       {
-        id: 'nav-dutcher',
+        id: 'nav-multiodds-saved',
         group: 'Matched Betting',
-        title: 'Dutcher & Oddsmatcher Punta-Punta',
-        subtitle: 'Copertura Bookmaker vs Bookmaker senza Exchange',
-        keywords: 'dutcher punta arbs surebet bookmaker lavagna',
-        icon: <Scale className="h-4 w-4 text-emerald-300" />,
-        shortcut: workspace === 'matched' ? 'Alt+3' : undefined,
+        title: 'Multiodds — Multiple Salvate',
+        subtitle: 'Gestisci e aggiorna progressivamente i piani multipla salvati',
+        keywords: 'multiodds multipla salvate piani salvati storico sequenziale',
+        icon: <BookmarkCheck className="h-4 w-4 text-emerald-300" />,
         badge:
-          activeTab === 'dutcher' ? (
+          activeTab === 'multiodds' && multioddsSubTab === 'saved' ? (
             <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
               ATTIVA
             </span>
           ) : undefined,
-        onRun: () => onSelectTab('dutcher'),
+        onRun: () => onSelectMultioddsSubTab('saved'),
+      },
+      {
+        id: 'nav-multiodds-auto',
+        group: 'Matched Betting',
+        title: 'Multiodds — Ottimizzatore Automatico',
+        subtitle: 'Ricerca automatica delle migliori combinazioni sequenziali live',
+        keywords: 'multiodds multipla ottimizzatore automatico ricerca combinazioni',
+        icon: <Sparkles className="h-4 w-4 text-brand-300" />,
+        badge:
+          activeTab === 'multiodds' && multioddsSubTab === 'auto' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectMultioddsSubTab('auto'),
+      },
+      {
+        id: 'nav-dutcher-auto',
+        group: 'Matched Betting',
+        title: 'Dutcher — Scanner Automatico',
+        subtitle: 'Copertura automatica a 2 o 3 esiti Bookmaker vs Bookmaker senza Exchange',
+        keywords: 'dutcher scanner automatico arbs surebet bookmaker lavagna',
+        icon: <Zap className="h-4 w-4 text-emerald-300" />,
+        shortcut: workspace === 'matched' ? 'Alt+3' : undefined,
+        badge:
+          activeTab === 'dutcher' && dutcherSubTab === 'auto' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectDutcherSubTab('auto'),
+      },
+      {
+        id: 'nav-dutcher-matcher',
+        group: 'Matched Betting',
+        title: 'Dutcher — Oddsmatcher Punta-Punta',
+        subtitle: 'Confronto manuale Bookmaker Punta 1 con coperture migliori e filtri dedicati',
+        keywords: 'dutcher oddsmatcher punta punta confronto manuale bookmaker',
+        icon: <Table2 className="h-4 w-4 text-brand-300" />,
+        badge:
+          activeTab === 'dutcher' && dutcherSubTab === 'matcher' ? (
+            <span className="rounded bg-brand-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-brand-200">
+              ATTIVA
+            </span>
+          ) : undefined,
+        onRun: () => onSelectDutcherSubTab('matcher'),
       },
       {
         id: 'nav-calculator',
@@ -514,12 +570,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     workspace,
     snapshot.rows,
     activeTab,
+    multioddsSubTab,
+    dutcherSubTab,
     theme,
     soundEnabled,
     sidebarCompact,
     autoScrapeActive,
     onSelectWorkspace,
     onSelectTab,
+    onSelectMultioddsSubTab,
+    onSelectDutcherSubTab,
     onSelectRow,
     onRunScrape,
     onToggleAutoScrape,

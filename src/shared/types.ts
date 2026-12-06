@@ -113,6 +113,10 @@ export interface OddsmatcherRow {
   bookmakerScrapedAt?: number;
   bookmakerCacheAgeSec?: number;
   bookmakerIsAggregator?: boolean;
+  /** True when an aggregator-backed quote diverges sharply above direct live sources (likely stale feed) */
+  bookmakerSuspectStale?: boolean;
+  /** Live direct/consensus market reference odds when `bookmakerSuspectStale` is true */
+  bookmakerConsensusOdds?: number;
   backOdds: number;
   backDelta: OddsDelta;
   exchangeId: SourceId;
@@ -179,6 +183,8 @@ export interface BackOutcomeQuote {
   swapped?: boolean;
   cacheAgeSec?: number;
   isAggregator?: boolean;
+  suspectStale?: boolean;
+  consensusOdds?: number;
   updatedAt: number;
 }
 

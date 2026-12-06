@@ -5,6 +5,10 @@ import {
 } from '../../src/shared/dateRange';
 import { quickRatings, round2 } from '../../src/shared/math';
 import { computeConnectionDiagnostic } from '../../src/shared/networkHealth';
+import {
+  evaluateAggregatorQuoteStaleness,
+  reevaluateRowStalenessAfterVerify,
+} from '../../src/shared/quoteReliability';
 import { ADM_BATCH_SOURCES, KAMBI_SOURCES, XSPORT_SOURCES } from '../../src/shared/ratingWatch';
 import type { ScraperUpdateHint } from '../../src/shared/snapshotIpc';
 import {
@@ -411,6 +415,20 @@ export class ScraperEngine {
     }
   }
 
+  private evictMarketFromRawCaches(
+    sourceId: SourceId,
+    eventId: string | undefined,
+    marketType: MarketType
+  ) {
+    if (!eventId) return;
+    const keep = (m: RawScrapedMarket) =>
+      !(m.sourceId === sourceId && m.eventId === eventId && m.marketType === marketType);
+    this.lastBaseRawMarkets = this.lastBaseRawMarkets.filter(keep);
+    for (const entry of this.dateRangeRawByKey.values()) {
+      entry.markets = entry.markets.filter(keep);
+    }
+  }
+
   private collectCombinedRawMarkets(settings: AppSettings, nowMs = Date.now()): RawScrapedMarket[] {
     const activeKey = this.activeDateWindow
       ? `${this.activeDateWindow.startDate}__${this.activeDateWindow.endDate}`
@@ -419,6 +437,32 @@ export class ScraperEngine {
       const ttl = k === activeKey ? DATE_RANGE_CACHE_TTL_MS : INACTIVE_DATE_RANGE_CACHE_TTL_MS;
       if (nowMs - entry.fetchedAt > ttl) {
         this.dateRangeRawByKey.delete(k);
+      }
+    }
+
+    // Track freshest scrape timestamps per (sourceId, eventId) and per sourceId in base & active range
+    // so an older cache never resurrects markets that were suspended/removed in a newer scrape cycle.
+    const baseEventLatestAt = new Map<string, number>();
+    const baseSourceLatestAt = new Map<SourceId, number>();
+    const baseMarketKeys = new Set<string>();
+    for (const m of this.lastBaseRawMarkets) {
+      const evKey = `${m.sourceId}|${m.eventId}`;
+      const prevEv = baseEventLatestAt.get(evKey) ?? 0;
+      if (m.scrapedAt > prevEv) baseEventLatestAt.set(evKey, m.scrapedAt);
+      const prevSrc = baseSourceLatestAt.get(m.sourceId) ?? 0;
+      if (m.scrapedAt > prevSrc) baseSourceLatestAt.set(m.sourceId, m.scrapedAt);
+      baseMarketKeys.add(`${m.sourceId}|${m.sourceName}|${m.eventId}|${m.marketType}`);
+    }
+
+    const activeRangeEntry = activeKey ? this.dateRangeRawByKey.get(activeKey) : undefined;
+    const rangeEventLatestAt = new Map<string, number>();
+    const rangeMarketKeys = new Set<string>();
+    if (activeRangeEntry) {
+      for (const m of activeRangeEntry.markets) {
+        const evKey = `${m.sourceId}|${m.eventId}`;
+        const prevEv = rangeEventLatestAt.get(evKey) ?? 0;
+        if (m.scrapedAt > prevEv) rangeEventLatestAt.set(evKey, m.scrapedAt);
+        rangeMarketKeys.add(`${m.sourceId}|${m.sourceName}|${m.eventId}|${m.marketType}`);
       }
     }
 
@@ -436,9 +480,37 @@ export class ScraperEngine {
       }
     };
 
-    for (const m of this.lastBaseRawMarkets) addMarket(m);
-    for (const entry of this.dateRangeRawByKey.values()) {
-      for (const m of entry.markets) addMarket(m);
+    for (const m of this.lastBaseRawMarkets) {
+      const key = `${m.sourceId}|${m.sourceName}|${m.eventId}|${m.marketType}`;
+      const rangeEvAt = rangeEventLatestAt.get(`${m.sourceId}|${m.eventId}`) ?? 0;
+      // If active date-range re-scanned this exact event more recently and this market vanished, skip it
+      if (rangeEvAt > m.scrapedAt && !rangeMarketKeys.has(key)) continue;
+      addMarket(m);
+    }
+
+    for (const [k, entry] of this.dateRangeRawByKey) {
+      const isInactiveRange = k !== activeKey;
+      for (const m of entry.markets) {
+        const key = `${m.sourceId}|${m.sourceName}|${m.eventId}|${m.marketType}`;
+        const baseEvAt = baseEventLatestAt.get(`${m.sourceId}|${m.eventId}`) ?? 0;
+        // Never resurrect a market on an event that was re-scraped more recently in base without it
+        if (baseEvAt > m.scrapedAt && !baseMarketKeys.has(key)) continue;
+
+        // If no date filter is active on this entry and the source completed a fresher base cycle,
+        // don't resurrect disappeared near-term (<18h) events from an older inactive range cache
+        if (isInactiveRange && !baseMarketKeys.has(key)) {
+          const baseSrcAt = baseSourceLatestAt.get(m.sourceId) ?? 0;
+          const startMs = Date.parse(m.startTime);
+          if (
+            baseSrcAt > entry.fetchedAt &&
+            Number.isFinite(startMs) &&
+            startMs <= nowMs + 18 * 3600_000
+          ) {
+            continue;
+          }
+        }
+        addMarket(m);
+      }
     }
     return [...dedup.values()];
   }
@@ -992,8 +1064,45 @@ export class ScraperEngine {
           }
 
           if (coveredKeys.size === requiredKeys.length) {
-            groupQuotes.push(...dedupQuotes.values());
             const exchangeQuotes = Array.from(dedupExchangeQuotes.values());
+            for (const q of dedupQuotes.values()) {
+              if (q.isAggregator) {
+                const matchingEx = exchangeQuotes
+                  .filter((ex) => ex.selectionKey === q.selectionKey && ex.layOdds && ex.layOdds > 1.01)
+                  .sort((a, b) => (a.layOdds ?? 999) - (b.layOdds ?? 999))[0];
+                if (matchingEx?.layOdds) {
+                  const sameSelQuotes = Array.from(dedupQuotes.values()).filter(
+                    (other) => other.selectionKey === q.selectionKey
+                  );
+                  const pinQuote = sameSelQuotes.find((o) => o.bookmakerId === 'pinnacle')?.odds;
+                  const directSoftBookOdds = sameSelQuotes
+                    .filter((o) => !o.isAggregator && o.bookmakerId !== 'pinnacle')
+                    .map((o) => o.odds);
+                  const peerAggregatorOdds = sameSelQuotes
+                    .filter((o) => o.isAggregator && o.bookmakerId !== q.bookmakerId)
+                    .map((o) => o.odds);
+                  const qRatings = quickRatings(q.odds, matchingEx.layOdds, matchingEx.commission);
+                  const staleCheck = evaluateAggregatorQuoteStaleness({
+                    isAggregator: true,
+                    backOdds: q.odds,
+                    layOdds: matchingEx.layOdds,
+                    ratingNormal: qRatings.ratingNormal,
+                    rawRating: qRatings.rawRating,
+                    pinnacleOdds: pinQuote,
+                    directSoftBookOdds,
+                    peerAggregatorOdds,
+                    cacheAgeSec: q.cacheAgeSec ?? 0,
+                  });
+                  if (staleCheck.suspectStale) {
+                    q.suspectStale = true;
+                    if (staleCheck.consensusOdds !== undefined) {
+                      q.consensusOdds = staleCheck.consensusOdds;
+                    }
+                  }
+                }
+              }
+              groupQuotes.push(q);
+            }
             const groupUpdatedAt =
               groupQuotes.length > 0
                 ? Math.min(...groupQuotes.map((q) => q.updatedAt))
@@ -1391,8 +1500,35 @@ export class ScraperEngine {
 
         if (exchanges.length === 0 || bookmakers.length === 0) continue;
 
+        // Precompute cross-bookmaker quotes per outcome so aggregator staleness checks run in O(1)
+        const outcomeBookQuotes = new Map<
+          string,
+          Map<SourceId, { odds: number; isAggregator: boolean; scrapedAt: number }>
+        >();
+        for (const bk of bookmakers) {
+          const isAgg = Boolean(bk.market.isAggregator);
+          const scrapedAt = bk.market.scrapedAt || 0;
+          for (const s of bk.selections) {
+            if (!s.backOdds || s.backOdds <= 1.01) continue;
+            let bySrc = outcomeBookQuotes.get(s.canonicalKey);
+            if (!bySrc) {
+              bySrc = new Map();
+              outcomeBookQuotes.set(s.canonicalKey, bySrc);
+            }
+            const prev = bySrc.get(bk.market.sourceId);
+            if (
+              !prev ||
+              scrapedAt > prev.scrapedAt ||
+              (scrapedAt === prev.scrapedAt && s.backOdds > prev.odds)
+            ) {
+              bySrc.set(bk.market.sourceId, { odds: s.backOdds, isAggregator: isAgg, scrapedAt });
+            }
+          }
+        }
+
         for (const bk of bookmakers) {
           const bkMeta = SOURCE_META.get(bk.market.sourceId);
+          const bkIsAggregator = Boolean(bk.market.isAggregator);
           for (const ex of exchanges) {
             const exMeta = SOURCE_META.get(ex.market.sourceId);
             const commission =
@@ -1447,6 +1583,40 @@ export class ScraperEngine {
 
               const bkScrapedAt = bk.market.scrapedAt || Date.now();
               const exScrapedAt = ex.market.scrapedAt || Date.now();
+              const bkCacheAgeSec = bk.market.cacheAgeSec ?? 0;
+
+              let suspectStale = false;
+              let consensusOdds: number | undefined;
+              if (bkIsAggregator) {
+                const bySrc = outcomeBookQuotes.get(bSel.canonicalKey);
+                let pinnacleOdds: number | undefined;
+                const directSoftBookOdds: number[] = [];
+                const peerAggregatorOdds: number[] = [];
+                if (bySrc) {
+                  for (const [srcId, info] of bySrc) {
+                    if (srcId === 'pinnacle') {
+                      pinnacleOdds = info.odds;
+                    } else if (!info.isAggregator) {
+                      directSoftBookOdds.push(info.odds);
+                    } else if (srcId !== bk.market.sourceId) {
+                      peerAggregatorOdds.push(info.odds);
+                    }
+                  }
+                }
+                const staleCheck = evaluateAggregatorQuoteStaleness({
+                  isAggregator: true,
+                  backOdds: bSel.backOdds,
+                  layOdds: eSel.layOdds,
+                  ratingNormal: ratings.ratingNormal,
+                  rawRating: ratings.rawRating,
+                  pinnacleOdds,
+                  directSoftBookOdds,
+                  peerAggregatorOdds,
+                  cacheAgeSec: bkCacheAgeSec,
+                });
+                suspectStale = staleCheck.suspectStale;
+                consensusOdds = staleCheck.consensusOdds;
+              }
 
               oddsmatcherRows.push({
                 id: rowId,
@@ -1470,8 +1640,16 @@ export class ScraperEngine {
                 bookmakerMetadata: bk.market.sourceMetadata,
                 bookmakerSwapped: bk.swapped,
                 bookmakerScrapedAt: bkScrapedAt,
-                bookmakerCacheAgeSec: bk.market.cacheAgeSec ?? 0,
-                bookmakerIsAggregator: Boolean(bk.market.isAggregator),
+                bookmakerCacheAgeSec: bkCacheAgeSec,
+                bookmakerIsAggregator: bkIsAggregator,
+                ...(suspectStale
+                  ? {
+                      bookmakerSuspectStale: true,
+                      ...(consensusOdds !== undefined
+                        ? { bookmakerConsensusOdds: consensusOdds }
+                        : {}),
+                    }
+                  : {}),
                 backOdds: bSel.backOdds,
                 backDelta,
                 exchangeId: ex.market.sourceId,
@@ -2323,6 +2501,20 @@ export class ScraperEngine {
 
     if (existingRow) {
       if (bookmaker.status === 'suspended' || exchange.status === 'suspended') {
+        if (bookmaker.status === 'suspended') {
+          this.evictMarketFromRawCaches(
+            existingRow.bookmakerId,
+            existingRow.bookmakerEventId,
+            existingRow.marketType
+          );
+        }
+        if (exchange.status === 'suspended') {
+          this.evictMarketFromRawCaches(
+            existingRow.exchangeId,
+            existingRow.exchangeEventId,
+            existingRow.marketType
+          );
+        }
         const nextRows = this.lastSnapshot.rows.filter((r) => r.id !== req.rowId);
         this.lastSnapshot = {
           ...this.lastSnapshot,
@@ -2354,8 +2546,18 @@ export class ScraperEngine {
           exchange.status === 'confirmed' || exchange.status === 'changed'
             ? exchange.checkedAt
             : existingRow.exchangeScrapedAt ?? existingRow.updatedAt;
+        const nextBkCacheAgeSec = bookmaker.cacheAgeSec ?? existingRow.bookmakerCacheAgeSec ?? 0;
 
         const ratings = quickRatings(nextBack, nextLay, existingRow.commission);
+        const staleReeval = reevaluateRowStalenessAfterVerify({
+          isAggregator: Boolean(bookmaker.isAggregator ?? existingRow.bookmakerIsAggregator),
+          backOdds: nextBack,
+          layOdds: nextLay,
+          ratingNormal: ratings.ratingNormal,
+          rawRating: ratings.rawRating,
+          previousConsensusOdds: existingRow.bookmakerConsensusOdds,
+          cacheAgeSec: nextBkCacheAgeSec,
+        });
         const backDelta: OddsDelta =
           nextBack > existingRow.backOdds + 0.001
             ? 'up'
@@ -2369,8 +2571,14 @@ export class ScraperEngine {
             ? 'down'
             : 'same';
 
+        const {
+          bookmakerSuspectStale: _prevStale,
+          bookmakerConsensusOdds: _prevConsensus,
+          ...restExistingRow
+        } = existingRow;
+
         updatedRow = {
-          ...existingRow,
+          ...restExistingRow,
           backOdds: nextBack,
           backDelta,
           layOdds: nextLay,
@@ -2381,7 +2589,15 @@ export class ScraperEngine {
           rawRating: ratings.rawRating,
           isSurebet: ratings.isSurebet,
           bookmakerScrapedAt: nextBkAt,
-          bookmakerCacheAgeSec: bookmaker.cacheAgeSec ?? existingRow.bookmakerCacheAgeSec,
+          bookmakerCacheAgeSec: nextBkCacheAgeSec,
+          ...(staleReeval.suspectStale
+            ? {
+                bookmakerSuspectStale: true,
+                ...(staleReeval.consensusOdds !== undefined
+                  ? { bookmakerConsensusOdds: staleReeval.consensusOdds }
+                  : {}),
+              }
+            : {}),
           exchangeScrapedAt: nextExAt,
           exchangeCacheAgeSec: exchange.cacheAgeSec ?? existingRow.exchangeCacheAgeSec,
           updatedAt: Math.min(nextBkAt, nextExAt),

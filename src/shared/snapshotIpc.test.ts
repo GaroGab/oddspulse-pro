@@ -196,6 +196,8 @@ describe('snapshotIpc lossless pack/unpack & meta separation', () => {
       id: 'custom-synthetic-row-id-42',
       bookmakerMetadata: sharedMeta,
       bookmakerCacheAgeSec: 0,
+      bookmakerSuspectStale: true,
+      bookmakerConsensusOdds: 1.86,
       exchangeCacheAgeSec: 45,
       backDelta: 'down',
       layDelta: 'up',
