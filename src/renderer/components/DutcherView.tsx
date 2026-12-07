@@ -201,9 +201,12 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
       </h1>
 
       {subTab === 'auto' ? (
-        <div key="auto" className="view-enter flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-          {/* Unified Compact Controls & Filter Bar */}
-          <div className="glass-panel shrink-0 rounded-2xl px-3 py-2">
+        <div key="auto" className="view-enter flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* Scrollable Dutcher Region with Sticky Frosted-Glass Filter Bar */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1">
+            {/* Unified Compact Controls & Filter Bar */}
+            <div className="sticky-glass-wrap sticky-glass-canvas top-0 z-20 shrink-0 pb-3">
+              <div className="glass-banner-bar rounded-2xl px-3 py-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -317,14 +320,15 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
                 )}
               </div>
             </div>
-          </div>
+            </div>
+            </div>
 
       {/* Dutcher Cards */}
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
+      <div className="flex flex-1 flex-col space-y-2.5 pb-2">
         {snapshot.dutcherRows.length === 0 &&
         !snapshot.stats.isRunning &&
         (!isBrowserOnline || snapshot.connection.health === 'offline') ? (
-          <div className="glass-panel h-full rounded-2xl">
+          <div className="glass-panel flex-1 rounded-2xl">
             <ConnectionAlert
               snapshot={snapshot}
               isBrowserOnline={isBrowserOnline}
@@ -334,7 +338,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
             />
           </div>
         ) : snapshot.dutcherRows.length === 0 && hasInsufficientBookmakers ? (
-          <div className="glass-panel h-full rounded-2xl">
+          <div className="glass-panel flex-1 rounded-2xl">
             <DutcherInsufficientBookmakersNotice
               enabledBookmakers={enabledBookmakers}
               onOpenScrapers={onOpenScrapers}
@@ -343,7 +347,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
         ) : snapshot.dutcherRows.length === 0 &&
           !snapshot.stats.isRunning &&
           snapshot.connection.failedSourcesCount > 0 ? (
-          <div className="glass-panel h-full rounded-2xl">
+          <div className="glass-panel flex-1 rounded-2xl">
             <ConnectionAlert
               snapshot={snapshot}
               isBrowserOnline={isBrowserOnline}
@@ -353,7 +357,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
             />
           </div>
         ) : snapshot.dutcherRows.length === 0 && !autoScrapeActive && !snapshot.stats.isRunning ? (
-          <div className="glass-panel h-full rounded-2xl">
+          <div className="glass-panel flex-1 rounded-2xl">
             <AutoScrapePausedState
               description="Riavvia l'aggiornamento automatico o esegui una scansione manuale per calcolare gli abbinamenti Dutcher."
               onRetryScrape={onRetryScrape}
@@ -364,7 +368,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
           <div
             role="status"
             data-testid="dutcher-loading-state"
-            className="glass-panel flex h-full min-h-[280px] flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
+            className="glass-panel flex min-h-[280px] flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
           >
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-400/40 bg-brand-500/15 text-brand-300">
               <Radar aria-hidden="true" className="h-6 w-6 animate-spin" />
@@ -381,7 +385,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
           <div
             role="status"
             data-testid="dutcher-no-matches-state"
-            className="glass-panel flex h-full min-h-[280px] flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
+            className="glass-panel flex min-h-[280px] flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
           >
             <Scale aria-hidden="true" className="h-10 w-10 text-slate-600" />
             <h2 className="font-display text-sm font-bold text-slate-200">
@@ -414,7 +418,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
           <div
             role="status"
             data-testid="dutcher-filtered-empty-state"
-            className="glass-panel flex h-full min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
+            className="glass-panel flex min-h-[260px] flex-1 flex-col items-center justify-center gap-3 rounded-2xl p-8 text-center"
           >
             <Scale aria-hidden="true" className="h-9 w-9 text-slate-600" />
             <h2 className="font-display text-sm font-bold text-slate-200">
@@ -666,6 +670,7 @@ export const DutcherView: React.FC<DutcherViewProps> = ({
           );
         })}
       </div>
+          </div>
         </div>
       ) : (
         <div key="matcher" className="view-enter flex min-h-0 flex-1 flex-col overflow-hidden">

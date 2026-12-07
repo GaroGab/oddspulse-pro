@@ -494,12 +494,17 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
 
         {/* Sub-Tabs Sticky — restano sempre accessibili durante lo scorrimento */}
         <div
-          className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-6 py-2.5 transition-shadow ${
-            isHeroBannerHidden
-              ? 'bg-[var(--bg-modal-solid)]/95 shadow-[0_8px_20px_-10px_rgba(0,0,0,0.85)] backdrop-blur-md'
-              : 'bg-slate-950/55'
+          className={`sticky top-0 z-20 ${
+            isHeroBannerHidden ? 'sticky-glass-wrap sticky-glass-dock' : ''
           }`}
         >
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 px-6 py-2.5 transition-all duration-200 ${
+              isHeroBannerHidden
+                ? 'glass-banner-strip'
+                : 'border-b border-slate-800/80 bg-slate-950/55'
+            }`}
+          >
           <SlidingPillTrack
             activeKey={detailTab}
             measureDep={completedStepsCount}
@@ -546,6 +551,7 @@ const BonusDetailSlide: React.FC<BonusDetailSlideProps> = ({
           <span className="rounded-md border border-slate-800 bg-slate-900/75 px-2.5 py-1 font-mono text-[10px] text-slate-400">
             Audit T&amp;C: {WELCOME_BONUSES_LAST_UPDATED}
           </span>
+          </div>
         </div>
 
         {/* Contenuto Tab */}
@@ -1931,8 +1937,11 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
         </div>
       </div>
 
-      {/* Toolbar Filtri + Ricerca */}
-      <div className="glass-panel flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
+      {/* Area scrollabile con Toolbar Filtri Sticky Glass + Griglia Bonus */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1">
+        {/* Toolbar Filtri + Ricerca (Sticky Frosted Glass) */}
+        <div className="sticky-glass-wrap sticky-glass-canvas top-0 z-20 shrink-0 pb-3">
+          <div className="glass-banner-bar flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
         <SlidingPillTrack
           activeKey={categoryFilter}
           measureDep={globalStats.completedCount}
@@ -2003,10 +2012,11 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
             />
           </div>
         </div>
-      </div>
+          </div>
+        </div>
 
-      {/* Griglia Full-Width dei Banner Bonus dei Siti */}
-      <div className="scroll-shadow-y min-h-0 flex-1 overflow-y-auto pr-1">
+        {/* Griglia Full-Width dei Banner Bonus dei Siti */}
+        <div className="flex-1">
         {filteredGuides.length === 0 ? (
           <div className="glass-panel flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 px-6 py-16 text-center">
             <Search className="h-8 w-8 text-slate-600" />
@@ -2219,6 +2229,7 @@ export const WelcomeBonusesView: React.FC<WelcomeBonusesViewProps> = ({
             })}
           </div>
         )}
+        </div>
       </div>
 
       {/* Modal Trasparenza: Siti Valutati ed Esclusi */}

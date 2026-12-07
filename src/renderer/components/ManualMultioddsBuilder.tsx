@@ -1812,8 +1812,9 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
               ) : (
                 plan && (
                   <>
-                    {/* Compact Hero Plan Summary */}
-                    <div className="relative overflow-hidden rounded-xl border border-brand-400/40 bg-gradient-to-br from-brand-500/15 via-[var(--bg-modal-solid)] to-accent-500/15 px-3 py-2">
+                    {/* Compact Hero Plan Summary (sticky) */}
+                    <div className="sticky-glass-wrap -top-3 z-20 -mx-3 -mt-3 px-3 pb-2 pt-3">
+                      <div className="glass-banner relative overflow-hidden rounded-xl px-3 py-2">
                       <div className="aurora-bar absolute inset-x-0 top-0 h-[2px]" />
 
                       <div className="grid grid-cols-4 gap-2">
@@ -1888,6 +1889,7 @@ export const ManualMultioddsBuilder: React.FC<ManualMultioddsBuilderProps> = Rea
                           </span>
                         </div>
                       )}
+                    </div>
                     </div>
 
                     {/* Chronological Compact Step Cards with Hover Expand & Accurate Timeline Connector */}

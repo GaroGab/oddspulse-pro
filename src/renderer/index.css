@@ -1481,3 +1481,237 @@ input[type='range'].pulse-slider:focus-visible {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* =========================================================================
+   STICKY FROSTED GLASS BANNERS & PROGRESSIVE DISSOLVE APRONS
+   Due strati indipendenti (nessun isolation/backdrop-filter sul wrapper sticky,
+   così da non creare un Backdrop Root che blocchi la rifrazione delle card).
+   ========================================================================= */
+.sticky-glass-wrap {
+  --sticky-fade-bg: var(--bg-modal-solid);
+  position: sticky;
+}
+
+/* Quando il banner sticky galleggia direttamente sul canvas principale dell'app */
+.sticky-glass-canvas {
+  --sticky-fade-bg: var(--bg-base);
+}
+
+/* Velo di dissolvenza progressiva: sigilla gli angoli arrotondati superiori e
+   dissolve dolcemente il bordo inferiore mentre il contenuto scorre sotto il vetro,
+   restando leggero dietro la card vetro per massimizzare la rifrazione cromatica. */
+.sticky-glass-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -26px 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--sticky-fade-bg) 82%, transparent) 0%,
+    color-mix(in srgb, var(--sticky-fade-bg) 28%, transparent) 16%,
+    color-mix(in srgb, var(--sticky-fade-bg) 14%, transparent) 52%,
+    color-mix(in srgb, var(--sticky-fade-bg) 34%, transparent) calc(100% - 30px),
+    color-mix(in srgb, var(--sticky-fade-bg) 16%, transparent) calc(100% - 16px),
+    color-mix(in srgb, var(--sticky-fade-bg) 5%, transparent) calc(100% - 7px),
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(11px) saturate(145%);
+  backdrop-filter: blur(11px) saturate(145%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 32px),
+    rgba(0, 0, 0, 0.56) calc(100% - 18px),
+    rgba(0, 0, 0, 0.18) calc(100% - 8px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 32px),
+    rgba(0, 0, 0, 0.56) calc(100% - 18px),
+    rgba(0, 0, 0, 0.18) calc(100% - 8px),
+    transparent 100%
+  );
+}
+
+/* Nel dettaglio Bonus (strip full-bleed ancorata in alto) il velo agisce solo come
+   coda di dissolvenza progressiva senza cuciture sotto il bordo della barra vetro */
+.sticky-glass-dock::before {
+  inset: auto 0 -30px 0;
+  height: 30px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--sticky-fade-bg) 44%, transparent) 0%,
+    color-mix(in srgb, var(--sticky-fade-bg) 20%, transparent) 44%,
+    color-mix(in srgb, var(--sticky-fade-bg) 6%, transparent) 76%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgba(0, 0, 0, 0.58) 38%,
+    rgba(0, 0, 0, 0.18) 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgba(0, 0, 0, 0.58) 38%,
+    rgba(0, 0, 0, 0.18) 72%,
+    transparent 100%
+  );
+}
+
+/* Scroll-driven reveal: a scrollTop = 0 zero foschia sulla prima card;
+   appena l'utente scorre, il velo di dissolvenza emerge dolcemente in 28px. */
+@supports (animation-timeline: scroll()) {
+  .sticky-glass-wrap:not(.sticky-glass-dock)::before {
+    opacity: 0;
+    animation: sticky-glass-veil-in linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0px 28px;
+  }
+
+  @keyframes sticky-glass-veil-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* Superficie vetro fumé scuro ad alta rifrazione (Hero card & Toolbar flottanti) */
+.glass-banner,
+.glass-banner-bar {
+  position: relative;
+  z-index: 1;
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 92%, rgba(255, 255, 255, 0.06));
+  border-top-color: rgba(255, 255, 255, 0.13);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+  -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.02);
+  backdrop-filter: blur(22px) saturate(185%) brightness(1.02);
+  box-shadow:
+    0 12px 32px -12px rgba(0, 0, 0, 0.78),
+    0 2px 8px -2px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 1px 12px rgba(255, 255, 255, 0.024),
+    inset 0 -1px 0 rgb(var(--brand-300) / 0.1);
+  transition: border-color 200ms ease, box-shadow 220ms ease;
+}
+
+/* Hero Card vetro (Rating / Profitto / Quota Tot / Resp. Max nel Multiodds Manuale) */
+.glass-banner {
+  background:
+    /* Sottile riflesso diagonale da vetro scuro fumé */
+    linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0.042) 0%,
+      rgba(255, 255, 255, 0.012) 34%,
+      transparent 56%,
+      rgba(255, 255, 255, 0.022) 100%
+    ),
+    /* Rifrazione cromatica tema (brand + accent) */
+    radial-gradient(ellipse 68% 95% at 0% 0%, rgb(var(--brand-400) / 0.18) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 90% at 100% 100%, rgb(var(--accent-400) / 0.15) 0%, transparent 62%),
+    /* Corpo vetro scuro traslucido */
+    linear-gradient(
+      172deg,
+      color-mix(in srgb, var(--bg-panel-top) 40%, transparent) 0%,
+      color-mix(in srgb, var(--bg-modal-solid) 48%, transparent) 100%
+    );
+}
+
+/* Toolbar vetro flottante (Dutcher Scanner, Multiodds Auto & Bonus Benvenuto Catalogo) */
+.glass-banner-bar {
+  background:
+    /* Sottile riflesso speculare diagonale senza patina bianca */
+    linear-gradient(
+      112deg,
+      rgba(255, 255, 255, 0.036) 0%,
+      rgba(255, 255, 255, 0.01) 30%,
+      transparent 54%,
+      rgba(255, 255, 255, 0.018) 100%
+    ),
+    /* Rifrazione tema molto discreta sugli angoli */
+    radial-gradient(ellipse 46% 90% at 92% 120%, rgb(var(--brand-400) / 0.11) 0%, transparent 65%),
+    radial-gradient(ellipse 36% 85% at 3% 8%, rgb(var(--brand-300) / 0.085) 0%, transparent 60%),
+    /* Corpo vetro fumé traslucido */
+    linear-gradient(
+      176deg,
+      color-mix(in srgb, var(--bg-panel-top) 40%, transparent) 0%,
+      color-mix(in srgb, var(--bg-panel-bot) 48%, transparent) 100%
+    );
+}
+
+/* Sottile riflesso speculare sul bordo superiore della barra vetro */
+.glass-banner-bar::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 0;
+  height: 1px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 22%,
+    rgb(var(--brand-300) / 0.26) 50%,
+    rgba(255, 255, 255, 0.11) 78%,
+    transparent 100%
+  );
+}
+
+/* Striscia sub-tabs vetro ancorata in alto (Dettaglio Bonus Benvenuto) */
+.glass-banner-strip {
+  position: relative;
+  z-index: 1;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  background:
+    linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.032) 0%,
+      rgba(255, 255, 255, 0.008) 36%,
+      transparent 60%,
+      rgba(255, 255, 255, 0.015) 100%
+    ),
+    radial-gradient(ellipse 52% 115% at 8% 0%, rgb(var(--brand-300) / 0.11) 0%, transparent 62%),
+    radial-gradient(ellipse 46% 105% at 92% 100%, rgb(var(--accent-400) / 0.08) 0%, transparent 62%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg-panel-top) 42%, transparent) 0%,
+      color-mix(in srgb, var(--bg-modal-solid) 50%, transparent) 100%
+    );
+  -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.02);
+  backdrop-filter: blur(22px) saturate(185%) brightness(1.02);
+  box-shadow:
+    0 12px 28px -12px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.095),
+    inset 0 1px 10px rgba(255, 255, 255, 0.02);
+}
+
+/* Riflesso speculare sfumato lungo il bordo inferiore della strip vetro */
+.glass-banner-strip::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 28%,
+    rgb(var(--brand-300) / 0.14) 50%,
+    rgba(255, 255, 255, 0.07) 72%,
+    transparent 100%
+  );
+}

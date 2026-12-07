@@ -598,9 +598,12 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
           onCreateNew={() => setActiveSubTab('manual')}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-          {/* Compact Action Bar: all filters and Miglior Multipla Live hidden inside dedicated animated dialogs */}
-          <div className="glass-panel rounded-2xl px-4 py-2.5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* Scrollable Auto-Combinations Region with Sticky Smoked-Glass Action Bar */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1">
+            {/* Compact Action Bar: all filters and Miglior Multipla Live hidden inside dedicated animated dialogs */}
+            <div className="sticky-glass-wrap sticky-glass-canvas top-0 z-20 shrink-0 pb-3">
+              <div className="glass-banner-bar rounded-2xl px-4 py-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <div className="text-xs font-bold text-white">
@@ -722,32 +725,33 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
                 </button>
               </div>
             )}
-          </div>
+              </div>
+            </div>
 
-          {isDateRangeScraping && isFutureDateSelected && plans.length > 0 && (
-            <div
-              data-testid="multi-auto-date-scrape-banner"
-              className="flex items-center justify-between gap-2 rounded-xl border border-brand-400/25 bg-brand-500/10 px-4 py-2 text-xs text-brand-200"
-            >
-              <div className="flex items-center gap-2">
-                <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-300" />
-                <span>
-                  Ricerca competizioni e quote aggiuntive per il periodo{' '}
-                  <strong className="font-mono text-white">{selectedDateLabel}</strong> in corso...
+            {isDateRangeScraping && isFutureDateSelected && plans.length > 0 && (
+              <div
+                data-testid="multi-auto-date-scrape-banner"
+                className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-brand-400/25 bg-brand-500/10 px-4 py-2 text-xs text-brand-200"
+              >
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-300" />
+                  <span>
+                    Ricerca competizioni e quote aggiuntive per il periodo{' '}
+                    <strong className="font-mono text-white">{selectedDateLabel}</strong> in corso...
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-brand-300/90">
+                  {plans.length} combinazioni già disponibili
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-brand-300/90">
-                {plans.length} combinazioni già disponibili
-              </span>
-            </div>
-          )}
+            )}
 
       {/* Results List */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+      <div className="flex flex-1 flex-col space-y-3 pb-2">
         {plans.length === 0 && isDateRangeScraping && isFutureDateSelected ? (
           <div
             data-testid="multi-auto-date-scrape-loading"
-            className="glass-panel flex h-full flex-col items-center justify-center gap-4 rounded-2xl p-10 text-center"
+            className="glass-panel flex min-h-[260px] flex-1 flex-col items-center justify-center gap-4 rounded-2xl p-10 text-center"
           >
             <div className="relative flex h-16 w-16 items-center justify-center">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400/30" />
@@ -770,7 +774,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
         (!isBrowserOnline ||
           snapshot.connection.health === 'offline' ||
           snapshot.connection.failedSourcesCount > 0) ? (
-          <div className="glass-panel h-full rounded-2xl">
+          <div className="glass-panel flex-1 rounded-2xl">
             <ConnectionAlert
               snapshot={snapshot}
               isBrowserOnline={isBrowserOnline}
@@ -780,7 +784,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
             />
           </div>
         ) : plans.length === 0 ? (
-          <div className="glass-panel flex h-full flex-col items-center justify-center gap-2 rounded-2xl p-10 text-center">
+          <div className="glass-panel flex min-h-[260px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl p-10 text-center">
             <Layers className="h-9 w-9 text-slate-600" />
             <div className="text-sm font-semibold text-slate-300">
               {snapshot.rows.length === 0
@@ -1155,6 +1159,7 @@ export const MultioddsView: React.FC<MultioddsViewProps> = ({
           })
         )}
       </div>
+          </div>
         </div>
       )}
       </div>
