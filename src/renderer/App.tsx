@@ -41,6 +41,7 @@ import {
   type SavedMultiplePlan,
   type SavedMultiplePlanInput,
   type ScrapeSnapshot,
+  type SourceId,
   type TerminalWorkspace,
   type TrackedBet,
   type TrackedBetStatus,
@@ -146,6 +147,18 @@ const INITIAL_SNAPSHOT: ScrapeSnapshot = {
     exchangesOnlineCount: 0,
     bookmakersOnlineCount: 0,
     lastErrorSummary: null,
+  },
+  chromiumSession: {
+    targetSourceId: null,
+    targetSourceName: null,
+    state: 'disabled',
+    windowVisible: false,
+    marketsCount: 0,
+    eventsCount: 0,
+    latencyMs: 0,
+    lastScrapedAt: null,
+    statusMessage: null,
+    usingFallbackAggregator: false,
   },
   stats: {
     totalRawMarkets: 0,
@@ -720,6 +733,66 @@ export const App: React.FC = () => {
     }));
     const updated = await window.oddspulse?.updateSettings(patch);
     if (updated) setSettings(updated);
+  }, []);
+
+  const handleSetChromiumBookmaker = useCallback(
+    async (sourceId: SourceId | null) => {
+      const targetName = sourceId
+        ? SOURCE_CATALOG.find((c) => c.id === sourceId)?.name ?? sourceId
+        : null;
+      if (window.oddspulse?.setChromiumBookmaker) {
+        const res = await window.oddspulse.setChromiumBookmaker(sourceId);
+        setSettings(res.settings);
+        setSnapshot((prev) => applySnapshotMeta(prev, res.meta));
+      } else {
+        setSettings((prev) => ({ ...prev, chromiumBookmakerId: sourceId }));
+        setSnapshot((prev) => ({
+          ...prev,
+          chromiumSession: {
+            ...(prev.chromiumSession ?? {
+              windowVisible: false,
+              marketsCount: 0,
+              eventsCount: 0,
+              latencyMs: 0,
+              lastScrapedAt: null,
+              usingFallbackAggregator: false,
+            }),
+            targetSourceId: sourceId,
+            targetSourceName: targetName,
+            state: sourceId ? 'warming' : 'disabled',
+            statusMessage: sourceId
+              ? `Inizializzazione sessione Chromium per ${targetName}...`
+              : null,
+          },
+        }));
+      }
+      if (sourceId && targetName) {
+        pushToast(
+          `Sessione Chromium → ${targetName}`,
+          'Finestra browser dedicata riassegnata dinamicamente. Avvia o attendi il ciclo per leggere le quote.'
+        );
+      } else {
+        pushToast(
+          'Sessione Chromium Disattivata',
+          'Finestra browser chiusa e memoria liberata.'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const handleSetChromiumWindowVisible = useCallback(async (visible: boolean) => {
+    if (window.oddspulse?.setChromiumWindowVisible) {
+      const meta = await window.oddspulse.setChromiumWindowVisible(visible);
+      setSnapshot((prev) => applySnapshotMeta(prev, meta));
+    }
+  }, []);
+
+  const handleReloadChromiumSession = useCallback(async () => {
+    if (window.oddspulse?.reloadChromiumSession) {
+      const meta = await window.oddspulse.reloadChromiumSession();
+      setSnapshot((prev) => applySnapshotMeta(prev, meta));
+    }
   }, []);
 
   // Optimistic zero-jank sidebar toggle: single React update + background persist (no mid-animation re-render)
@@ -1723,6 +1796,9 @@ export const App: React.FC = () => {
                   onRunScrape={handleRunScrape}
                   onStopAutoScrape={() => void handleStopAutoScrape()}
                   onStartAutoScrape={() => void handleStartAutoScrape()}
+                  onSetChromiumBookmaker={(id) => void handleSetChromiumBookmaker(id)}
+                  onSetChromiumWindowVisible={(v) => void handleSetChromiumWindowVisible(v)}
+                  onReloadChromiumSession={() => void handleReloadChromiumSession()}
                 />
               )}
 
@@ -1808,6 +1884,8 @@ export const App: React.FC = () => {
         drawerWidth={settings.drawerWidth}
         soundEnabled={settings.soundEnabled}
         snapshotRows={snapshot.rows}
+        chromiumSession={snapshot.chromiumSession}
+        onActivateChromiumForBookmaker={(id) => void handleSetChromiumBookmaker(id)}
         onClose={() => setSelectedRow(null)}
         onSaveBet={(bet) => void handleSaveBet(bet)}
         onLockToMultiodds={handleLockAndGoMultiodds}

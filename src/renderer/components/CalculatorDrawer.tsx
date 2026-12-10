@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
+  Globe,
   Layers,
   RefreshCw,
   ShieldCheck,
@@ -19,13 +20,16 @@ import {
 import { calculateSingleMatch, computeAutoRolloverRating } from '../../shared/math';
 import {
   formatAggregatorSourceTooltip,
+  isChromiumVerifiedBookmaker,
   reevaluateRowStalenessAfterVerify,
 } from '../../shared/quoteReliability';
 import { todayIso } from '../../shared/profitTracker';
 import type {
   BetMode,
+  ChromiumSessionStatus,
   OddsmatcherRow,
   RolloverWalletRule,
+  SourceId,
   TrackedBet,
   VerifyRowQuotesResult,
 } from '../../shared/types';
@@ -53,6 +57,8 @@ interface CalculatorDrawerProps {
   drawerWidth: number;
   soundEnabled: boolean;
   snapshotRows?: OddsmatcherRow[];
+  chromiumSession?: ChromiumSessionStatus;
+  onActivateChromiumForBookmaker?: (sourceId: SourceId) => void;
   onClose: () => void;
   onSaveBet: (bet: Omit<TrackedBet, 'id' | 'createdAt'>) => void;
   onLockToMultiodds: (row: OddsmatcherRow) => void;
@@ -74,6 +80,8 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
   drawerWidth,
   soundEnabled,
   snapshotRows,
+  chromiumSession,
+  onActivateChromiumForBookmaker,
   onClose,
   onSaveBet,
   onLockToMultiodds,
@@ -746,6 +754,22 @@ export const CalculatorDrawer: React.FC<CalculatorDrawerProps> = ({
                   <RefreshCw aria-hidden="true" className={`h-3 w-3 ${verifying ? 'animate-spin' : ''}`} />
                   <span>Ricontrolla</span>
                 </button>
+
+                {isBookmakerAggregator &&
+                  isChromiumVerifiedBookmaker(activeRow.bookmakerId) &&
+                  onActivateChromiumForBookmaker &&
+                  chromiumSession?.targetSourceId !== activeRow.bookmakerId && (
+                    <button
+                      type="button"
+                      data-testid="calc-activate-chromium-btn"
+                      onClick={() => onActivateChromiumForBookmaker(activeRow.bookmakerId)}
+                      title={`Attiva la sessione browser Chromium diretta verificata per ${activeRow.bookmakerName} (quote JSON in tempo reale a ritardo zero)`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-400/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 transition hover:border-emerald-300/75 hover:bg-emerald-500/25 hover:text-white"
+                    >
+                      <Globe aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span>Chromium Diretta</span>
+                    </button>
+                  )}
               </div>
             </div>
 

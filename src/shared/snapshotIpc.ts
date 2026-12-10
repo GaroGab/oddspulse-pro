@@ -1,5 +1,6 @@
 import type {
   BackMarketGroup,
+  ChromiumSessionStatus,
   ConnectionDiagnostic,
   DutcherRow,
   MarketType,
@@ -20,6 +21,7 @@ export interface ScrapeSnapshotMeta {
   sources: SourceStatus[];
   logs: ScrapeLogEntry[];
   connection: ConnectionDiagnostic;
+  chromiumSession?: ChromiumSessionStatus;
   stats: ScrapeSnapshot['stats'];
 }
 
@@ -76,6 +78,9 @@ export function extractSnapshotMeta(snapshot: ScrapeSnapshot): ScrapeSnapshotMet
     sources: snapshot.sources,
     logs: snapshot.logs,
     connection: snapshot.connection,
+    ...(snapshot.chromiumSession !== undefined
+      ? { chromiumSession: snapshot.chromiumSession }
+      : {}),
     stats: snapshot.stats,
   };
 }
@@ -89,6 +94,9 @@ export function applySnapshotMeta(
     sources: meta.sources,
     logs: meta.logs,
     connection: meta.connection,
+    ...(meta.chromiumSession !== undefined
+      ? { chromiumSession: meta.chromiumSession }
+      : {}),
     stats: meta.stats,
   };
 }
@@ -105,6 +113,11 @@ export function applyDataUpdate(
     sources: update.meta.sources,
     logs: update.meta.logs,
     connection: update.meta.connection,
+    ...(update.meta.chromiumSession !== undefined
+      ? { chromiumSession: update.meta.chromiumSession }
+      : prev.chromiumSession !== undefined
+      ? { chromiumSession: prev.chromiumSession }
+      : {}),
     stats: update.meta.stats,
   };
 }
@@ -402,6 +415,9 @@ export function unpackFullSnapshotWire(wire: PackedScrapeDataWire): ScrapeSnapsh
     sources: wire.meta.sources,
     logs: wire.meta.logs,
     connection: wire.meta.connection,
+    ...(wire.meta.chromiumSession !== undefined
+      ? { chromiumSession: wire.meta.chromiumSession }
+      : {}),
     stats: wire.meta.stats,
   };
 }

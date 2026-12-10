@@ -2,24 +2,42 @@ import { round2 } from './math';
 import type { SourceId } from './types';
 
 /**
- * Bookmakers whose quotes are ingested via an external odds-comparison aggregator
- * (Diretta/Flashscore GraphQL or The Odds API) rather than the bookmaker's own live API.
+ * ADM bookmakers eligible to be assigned to the single dynamic Electron Chromium session
+ * (those not already served by a dedicated plain-HTTP real-time connector).
  */
-export const AGGREGATOR_BOOKMAKER_IDS: ReadonlySet<SourceId> = new Set<SourceId>([
-  'sisal_it',
-  'snai_it',
-  'betflag_it',
+export const CHROMIUM_ELIGIBLE_BOOKMAKER_IDS: ReadonlyArray<SourceId> = [
   'eurobet_it',
+  'snai_it',
+  'sisal_it',
   'goldbet_it',
   'lottomatica_it',
+  'betflag_it',
   'planetwin365_it',
   'bet365_it',
-  'betsson_it',
-  'domusbet_it',
-  'daznbet_it',
-  'williamhill_it',
+];
+
+/**
+ * Subset of `CHROMIUM_ELIGIBLE_BOOKMAKER_IDS` verified live in standard Electron Chromium
+ * to serve direct real-time JSON odds without Akamai/WAF blocking.
+ */
+export const CHROMIUM_VERIFIED_BOOKMAKER_IDS: ReadonlyArray<SourceId> = ['eurobet_it'];
+
+/**
+ * Bookmakers whose default HTTP quotes are ingested via an external odds-comparison aggregator
+ * (Diretta/Flashscore GraphQL or The Odds API) unless overridden by an active Chromium session.
+ */
+export const AGGREGATOR_BOOKMAKER_IDS: ReadonlySet<SourceId> = new Set<SourceId>([
+  ...CHROMIUM_ELIGIBLE_BOOKMAKER_IDS,
   'the_odds_api',
 ]);
+
+export function isChromiumEligibleBookmaker(sourceId: SourceId): boolean {
+  return CHROMIUM_ELIGIBLE_BOOKMAKER_IDS.includes(sourceId);
+}
+
+export function isChromiumVerifiedBookmaker(sourceId: SourceId): boolean {
+  return CHROMIUM_VERIFIED_BOOKMAKER_IDS.includes(sourceId);
+}
 
 export function isAggregatorSourceId(sourceId: SourceId): boolean {
   return AGGREGATOR_BOOKMAKER_IDS.has(sourceId);

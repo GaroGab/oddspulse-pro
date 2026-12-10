@@ -8,6 +8,9 @@ import {
   CheckCheck,
   CheckCircle2,
   ChevronDown,
+  Eye,
+  EyeOff,
+  Globe,
   KeyRound,
   Layers,
   Play,
@@ -15,11 +18,16 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  ShieldAlert,
   Square,
   Terminal,
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  CHROMIUM_ELIGIBLE_BOOKMAKER_IDS,
+  isChromiumVerifiedBookmaker,
+} from '../../shared/quoteReliability';
 import {
   SOURCE_CATALOG,
   type AppSettings,
@@ -41,6 +49,9 @@ interface ScrapersViewProps {
   onRunScrape: () => void;
   onStopAutoScrape: () => void;
   onStartAutoScrape: () => void;
+  onSetChromiumBookmaker?: (sourceId: SourceId | null) => void;
+  onSetChromiumWindowVisible?: (visible: boolean) => void;
+  onReloadChromiumSession?: () => void;
 }
 
 export const ScrapersView: React.FC<ScrapersViewProps> = ({
@@ -52,6 +63,9 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
   onRunScrape,
   onStopAutoScrape,
   onStartAutoScrape,
+  onSetChromiumBookmaker,
+  onSetChromiumWindowVisible,
+  onReloadChromiumSession,
 }) => {
   const [activePage, setActivePage] = useState<'overview' | 'sources'>('overview');
   const [apiKeyDraft, setApiKeyDraft] = useState(settings.theOddsApiKey);
@@ -72,6 +86,41 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
   }, [activePage]);
 
   const sourceMetaMap = useMemo(() => new Map(SOURCE_CATALOG.map((c) => [c.id, c])), []);
+
+  const chromiumSession = snapshot.chromiumSession;
+  const activeChromiumId: SourceId | null =
+    chromiumSession?.targetSourceId ?? settings.chromiumBookmakerId ?? null;
+
+  const chromiumSelectOptions = useMemo(
+    () => [
+      {
+        value: '__none__',
+        label: 'Disattivata (nessuna finestra browser)',
+        hint: '0 MB RAM',
+        dotColor: 'bg-slate-500',
+      },
+      ...CHROMIUM_ELIGIBLE_BOOKMAKER_IDS.map((id) => {
+        const meta = sourceMetaMap.get(id);
+        const isNativeVerified = isChromiumVerifiedBookmaker(id);
+        return {
+          value: id,
+          label: meta?.name ?? id,
+          hint: isNativeVerified ? 'Diretta Verificata' : 'WAF · Fallback ADM',
+          dotColor: isNativeVerified ? 'bg-emerald-400' : 'bg-amber-400',
+        };
+      }),
+    ],
+    [sourceMetaMap]
+  );
+
+  const handleSelectChromiumTarget = (val: string) => {
+    const nextId: SourceId | null = val === '__none__' ? null : (val as SourceId);
+    if (onSetChromiumBookmaker) {
+      onSetChromiumBookmaker(nextId);
+    } else {
+      onUpdateSettings({ chromiumBookmakerId: nextId });
+    }
+  };
 
   const telemetryStats = useMemo(() => {
     const enabledList = snapshot.sources.filter(
@@ -354,11 +403,26 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
                         <div className="flex items-center gap-2.5">
                           <BookmakerIcon sourceId={src.id} size={40} className="rounded-xl" />
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-sm font-bold text-white">{src.name}</span>
                               <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-300">
                                 {src.kind === 'exchange' ? 'EXCHANGE' : meta.region}
                               </span>
+                              {activeChromiumId === src.id && (
+                                <span
+                                  className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                                    chromiumSession?.usingFallbackAggregator ||
+                                    chromiumSession?.state === 'blocked'
+                                      ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                                      : 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                                  }`}
+                                >
+                                  {chromiumSession?.usingFallbackAggregator ||
+                                  chromiumSession?.state === 'blocked'
+                                    ? 'CHROMIUM · FALLBACK'
+                                    : 'CHROMIUM DIRETTA'}
+                                </span>
+                              )}
                             </div>
                             <p className="mt-0.5 text-[11px] text-slate-400 line-clamp-1">
                               {meta.description}
@@ -811,6 +875,176 @@ export const ScrapersView: React.FC<ScrapersViewProps> = ({
             />
           </button>
         </div>
+      </div>
+
+      {/* Dynamic Single-Bookmaker Native Chromium Session Card */}
+      <div
+        data-testid="scrapers-chromium-card"
+        className="glass-card shrink-0 rounded-2xl p-4"
+      >
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-1 items-start gap-3.5">
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent-400/35 bg-accent-500/15 text-accent-300">
+              <Globe className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-sm font-bold text-white">
+                  Sessione Browser Diretta Chromium (1 Bookmaker)
+                </h2>
+                <span
+                  data-testid="scrapers-chromium-status-badge"
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    !activeChromiumId || chromiumSession?.state === 'disabled'
+                      ? 'border-slate-700/80 bg-slate-900/90 text-slate-400'
+                      : chromiumSession?.state === 'warming' ||
+                        chromiumSession?.state === 'scraping'
+                      ? 'border-brand-400/45 bg-brand-500/15 text-brand-200'
+                      : chromiumSession?.state === 'blocked' ||
+                        chromiumSession?.usingFallbackAggregator
+                      ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                      : chromiumSession?.state === 'error'
+                      ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                      : 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                  }`}
+                >
+                  {!activeChromiumId || chromiumSession?.state === 'disabled'
+                    ? 'DISATTIVATA · 0 MB RAM'
+                    : chromiumSession?.state === 'warming'
+                    ? 'AVVIO SESSIONE...'
+                    : chromiumSession?.state === 'scraping'
+                    ? 'LETTURA QUOTE LIVE...'
+                    : chromiumSession?.state === 'blocked'
+                    ? 'WAF ATTIVO · FALLBACK ADM'
+                    : chromiumSession?.usingFallbackAggregator
+                    ? 'FALLBACK FEED ADM'
+                    : chromiumSession?.state === 'error'
+                    ? 'ERRORE · FALLBACK ADM'
+                    : 'DIRETTA LIVE ATTIVA'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                Dedica una singola finestra browser Chromium nativa a 1 bookmaker ADM cambiabile a
+                caldo. <strong className="text-emerald-300">Eurobet.it</strong> estrae le quote JSON
+                in tempo reale (0 lag); gli altri bookmaker ADM protetti da WAF/Akamai attivano
+                automaticamente il fallback sul feed ADM senza errori.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="w-full sm:w-72">
+              <CustomSelect<string>
+                aria-label="Seleziona bookmaker per la sessione browser diretta Chromium"
+                data-testid="scrapers-chromium-select"
+                minMenuWidth={300}
+                value={activeChromiumId ?? '__none__'}
+                onChange={handleSelectChromiumTarget}
+                triggerClassName="h-9 rounded-xl py-0"
+                options={chromiumSelectOptions}
+              />
+            </div>
+
+            {activeChromiumId && (
+              <>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(chromiumSession?.windowVisible)}
+                  data-testid="scrapers-chromium-visibility-btn"
+                  onClick={() =>
+                    onSetChromiumWindowVisible?.(!chromiumSession?.windowVisible)
+                  }
+                  title={
+                    chromiumSession?.windowVisible
+                      ? 'Nascondi la finestra browser Chromium in background'
+                      : 'Mostra la finestra browser Chromium reale di questo bookmaker'
+                  }
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
+                    chromiumSession?.windowVisible
+                      ? 'border-brand-400/60 bg-brand-500/20 text-brand-100'
+                      : 'border-slate-700/80 bg-slate-950/90 text-slate-200 hover:border-slate-600 hover:text-white'
+                  }`}
+                >
+                  {chromiumSession?.windowVisible ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-brand-300" aria-hidden="true" />
+                      <span>Nascondi Finestra</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                      <span>Mostra Finestra</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="scrapers-chromium-reload-btn"
+                  disabled={
+                    chromiumSession?.state === 'warming' || chromiumSession?.state === 'scraping'
+                  }
+                  onClick={() => onReloadChromiumSession?.()}
+                  title="Ricarica da zero la sessione browser Chromium del bookmaker selezionato"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 text-xs font-bold text-slate-200 transition hover:border-brand-400/55 hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      chromiumSession?.state === 'warming' ||
+                      chromiumSession?.state === 'scraping'
+                        ? 'animate-spin text-brand-300'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span>Ricarica</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {activeChromiumId && (
+          <div
+            data-testid="scrapers-chromium-details"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-800/85 bg-slate-950/70 px-3.5 py-2 text-[11px]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <BookmakerIcon
+                sourceId={activeChromiumId}
+                size={20}
+                className="shrink-0 rounded-md"
+              />
+              {chromiumSession?.state === 'blocked' || chromiumSession?.usingFallbackAggregator ? (
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+              )}
+              <span className="min-w-0 truncate text-slate-300">
+                {chromiumSession?.statusMessage ??
+                  `Sessione assegnata a ${
+                    sourceMetaMap.get(activeChromiumId)?.name ?? activeChromiumId
+                  }`}
+              </span>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-[10px]">
+              <span className="rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-slate-300">
+                Eventi: <strong className="text-white">{chromiumSession?.eventsCount ?? 0}</strong>
+              </span>
+              <span className="rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-slate-300">
+                Mercati:{' '}
+                <strong className="text-brand-300">{chromiumSession?.marketsCount ?? 0}</strong>
+              </span>
+              <span className="rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-slate-300">
+                Latenza:{' '}
+                <strong className="text-emerald-300">
+                  {chromiumSession?.latencyMs ? `${chromiumSession.latencyMs}ms` : '--'}
+                </strong>
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bookmakers & Fonti Sub-Page Launcher Banner */}

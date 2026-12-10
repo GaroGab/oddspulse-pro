@@ -30,6 +30,7 @@ import {
   type SavedMultiplePlanInput,
   type ScrapeDateWindow,
   type ScrapeSnapshot,
+  type SourceId,
   type TrackedBet,
   type ValueBetRecord,
   type ValueGuideProgressEntry,
@@ -591,7 +592,9 @@ function flushMetaUpdate(): void {
 function buildMetaStateKey(meta: ScrapeSnapshotMeta): string {
   return `${meta.stats.isRunning}|${Boolean(meta.stats.isDateRangeScraping)}|${Boolean(
     meta.stats.autoScrapeEnabled
-  )}|${meta.stats.nextAutoRefreshAt ?? ''}`;
+  )}|${meta.stats.nextAutoRefreshAt ?? ''}|${meta.chromiumSession?.targetSourceId ?? ''}|${
+    meta.chromiumSession?.state ?? ''
+  }|${Boolean(meta.chromiumSession?.windowVisible)}`;
 }
 
 function broadcastSnapshot(snapshot: ScrapeSnapshot, hint?: ScraperUpdateHint) {
@@ -717,6 +720,10 @@ function createWindow() {
     mainWindow?.webContents.send('window:maximized-change', false);
     emitBounds();
   });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    scraperEngine?.dispose();
+  });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -752,6 +759,9 @@ app.whenReady().then(() => {
     () => net.isOnline()
   );
   scraperEngine.syncEnabledSources(currentSettings.enabledSources, false);
+  if (currentSettings.chromiumBookmakerId) {
+    scraperEngine.setChromiumBookmaker(currentSettings.chromiumBookmakerId, true);
+  }
 
   // Window IPC
   ipcMain.handle('window:minimize', () => {
@@ -878,6 +888,37 @@ app.whenReady().then(() => {
     void runFullCycleAndReschedule();
     return { settings: currentSettings, meta: extractSnapshotMeta(scraperEngine.getSnapshot()) };
   });
+  ipcMain.handle(
+    'scraper:setChromiumBookmaker',
+    (_ev, rawSourceId: SourceId | null) => {
+      const nextId = typeof rawSourceId === 'string' && rawSourceId.trim() ? rawSourceId : null;
+      const nextEnabledSources =
+        nextId && currentSettings.enabledSources[nextId] === false
+          ? { ...currentSettings.enabledSources, [nextId]: true }
+          : currentSettings.enabledSources;
+      currentSettings = {
+        ...currentSettings,
+        chromiumBookmakerId: nextId,
+        enabledSources: nextEnabledSources,
+      };
+      saveSettings(currentSettings);
+      if (nextEnabledSources !== currentSettings.enabledSources) {
+        scraperEngine.syncEnabledSources(currentSettings.enabledSources, false);
+      } else if (nextId) {
+        scraperEngine.syncEnabledSources(currentSettings.enabledSources, false);
+      }
+      scraperEngine.setChromiumBookmaker(nextId, Boolean(nextId));
+      return { settings: currentSettings, meta: extractSnapshotMeta(scraperEngine.getSnapshot()) };
+    }
+  );
+  ipcMain.handle('scraper:setChromiumWindowVisible', (_ev, visible: boolean) => {
+    scraperEngine.setChromiumWindowVisible(Boolean(visible));
+    return extractSnapshotMeta(scraperEngine.getSnapshot());
+  });
+  ipcMain.handle('scraper:reloadChromiumSession', async () => {
+    await scraperEngine.reloadChromiumSession();
+    return extractSnapshotMeta(scraperEngine.getSnapshot());
+  });
 
   // Settings IPC
   ipcMain.handle('settings:get', () => currentSettings);
@@ -899,6 +940,12 @@ app.whenReady().then(() => {
     saveSettings(currentSettings);
     if (patch.enabledSources) {
       scraperEngine.syncEnabledSources(currentSettings.enabledSources);
+    }
+    if (patch.chromiumBookmakerId !== undefined) {
+      scraperEngine.setChromiumBookmaker(
+        currentSettings.chromiumBookmakerId ?? null,
+        Boolean(currentSettings.chromiumBookmakerId)
+      );
     }
     const nextAutoActive = isAutoScrapeActive(currentSettings);
     if (patch.autoScrapeEnabled === false) {
@@ -1318,11 +1365,16 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('before-quit', () => {
+  scraperEngine?.dispose();
+});
+
 app.on('window-all-closed', () => {
   if (refreshTimer) clearTimeout(refreshTimer);
   if (bootScrapeTimer) clearTimeout(bootScrapeTimer);
   if (watchTimer) clearTimeout(watchTimer);
   clearPendingMetaUpdate();
+  scraperEngine?.dispose();
   if (process.platform !== 'darwin') {
     app.quit();
   }

@@ -4,22 +4,39 @@ import {
   formatAggregatorSourceTooltip,
   formatSuspectStaleTooltip,
   isAggregatorSourceId,
+  isChromiumEligibleBookmaker,
+  isChromiumVerifiedBookmaker,
   reevaluateRowStalenessAfterVerify,
 } from './quoteReliability';
 
 describe('quoteReliability — aggregator staleness & cross-market consensus', () => {
-  it('identifies aggregator vs direct bookmaker SourceIds accurately', () => {
+  it('identifies aggregator vs direct bookmaker SourceIds and Chromium-eligible bookmakers accurately', () => {
     expect(isAggregatorSourceId('snai_it')).toBe(true);
     expect(isAggregatorSourceId('sisal_it')).toBe(true);
     expect(isAggregatorSourceId('goldbet_it')).toBe(true);
+    expect(isAggregatorSourceId('eurobet_it')).toBe(true);
     expect(isAggregatorSourceId('the_odds_api')).toBe(true);
 
+    expect(isChromiumEligibleBookmaker('eurobet_it')).toBe(true);
+    expect(isChromiumEligibleBookmaker('snai_it')).toBe(true);
+    expect(isChromiumEligibleBookmaker('the_odds_api')).toBe(false);
+    expect(isChromiumVerifiedBookmaker('eurobet_it')).toBe(true);
+    expect(isChromiumVerifiedBookmaker('goldbet_it')).toBe(false);
+    expect(isChromiumVerifiedBookmaker('snai_it')).toBe(false);
+
+    // Direct native HTTP connectors (including newly migrated XSport ADM bookmakers)
     expect(isAggregatorSourceId('pokerstars_it')).toBe(false);
     expect(isAggregatorSourceId('giocodigitale_it')).toBe(false);
     expect(isAggregatorSourceId('888sport_it')).toBe(false);
     expect(isAggregatorSourceId('netbet_it')).toBe(false);
+    expect(isAggregatorSourceId('betsson_it')).toBe(false);
+    expect(isAggregatorSourceId('domusbet_it')).toBe(false);
+    expect(isAggregatorSourceId('daznbet_it')).toBe(false);
+    expect(isAggregatorSourceId('williamhill_it')).toBe(false);
     expect(isAggregatorSourceId('pinnacle')).toBe(false);
     expect(isAggregatorSourceId('betfair_exchange')).toBe(false);
+    expect(isChromiumEligibleBookmaker('domusbet_it')).toBe(false);
+    expect(isChromiumEligibleBookmaker('williamhill_it')).toBe(false);
   });
 
   it('never flags direct non-aggregator bookmaker quotes even at high surebet ratings', () => {

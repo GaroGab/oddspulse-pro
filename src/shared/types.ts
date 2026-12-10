@@ -363,6 +363,27 @@ export interface DateRangeValue {
   endDate: string | null;   // YYYY-MM-DD (local calendar day)
 }
 
+export type ChromiumSessionState =
+  | 'disabled'
+  | 'warming'
+  | 'ready'
+  | 'scraping'
+  | 'blocked'
+  | 'error';
+
+export interface ChromiumSessionStatus {
+  targetSourceId: SourceId | null;
+  targetSourceName: string | null;
+  state: ChromiumSessionState;
+  windowVisible: boolean;
+  marketsCount: number;
+  eventsCount: number;
+  latencyMs: number;
+  lastScrapedAt: number | null;
+  statusMessage: string | null;
+  usingFallbackAggregator: boolean;
+}
+
 export interface ScrapeSnapshot {
   rows: OddsmatcherRow[];
   dutcherRows: DutcherRow[];
@@ -370,6 +391,7 @@ export interface ScrapeSnapshot {
   sources: SourceStatus[];
   logs: ScrapeLogEntry[];
   connection: ConnectionDiagnostic;
+  chromiumSession?: ChromiumSessionStatus;
   stats: {
     totalRawMarkets: number;
     linkedEventsCount: number;
@@ -880,6 +902,8 @@ export interface AppSettings {
   soundEnabled: boolean;
   includeLiveEvents: boolean;
   enabledSources: Record<SourceId, boolean>;
+  /** Single dynamically-selectable ADM bookmaker assigned to the native Electron Chromium session */
+  chromiumBookmakerId?: SourceId | null;
   theOddsApiKey: string;
   bankrollExchange: number;
   bankrollBookmakers: number;
@@ -1052,7 +1076,7 @@ export const SOURCE_CATALOG: SourceConfig[] = [
     defaultCommission: 0,
     enabled: true,
     url: 'https://www.betsson.it/scommesse',
-    description: 'Bookmaker italiano ADM Betsson — quote live Calcio, Tennis e Basket',
+    description: 'Bookmaker italiano ADM Betsson — palinsesto diretto real-time Calcio, Tennis e Basket',
   },
   {
     id: 'domusbet_it',
@@ -1064,7 +1088,7 @@ export const SOURCE_CATALOG: SourceConfig[] = [
     defaultCommission: 0,
     enabled: true,
     url: 'https://www.domusbet.it/scommesse',
-    description: 'Bookmaker italiano ADM DomusBet — quote live Calcio, Tennis e Basket',
+    description: 'Bookmaker italiano ADM DomusBet — palinsesto diretto real-time Calcio, Tennis e Basket',
   },
   {
     id: 'daznbet_it',
@@ -1076,7 +1100,7 @@ export const SOURCE_CATALOG: SourceConfig[] = [
     defaultCommission: 0,
     enabled: true,
     url: 'https://www.daznbet.it/scommesse',
-    description: 'Bookmaker italiano ADM DAZN Bet — quote live Calcio, Tennis e Basket',
+    description: 'Bookmaker italiano ADM DAZN Bet — palinsesto diretto real-time Calcio, Tennis e Basket',
   },
   {
     id: 'williamhill_it',
@@ -1088,7 +1112,7 @@ export const SOURCE_CATALOG: SourceConfig[] = [
     defaultCommission: 0,
     enabled: true,
     url: 'https://sports.williamhill.it/',
-    description: 'Bookmaker storico ADM Italia — quote live Calcio (1X2, U/O 2.5, GG/NG), Tennis e Basket',
+    description: 'Bookmaker storico ADM Italia — palinsesto diretto real-time Calcio, Tennis e Basket',
   },
   {
     id: 'giocodigitale_it',
@@ -1261,6 +1285,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     pinnacle: true,
     the_odds_api: false,
   },
+  chromiumBookmakerId: null,
   theOddsApiKey: '',
   bankrollExchange: 1500,
   bankrollBookmakers: 1000,

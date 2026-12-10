@@ -30,13 +30,16 @@ export const ADM_BATCH_SOURCES = new Set<SourceId>([
   'lottomatica_it',
   'planetwin365_it',
   'bet365_it',
+]);
+
+export const XSPORT_SOURCES = new Set<SourceId>([
+  'netbet_it',
+  'stanleybet_it',
   'betsson_it',
   'domusbet_it',
   'daznbet_it',
   'williamhill_it',
 ]);
-
-export const XSPORT_SOURCES = new Set<SourceId>(['netbet_it', 'stanleybet_it']);
 
 export const KAMBI_SOURCES = new Set<SourceId>([
   '888sport_it',

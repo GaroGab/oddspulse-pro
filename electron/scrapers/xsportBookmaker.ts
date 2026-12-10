@@ -28,6 +28,8 @@ export interface XSportBrandSpec {
   siteUrl: string;
   systemCode: string;
   supportsGetEvento: boolean;
+  lingua?: 'IT' | 'it';
+  aggregataOverrides?: Partial<Record<SportKey, number>>;
 }
 
 export const XSPORT_BRANDS: Record<string, XSportBrandSpec> = {
@@ -38,6 +40,7 @@ export const XSPORT_BRANDS: Record<string, XSportBrandSpec> = {
     siteUrl: 'https://www.netbet.it/scommesse/',
     systemCode: 'NETBET',
     supportsGetEvento: false,
+    lingua: 'IT',
   },
   stanleybet_it: {
     sourceId: 'stanleybet_it',
@@ -46,6 +49,44 @@ export const XSPORT_BRANDS: Record<string, XSportBrandSpec> = {
     siteUrl: 'https://www.stanleybet.it/sport',
     systemCode: 'STANLEYBET',
     supportsGetEvento: true,
+    lingua: 'IT',
+  },
+  betsson_it: {
+    sourceId: 'betsson_it',
+    sourceName: 'Betsson.it',
+    domain: 'https://www.betsson.it',
+    siteUrl: 'https://www.betsson.it/scommesse',
+    systemCode: 'BETSSON',
+    supportsGetEvento: true,
+    lingua: 'IT',
+  },
+  domusbet_it: {
+    sourceId: 'domusbet_it',
+    sourceName: 'DomusBet.it',
+    domain: 'https://www.domusbet.it',
+    siteUrl: 'https://www.domusbet.it/scommesse',
+    systemCode: 'DOMUSBET',
+    supportsGetEvento: true,
+    lingua: 'it',
+    aggregataOverrides: { football: 2944 },
+  },
+  daznbet_it: {
+    sourceId: 'daznbet_it',
+    sourceName: 'DAZN Bet.it',
+    domain: 'https://www.daznbet.it',
+    siteUrl: 'https://www.daznbet.it/scommesse',
+    systemCode: 'DAZNBET',
+    supportsGetEvento: false,
+    lingua: 'IT',
+  },
+  williamhill_it: {
+    sourceId: 'williamhill_it',
+    sourceName: 'WilliamHill.it',
+    domain: 'https://sports.williamhill.it',
+    siteUrl: 'https://sports.williamhill.it/',
+    systemCode: 'WILLIAMHILL',
+    supportsGetEvento: true,
+    lingua: 'IT',
   },
 };
 
@@ -54,6 +95,10 @@ const XSPORT_SPORTS: Array<{ sport: SportKey; idSport: number; idAggregata: numb
   { sport: 'basketball', idSport: 2, idAggregata: 377 },
   { sport: 'tennis', idSport: 5, idAggregata: 320 },
 ];
+
+function resolveXSportAggregata(spec: XSportBrandSpec, sportCfg: (typeof XSPORT_SPORTS)[number]): number {
+  return spec.aggregataOverrides?.[sportCfg.sport] ?? sportCfg.idAggregata;
+}
 
 interface XSportEsito {
   ce?: number;
@@ -72,7 +117,7 @@ interface XSportScommessa {
 interface XSportAvvenimento {
   p?: number; // codicePalinsesto
   a?: number; // codiceAvvenimento
-  dsl?: { IT?: string; ORIGINAL_FROM_DB?: string };
+  dsl?: { IT?: string; it?: string; ORIGINAL_FROM_DB?: string };
   ts?: string; // "YYYYMMDD HH:mm:ss" in Europe/Rome local time
   lv?: boolean;
   ant?: boolean;
@@ -420,27 +465,29 @@ export async function scrapeXSportBrand(
       ? XSPORT_SPORTS.filter((s) => filter.sports!.includes(s.sport))
       : XSPORT_SPORTS;
 
+  const lingua = spec.lingua ?? 'IT';
   const headers: Record<string, string> = {
     Origin: spec.domain,
     Referer: `${spec.domain}/`,
   };
 
   const today = new Date(nowMs);
-  const jobs: Array<{ sportCfg: (typeof XSPORT_SPORTS)[number]; dateKey: string }> = [];
+  const jobs: Array<{ sportCfg: (typeof XSPORT_SPORTS)[number]; idAggregata: number; dateKey: string }> = [];
   for (const sportCfg of targetSports) {
+    const idAggregata = resolveXSportAggregata(spec, sportCfg);
     for (const off of dayOffsets) {
-      jobs.push({ sportCfg, dateKey: toYyyymmdd(addDays(today, off)) });
+      jobs.push({ sportCfg, idAggregata, dateKey: toYyyymmdd(addDays(today, off)) });
     }
   }
 
   for (let i = 0; i < jobs.length; i++) {
     throwIfAborted(signal);
-    const { sportCfg, dateKey } = jobs[i];
+    const { sportCfg, idAggregata, dateKey } = jobs[i];
     const url = appendCacheBuster(
       `${spec.domain}/XSportDatastore/getPalinsestoDelGiorno?systemCode=${encodeURIComponent(
         spec.systemCode
-      )}&lingua=IT&hash=&data=${dateKey}&idSport=${sportCfg.idSport}&idAggregata=${
-        sportCfg.idAggregata
+      )}&lingua=${lingua}&hash=&data=${dateKey}&idSport=${sportCfg.idSport}&idAggregata=${
+        idAggregata
       }&timezone=0`
     );
 
@@ -461,7 +508,8 @@ export async function scrapeXSportBrand(
         if (!av || av.ant || !av.p || !av.a) continue;
         if (!includeLive && av.lv) continue;
 
-        const leagueRaw = av.it !== undefined ? dts[`IT_${av.it}`] : undefined;
+        const leagueRaw =
+          av.it !== undefined ? dts[`IT_${av.it}`] ?? dts[`it_${av.it}`] : undefined;
         const league = (
           leagueRaw ??
           (sportCfg.sport === 'football'
@@ -475,7 +523,7 @@ export async function scrapeXSportBrand(
 
         if (/super\s*quote|alta\s*quota|scommesse\s*speciali|maggiorat/i.test(league)) continue;
 
-        const teams = splitXSportTeams(av.dsl?.IT ?? av.dsl?.ORIGINAL_FROM_DB);
+        const teams = splitXSportTeams(av.dsl?.IT ?? av.dsl?.it ?? av.dsl?.ORIGINAL_FROM_DB);
         if (!teams) continue;
         const [homeTeam, awayTeam] = teams;
 
@@ -496,7 +544,7 @@ export async function scrapeXSportBrand(
           spec,
           sport: sportCfg.sport,
           idSport: sportCfg.idSport,
-          idAggregata: sportCfg.idAggregata,
+          idAggregata,
           dateKey,
           league,
           pal: av.p,
@@ -563,8 +611,11 @@ export async function verifyXSportEvent(params: {
     return { market: null, latencyMs: 0, cacheAgeSec: 0 };
   }
 
+  const lingua = params.spec.lingua ?? 'IT';
   const idSport = Number(params.metadata?.idSport ?? spCfg.idSport);
-  const idAggregata = Number(params.metadata?.idAggregata ?? spCfg.idAggregata);
+  const idAggregata = Number(
+    params.metadata?.idAggregata ?? resolveXSportAggregata(params.spec, spCfg)
+  );
   const dateKey =
     params.metadata?.dateKey ??
     toYyyymmdd(new Date(Date.parse(params.startTime) || Date.now()));
@@ -579,7 +630,7 @@ export async function verifyXSportEvent(params: {
       const evUrl = appendCacheBuster(
         `${params.spec.domain}/XSportDatastore/getEvento?systemCode=${encodeURIComponent(
           params.spec.systemCode
-        )}&lingua=IT&hash=&pal=${pal}&avv=${avv}&idAggregata=${idAggregata}&isLive=false`
+        )}&lingua=${lingua}&hash=&pal=${pal}&avv=${avv}&idAggregata=${idAggregata}&isLive=false`
       );
       const { data, cacheAgeSec } = await fetchJson<XSportEventoResp>(evUrl, {
         headers,
@@ -619,11 +670,11 @@ export async function verifyXSportEvent(params: {
     }
   }
 
-  // 2. Daily palinsesto lookup (primary for NetBet, fallback for Stanleybet)
+  // 2. Daily palinsesto lookup (primary for NetBet/DAZN Bet, fallback for other XSport brands)
   const palUrl = appendCacheBuster(
     `${params.spec.domain}/XSportDatastore/getPalinsestoDelGiorno?systemCode=${encodeURIComponent(
       params.spec.systemCode
-    )}&lingua=IT&hash=&data=${dateKey}&idSport=${idSport}&idAggregata=${idAggregata}&timezone=0`
+    )}&lingua=${lingua}&hash=&data=${dateKey}&idSport=${idSport}&idAggregata=${idAggregata}&timezone=0`
   );
   const { data, cacheAgeSec } = await fetchJson<XSportPalinsestoResp>(palUrl, {
     headers,

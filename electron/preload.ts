@@ -16,6 +16,7 @@ import type {
   SavedMultiplePlanInput,
   ScrapeDateWindow,
   ScrapeSnapshot,
+  SourceId,
   TrackedBet,
   TrackerImportResult,
   ValueBetRecord,
@@ -58,6 +59,11 @@ export interface OddsPulseAPI {
   verifyPuntaPunta: (req: VerifyPuntaPuntaRequest) => Promise<VerifyPuntaPuntaResult>;
   stopAutoScrape: () => Promise<{ settings: AppSettings; meta: ScrapeSnapshotMeta }>;
   startAutoScrape: () => Promise<{ settings: AppSettings; meta: ScrapeSnapshotMeta }>;
+  setChromiumBookmaker: (
+    sourceId: SourceId | null
+  ) => Promise<{ settings: AppSettings; meta: ScrapeSnapshotMeta }>;
+  setChromiumWindowVisible: (visible: boolean) => Promise<ScrapeSnapshotMeta>;
+  reloadChromiumSession: () => Promise<ScrapeSnapshotMeta>;
   onScrapeUpdate: (cb: (snapshot: ScrapeSnapshot) => void) => () => void;
   onScrapeMetaUpdate: (cb: (meta: ScrapeSnapshotMeta) => void) => () => void;
   onScrapeDataUpdate: (cb: (wire: PackedScrapeDataWire) => void) => () => void;
@@ -156,6 +162,11 @@ const api: OddsPulseAPI = {
   verifyPuntaPunta: (req) => ipcRenderer.invoke('scraper:verifyPuntaPunta', req),
   stopAutoScrape: () => ipcRenderer.invoke('scraper:stopAuto'),
   startAutoScrape: () => ipcRenderer.invoke('scraper:startAuto'),
+  setChromiumBookmaker: (sourceId) =>
+    ipcRenderer.invoke('scraper:setChromiumBookmaker', sourceId),
+  setChromiumWindowVisible: (visible) =>
+    ipcRenderer.invoke('scraper:setChromiumWindowVisible', visible),
+  reloadChromiumSession: () => ipcRenderer.invoke('scraper:reloadChromiumSession'),
   onScrapeUpdate: (cb) => {
     const listener = (_ev: Electron.IpcRendererEvent, snapshot: ScrapeSnapshot) => cb(snapshot);
     ipcRenderer.on('scraper:update', listener);

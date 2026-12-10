@@ -39,6 +39,7 @@ import {
 import { refreshBetfairExchangeMarkets, scrapeBetfairExchange } from './betfairExchange';
 import { scrapeBetfairSportsbook, verifyBetfairSportsbookMarket } from './betfairSportsbook';
 import { scrapeBetflagExchange, verifyBetflagExchangeEvent } from './betflagExchange';
+import { ChromiumBookmakerSessionManager } from './chromiumBookmakerSession';
 import { scrapeGiocoDigitale, verifyGiocoDigitaleEvent } from './giocoDigitaleBookmaker';
 import { computeEffectiveScrapedAt, isAbortError, sleep } from './httpClient';
 import {
@@ -105,15 +106,26 @@ export class ScraperEngine {
   private dateRangeAbortController: AbortController | null = null;
   private dateRangeCyclePromise: Promise<ScrapeSnapshot> | null = null;
   private kambiLock: Promise<void> = Promise.resolve();
+  private chromiumSession: ChromiumBookmakerSessionManager;
   private onUpdate?: (snapshot: ScrapeSnapshot, hint?: ScraperUpdateHint) => void;
   private checkOnline: () => boolean;
 
   constructor(
     onUpdate?: (snapshot: ScrapeSnapshot, hint?: ScraperUpdateHint) => void,
-    checkOnline?: () => boolean
+    checkOnline?: () => boolean,
+    chromiumSession?: ChromiumBookmakerSessionManager
   ) {
     this.onUpdate = onUpdate;
     this.checkOnline = checkOnline ?? (() => true);
+    this.chromiumSession =
+      chromiumSession ??
+      new ChromiumBookmakerSessionManager({
+        onStatusChange: () => {
+          if (this.lastSnapshot) {
+            this.emitPartial();
+          }
+        },
+      });
     for (const cfg of SOURCE_CATALOG) {
       this.sourceStatuses.set(cfg.id, {
         id: cfg.id,
@@ -145,6 +157,7 @@ export class ScraperEngine {
         isSystemOnline: this.checkOnline(),
         hasCompletedCycle: false,
       }),
+      chromiumSession: this.chromiumSession.getStatus(),
       stats: {
         totalRawMarkets: 0,
         linkedEventsCount: 0,
@@ -225,6 +238,34 @@ export class ScraperEngine {
       await Promise.race([Promise.allSettled(pending), sleep(1500).catch(() => {})]);
     }
     return this.lastSnapshot;
+  }
+
+  public setChromiumBookmaker(sourceId: SourceId | null, autoWarm = true): ScrapeSnapshot {
+    this.chromiumSession.setTargetBookmaker(sourceId, autoWarm);
+    this.emitPartial();
+    return this.lastSnapshot;
+  }
+
+  public setChromiumWindowVisible(visible: boolean): ScrapeSnapshot {
+    this.chromiumSession.setWindowVisible(visible);
+    this.emitPartial();
+    return this.lastSnapshot;
+  }
+
+  public async reloadChromiumSession(): Promise<ScrapeSnapshot> {
+    await this.chromiumSession.reloadSession();
+    this.emitPartial();
+    return this.lastSnapshot;
+  }
+
+  public dispose(): void {
+    if (this.activeCycleAbortController) {
+      this.activeCycleAbortController.abort();
+    }
+    if (this.dateRangeAbortController) {
+      this.dateRangeAbortController.abort();
+    }
+    this.chromiumSession.dispose();
   }
 
   private getActiveDateRangeMeta(): { startDate: string; endDate: string } | null {
@@ -325,6 +366,7 @@ export class ScraperEngine {
         isSystemOnline: this.checkOnline(),
         hasCompletedCycle: this.lastSnapshot.stats.lastCompletedAt !== null,
       }),
+      chromiumSession: this.chromiumSession.getStatus(),
       stats: {
         ...this.lastSnapshot.stats,
         isRunning: this.isRunning,
@@ -679,13 +721,30 @@ export class ScraperEngine {
             fn: () => Promise<{ markets: RawScrapedMarket[]; latencyMs: number }>
           ) => this.runDateRangeSource(id, fn, signal);
 
-    const enabledAdmIds = ITALIAN_ADM_BOOKMAKERS.map((b) => b.sourceId).filter(
-      (id) => settings.enabledSources[id]
+    if (settings.chromiumBookmakerId && !this.chromiumSession.getTargetSourceId()) {
+      this.chromiumSession.setTargetBookmaker(settings.chromiumBookmakerId, false);
+    }
+    const chromiumTargetId = this.chromiumSession.getTargetSourceId();
+    const chromiumShouldRun = Boolean(
+      chromiumTargetId && settings.enabledSources[chromiumTargetId] !== false
     );
 
-    // 0. Prefetch Diretta schedules immediately at t=0s in parallel with Exchanges
+    const baseEnabledAdmIds = ITALIAN_ADM_BOOKMAKERS.map((b) => b.sourceId).filter(
+      (id) => ADM_BATCH_SOURCES.has(id) && settings.enabledSources[id]
+    );
+
+    // 0. Kick off Dynamic Chromium Session (if active) + Diretta schedule prefetch at t=0s
+    const chromiumPromise = chromiumShouldRun
+      ? this.chromiumSession.scrapeActiveBookmaker({ includeLive, filter, signal })
+      : Promise.resolve({
+          sourceId: null as SourceId | null,
+          markets: [] as RawScrapedMarket[],
+          latencyMs: 0,
+          usedFallback: false,
+        });
+
     const admSchedulePromise =
-      enabledAdmIds.length > 0
+      baseEnabledAdmIds.length > 0
         ? prefetchDirettaSchedules({ includeLive, filter, signal }).catch(() => undefined)
         : Promise.resolve(undefined);
 
@@ -785,7 +844,50 @@ export class ScraperEngine {
     }
 
     const admTask = (async (): Promise<RawScrapedMarket[]> => {
-      if (enabledAdmIds.length === 0 || signal.aborted) return [];
+      const chrRes = await chromiumPromise;
+      const outFromChromium: RawScrapedMarket[] = [];
+      let chromiumSucceededId: SourceId | null = null;
+
+      if (chrRes.sourceId && !chrRes.usedFallback && !signal.aborted) {
+        chromiumSucceededId = chrRes.sourceId;
+        outFromChromium.push(...chrRes.markets);
+        const st = this.sourceStatuses.get(chrRes.sourceId);
+        if (st) {
+          const uniqueEvents = new Set(chrRes.markets.map((m) => m.eventId)).size;
+          st.state = st.enabled ? 'ok' : 'disabled';
+          st.latencyMs = chrRes.latencyMs;
+          if (mode === 'full' || (st.eventsCount === 0 && uniqueEvents > 0)) {
+            st.eventsCount = uniqueEvents;
+            st.marketsCount = chrRes.markets.length;
+          }
+          st.lastScrapedAt = Date.now();
+          st.lastCacheAgeSec = 0;
+          st.successCount += 1;
+          if (mode === 'full') {
+            this.addLog(
+              'success',
+              st.shortName,
+              `Recuperati ${chrRes.markets.length} mercati diretti (Sessione Chromium) su ${uniqueEvents} eventi in ${chrRes.latencyMs}ms`
+            );
+          }
+        }
+      } else if (chrRes.sourceId && chrRes.usedFallback && mode === 'full' && !signal.aborted) {
+        const chrStatus = this.chromiumSession.getStatus();
+        if (chrStatus.statusMessage) {
+          this.addLog('info', 'CHROMIUM', chrStatus.statusMessage);
+        }
+      }
+
+      const enabledAdmIds = chromiumSucceededId
+        ? baseEnabledAdmIds.filter((id) => id !== chromiumSucceededId)
+        : baseEnabledAdmIds;
+
+      if (enabledAdmIds.length === 0 || signal.aborted) {
+        if (mode === 'full' && outFromChromium.length > 0) {
+          this.emitPartial();
+        }
+        return outFromChromium;
+      }
       const prevAdmStates = new Map<SourceId, { state: SourceStatus['state']; lastError: string | null }>();
       if (mode === 'full') {
         for (const id of enabledAdmIds) {
@@ -822,7 +924,7 @@ export class ScraperEngine {
           return [];
         }
 
-        const combined: RawScrapedMarket[] = [];
+        const combined: RawScrapedMarket[] = [...outFromChromium];
         for (const id of enabledAdmIds) {
           const mkts = marketsBySource.get(id) ?? [];
           const st = this.sourceStatuses.get(id)!;
@@ -884,7 +986,7 @@ export class ScraperEngine {
         if (mode === 'full') {
           this.emitPartial();
         }
-        return [];
+        return outFromChromium;
       }
     })();
 
@@ -1294,6 +1396,7 @@ export class ScraperEngine {
           sources: finalSources,
           logs: [...this.logs],
           connection: finalConnection,
+          chromiumSession: this.chromiumSession.getStatus(),
           stats: {
             ...this.lastSnapshot.stats,
             totalRawMarkets: combinedRaw.length,
@@ -1370,6 +1473,7 @@ export class ScraperEngine {
           ...this.lastSnapshot,
           sources,
           logs: [...this.logs],
+          chromiumSession: this.chromiumSession.getStatus(),
           connection: computeConnectionDiagnostic({
             sources,
             isSystemOnline: false,
@@ -1459,6 +1563,7 @@ export class ScraperEngine {
         sources: finalSources,
         logs: [...this.logs],
         connection: finalConnection,
+        chromiumSession: this.chromiumSession.getStatus(),
         stats: {
           totalRawMarkets: combinedRaw.length,
           linkedEventsCount: groups.length,
@@ -1821,10 +1926,38 @@ export class ScraperEngine {
         );
       }
 
-      // ADM batch bookmakers: wait for Exchanges only for eventless/date-range watches so all competitions match
-      const admIds = plan.bookmakerIds.filter((id) => ADM_BATCH_SOURCES.has(id));
+      // ADM batch bookmakers (+ optional active Chromium bookmaker session with automatic fallback)
+      const baseAdmIds = plan.bookmakerIds.filter((id) => ADM_BATCH_SOURCES.has(id));
       const runAdmTask = (exchangeMarkets: RawScrapedMarket[]): Promise<RawScrapedMarket[]> =>
         (async (): Promise<RawScrapedMarket[]> => {
+          let admIds = [...baseAdmIds];
+          const outFromChromium: RawScrapedMarket[] = [];
+          const activeChrTarget = this.chromiumSession.getTargetSourceId();
+          if (activeChrTarget && admIds.includes(activeChrTarget)) {
+            const chrRes = await this.chromiumSession.scrapeActiveBookmaker({
+              includeLive,
+              filter,
+            });
+            if (!chrRes.usedFallback && chrRes.markets.length > 0) {
+              outFromChromium.push(...chrRes.markets);
+              succeededSources.add(activeChrTarget);
+              const st = this.sourceStatuses.get(activeChrTarget);
+              if (st && st.enabled) {
+                st.state = 'ok';
+                st.latencyMs = chrRes.latencyMs;
+                st.lastScrapedAt = Date.now();
+                st.lastCacheAgeSec = 0;
+                st.lastError = null;
+                st.successCount += 1;
+              }
+              admIds = admIds.filter((id) => id !== activeChrTarget);
+            }
+          }
+
+          if (admIds.length === 0) {
+            return outFromChromium;
+          }
+
           try {
             const { marketsBySource, latencyMs } = await scrapeItalianAdmBookmakers({
               exchangeMarkets,
@@ -1832,7 +1965,7 @@ export class ScraperEngine {
               includeLive,
               filter,
             });
-            const out: RawScrapedMarket[] = [];
+            const out: RawScrapedMarket[] = [...outFromChromium];
             for (const id of admIds) {
               const mkts = marketsBySource.get(id) ?? [];
               succeededSources.add(id);
@@ -1858,7 +1991,7 @@ export class ScraperEngine {
                 st.errorCount += 1;
               }
             }
-            return [];
+            return outFromChromium;
           }
         })();
 
@@ -1866,12 +1999,12 @@ export class ScraperEngine {
         const exchangeChunks = await Promise.all(exchangeTasks);
         const exchangeMarkets = exchangeChunks.flat();
         targetedRaw.push(...exchangeMarkets);
-        if (admIds.length > 0) {
+        if (baseAdmIds.length > 0) {
           tasks.push(runAdmTask(exchangeMarkets));
         }
       } else {
         tasks.push(...exchangeTasks);
-        if (admIds.length > 0) {
+        if (baseAdmIds.length > 0) {
           tasks.push(runAdmTask([]));
         }
       }
@@ -1936,6 +2069,7 @@ export class ScraperEngine {
         rows: merged,
         sources: finalSources,
         logs: [...this.logs],
+        chromiumSession: this.chromiumSession.getStatus(),
         connection: computeConnectionDiagnostic({
           sources: finalSources,
           isSystemOnline: this.checkOnline(),
@@ -2065,7 +2199,45 @@ export class ScraperEngine {
         };
       }
 
-      // 3. Italian ADM bookmakers via Diretta GraphQL (Sisal, SNAI, Betflag, Eurobet, GoldBet, Lottomatica, Planetwin365, bet365, Betsson, DomusBet, DAZN Bet, WilliamHill) — ~180ms cache-busted GraphQL
+      // 2b. Active Electron Chromium bookmaker session (e.g. Eurobet.it direct in-session event check ~140ms)
+      if (this.chromiumSession.getTargetSourceId() === params.sourceId) {
+        const chrVerify = await this.chromiumSession.verifyActiveBookmakerEvent({
+          sourceId: params.sourceId,
+          eventId: params.eventId ?? '',
+          sport: params.sport,
+          marketType: params.marketType,
+          homeTeam: params.homeTeam,
+          awayTeam: params.awayTeam,
+          startTime: params.startTime,
+          includeLive: params.includeLive,
+          metadata: params.metadata,
+        });
+        if (chrVerify !== null) {
+          const sel = chrVerify.market?.selections.find((s) => s.canonicalKey === rawKey);
+          if (!sel?.backOdds || sel.backOdds <= 1.005) {
+            return {
+              status: 'suspended',
+              previousOdds: params.previousOdds,
+              checkedAt: Date.now(),
+              latencyMs: chrVerify.latencyMs,
+              cacheAgeSec: 0,
+              isAggregator: false,
+            };
+          }
+          const changed = Math.abs(sel.backOdds - params.previousOdds) >= 0.005;
+          return {
+            status: changed ? 'changed' : 'confirmed',
+            previousOdds: params.previousOdds,
+            liveOdds: sel.backOdds,
+            checkedAt: Date.now(),
+            latencyMs: chrVerify.latencyMs,
+            cacheAgeSec: 0,
+            isAggregator: false,
+          };
+        }
+      }
+
+      // 3. Italian ADM bookmakers via Diretta GraphQL (Sisal, SNAI, Betflag, Eurobet, GoldBet, Lottomatica, Planetwin365, bet365) — ~180ms cache-busted GraphQL
       if (ADM_BATCH_SOURCES.has(params.sourceId)) {
         if (!params.eventId) {
           return {
@@ -2590,6 +2762,7 @@ export class ScraperEngine {
           isSurebet: ratings.isSurebet,
           bookmakerScrapedAt: nextBkAt,
           bookmakerCacheAgeSec: nextBkCacheAgeSec,
+          bookmakerIsAggregator: Boolean(bookmaker.isAggregator ?? existingRow.bookmakerIsAggregator),
           ...(staleReeval.suspectStale
             ? {
                 bookmakerSuspectStale: true,
